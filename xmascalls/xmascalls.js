@@ -9,7 +9,9 @@
      ('audio/wav'), never <audio src="https://...">.
    - Every server value (labels, notes, names, wishes) is untrusted text and goes through textContent. No innerHTML.
    - This repo is public: no names, numbers or real file names in here. They exist only at runtime, from the API.
-   - The full caller number never reaches the page: only the last 4 digits and an opaque caller_ref.
+   - The full caller number arrives only in the owner-only caller_number field (Christian asked for it, 2026-12-12).
+     It is shown only if it passes NUM_RE (strict US E.164, ASCII digits) and agrees with caller_last4; otherwise the
+     page falls back to the last 4 digits, then "No caller ID". A tel: link is built only from a number that passed.
    - A name heard in a call is only ever a SUGGESTION. It is saved only when the owner taps Use (POST .../accept).
    - Recordings are never transcribed. The Christmas list wishes are the only text from a call.
    The pure helpers (P) are also loaded by node tests (module.exports). */
@@ -18,6 +20,7 @@
 /* ---------- pure helpers (no DOM) */
 const P = (function(){
   const ID_RE = /^[0-9a-f]{16}$/, LIST_ID_RE = /^[0-9a-f]{12}$/, L4_RE = /^\d{4}$/;
+  const NUM_RE = /^\+1([2-9][0-9]{2})([2-9][0-9]{2})([0-9]{4})$/, TEL_RE = /^tel:\+1[2-9][0-9]{2}[2-9][0-9]{6}$/;
   const PAC_RE = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/;
   const LINES = ['elf', 'santa', 'grinch'];
   const FROM_MAX = 40, NOTES_MAX = 2000;
@@ -85,11 +88,27 @@ const P = (function(){
   /* A list entry (or a call linked to one) from the v4 test instance. Optional field: absent = real. */
   function isTest(x){ return !!x && x.test === true; }
   function last4(call){ const l = call && call.caller_last4; return typeof l === 'string' && L4_RE.test(l) ? l : ''; }
-  /* What the row calls the caller: the From name, else the last 4 digits, else "No caller ID". */
+  /* The full number, or null. Only a strict US E.164 string that agrees with caller_last4 (when that is present). */
+  function fullNum(x){
+    const n = x && x.caller_number;
+    if(typeof n !== 'string') return null;
+    const m = NUM_RE.exec(n);
+    if(!m) return null;
+    const l = last4(x);
+    if(l && l !== m[3]) return null;
+    return {e164: n, text: '(' + m[1] + ') ' + m[2] + '-' + m[3]};
+  }
+  /* "(NXX) NXX-XXXX", else "…" + last 4, else ''. */
+  function numText(x){ const f = fullNum(x); if(f) return f.text; const l = last4(x); return l ? '…' + l : ''; }
+  /* "tel:+1..." only for a number that passed fullNum (and TEL_RE once more), else ''. */
+  function telHref(x){ const f = fullNum(x); const h = f ? 'tel:' + f.e164 : ''; return TEL_RE.test(h) ? h : ''; }
+  /* What the row calls the caller: the From name, else the number (full, else last 4), else "No caller ID".
+     tel = the link for whichever part shows the number ('' when it is not a full number). */
   function callerText(call){
     const f = call && typeof call.from === 'string' ? call.from : '';
-    if(f) return {main: f, num: last4(call) ? '…' + last4(call) : '', named: true};
-    return {main: last4(call) ? '…' + last4(call) : 'No caller ID', num: '', named: false};
+    const num = numText(call), tel = telHref(call);
+    if(f) return {main: f, num: num, named: true, tel: tel};
+    return {main: num || 'No caller ID', num: '', named: false, tel: tel};
   }
   /* The character chip. An elf call shows who the child picked. */
   function charInfo(call){
@@ -205,7 +224,7 @@ const P = (function(){
     return {kids: out, unnamed: un, test: test};
   }
   return {ID_RE, LIST_ID_RE, FROM_MAX, NOTES_MAX, normFrom, normNotes, fromBody, canForget, forgetBody, notesBody,
-    acceptBody, last4, callerText, charInfo, parsePac, callDay, timeText, durText, totalText, dayGroups, dayLabel,
+    acceptBody, last4, fullNum, numText, telHref, TEL_RE, callerText, charInfo, parsePac, callDay, timeText, durText, totalText, dayGroups, dayLabel,
     dlName, validCall, listMessage, listCount, charTo, flagChips, wishList, replaceCall, msMeta, isTest, splitTest};
 })();
 if(typeof module === 'object' && module && module.exports) module.exports = P;
@@ -231,6 +250,12 @@ player.controls = true; player.preload = 'none';
 player.setAttribute('controlsList', 'nodownload');
 
 function $(id){ return document.getElementById(id); }
+/* A phone number: an <a href="tel:..."> only when href passes TEL_RE (P.telHref already built it from a validated
+   number), else plain text. Text always via textContent. */
+function numEl(cls, text, href){
+  if(typeof href === 'string' && P.TEL_RE.test(href)){ const a = mk('a', (cls ? cls + ' ' : '') + 'tel', text); a.href = href; return a; }
+  return mk('span', cls, text);
+}
 function mk(tag, cls, text){ const e = document.createElement(tag); if(cls) e.className = cls; if(text !== undefined && text !== null) e.textContent = String(text); return e; }
 function todayPT(){ return new Intl.DateTimeFormat('en-CA', {timeZone: TZ}).format(new Date()); }
 const nowFmt = new Intl.DateTimeFormat('en-US', {timeZone: TZ, hour: 'numeric', minute: '2-digit'});
@@ -421,8 +446,8 @@ function card(c){
   if(P.isTest(c)) l1.appendChild(mk('span', 'cchip unk', 'Test'));
   main.appendChild(l1);
   const l2 = mk('div', 'l2'), ct = P.callerText(c);
-  l2.appendChild(mk('span', 'who' + (ct.named ? '' : ' none'), ct.main));
-  if(ct.num) l2.appendChild(mk('span', 'num', ct.num));
+  l2.appendChild(ct.named ? mk('span', 'who', ct.main) : numEl('who none', ct.main, ct.tel));
+  if(ct.num) l2.appendChild(numEl('num', ct.num, ct.tel));
   if(c.from_src === 'number') l2.appendChild(mk('span', 'rem', 'remembered'));
   main.appendChild(l2);
   const fl = P.flagChips(c.flags);
@@ -452,9 +477,9 @@ function suggRow(c){
   r.appendChild(st);
   const opts = [{rem: false, text: 'Use for this call', k: ':accept'}];
   if(c.can_remember === true){
-    const l4 = P.last4(c), nl = c.number_label || '';
+    const nt = P.numText(c), nl = c.number_label || '';
     opts.push({rem: true, k: ':acceptall', cls: 'alt',
-      text: 'Use for this and later calls from ' + (l4 ? '…' + l4 : 'this number') + (nl && nl !== c.suggestion.name ? ' (replaces “' + nl + '”)' : '')});
+      text: 'Use for this and later calls from ' + (nt || 'this number') + (nl && nl !== c.suggestion.name ? ' (replaces “' + nl + '”)' : '')});
   }
   const bs = mk('div', 'sbtns');
   opts.forEach(o => {
@@ -491,7 +516,7 @@ function editBox(c){
   cb.disabled = !can; cb.checked = can && remember.get(c.id) === true;      // off unless ticked by hand
   cb.addEventListener('change', () => { remember.set(c.id, cb.checked); });
   lab.appendChild(cb);
-  lab.appendChild(mk('span', '', can ? 'Also use this name for this and later calls from ' + (P.last4(c) ? '…' + P.last4(c) : 'this number') +
+  lab.appendChild(mk('span', '', can ? 'Also use this name for this and later calls from ' + (P.numText(c) || 'this number') +
       ' that have no name of their own' + (c.number_label ? '; replaces “' + c.number_label + '”' : '')
     : 'No caller number on this call: the name is for this call only'));
   det.appendChild(lab);
@@ -759,8 +784,12 @@ function entry(it){
   h.appendChild(mk('span', 'cchip ' + (it && it.character === 'grinch' ? 'grinch' : 'santa'), P.charTo(it)));
   if(P.isTest(it)) h.appendChild(mk('span', 'cchip unk', 'Test'));
   e.appendChild(h);
-  const who = it && typeof it.from === 'string' && it.from ? it.from : (P.last4(it) ? '…' + P.last4(it) : '');
-  if(who) e.appendChild(mk('div', 'ef', 'From: ' + who));
+  const named = !!(it && typeof it.from === 'string' && it.from), nt = P.numText(it);
+  if(named || nt){
+    const ef = mk('div', 'ef', 'From: ');
+    ef.appendChild(named ? document.createTextNode(it.from) : numEl('', nt, P.telHref(it)));
+    e.appendChild(ef);
+  }
   const fl = P.flagChips(it);
   if(fl.length){ const f = mk('div', 'flags'); fl.forEach(t => f.appendChild(mk('span', 'flag', t))); e.appendChild(f); }
   const ws = P.wishList(it);
