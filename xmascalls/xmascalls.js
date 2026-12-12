@@ -737,7 +737,8 @@ function renderList(){
   const sp = P.splitTest(Array.isArray(l.kids) ? l.kids : [], Array.isArray(l.unnamed) ? l.unnamed : []);
   const kids = sp.kids, unnamed = sp.unnamed, tests = sp.test;
   if(cnt) cnt.textContent = kids.length ? String(kids.length) : '';
-  const intro = mk('div', 'lintro', 'What each child asked for, one card per first name. Tap a call to hear it.' +
+  // The server picks each card's name: the first name Santa heard, else the call's From name, else "No name heard".
+  const intro = mk('div', 'lintro', 'What each child asked for, one card per child: the name Santa heard, or the call\'s From name if no name was heard. Tap a call to hear it.' +
     (typeof l.purge_after_ts === 'number' ? ' The list is deleted on ' + pdFmt.format(new Date(l.purge_after_ts * 1000)) + '; names you save on calls stay.' : ''));
   box.appendChild(intro);
   if(!kids.length && !unnamed.length && !tests.length){
