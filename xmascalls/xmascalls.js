@@ -454,7 +454,7 @@ function suggRow(c){
   if(c.can_remember === true){
     const l4 = P.last4(c), nl = c.number_label || '';
     opts.push({rem: true, k: ':acceptall', cls: 'alt',
-      text: 'Use for every call from ' + (l4 ? '…' + l4 : 'this number') + (nl && nl !== c.suggestion.name ? ' (replaces “' + nl + '”)' : '')});
+      text: 'Use for this and later calls from ' + (l4 ? '…' + l4 : 'this number') + (nl && nl !== c.suggestion.name ? ' (replaces “' + nl + '”)' : '')});
   }
   const bs = mk('div', 'sbtns');
   opts.forEach(o => {
@@ -491,8 +491,8 @@ function editBox(c){
   cb.disabled = !can; cb.checked = can && remember.get(c.id) === true;      // off unless ticked by hand
   cb.addEventListener('change', () => { remember.set(c.id, cb.checked); });
   lab.appendChild(cb);
-  lab.appendChild(mk('span', '', can ? 'Also use this name for every call from ' + (P.last4(c) ? '…' + P.last4(c) : 'this number') +
-      ' that has no name of its own (earlier calls too)' + (c.number_label ? '; replaces “' + c.number_label + '”' : '')
+  lab.appendChild(mk('span', '', can ? 'Also use this name for this and later calls from ' + (P.last4(c) ? '…' + P.last4(c) : 'this number') +
+      ' that have no name of their own' + (c.number_label ? '; replaces “' + c.number_label + '”' : '')
     : 'No caller number on this call: the name is for this call only'));
   det.appendChild(lab);
   if(P.canForget(c)){
@@ -557,7 +557,7 @@ function saveFrom(id, btn){
   if(r.error){ rowMsg(id, 'err', r.error); return; }
   if(r.none){ clearDraft(id, 'from'); rowMsg(id, '', 'Nothing to change.'); return; }
   const b = r.body;
-  const t = !('from' in b) ? 'Now used for every call from this number.' : b.from === null ? 'Name cleared for this call.' : b.remember ? 'Saved for this call and every call from this number.' : 'Name saved for this call.';
+  const t = !('from' in b) ? 'Now used for this and later calls from this number.' : b.from === null ? 'Name cleared for this call.' : b.remember ? 'Saved for this call and later calls from this number.' : 'Name saved for this call.';
   post(id, '/calls/' + id, b, btn, t, 'from');
 }
 function saveNotes(id, btn){
@@ -577,7 +577,7 @@ function accept(id, btn, rem){
   const b = P.acceptBody(c, rem === true);
   if(!b) return;
   post(id, '/calls/' + id + '/accept', b, btn,
-    b.remember ? 'Name saved for every call from this number.' : 'Name saved for this call.', 'from');
+    b.remember ? 'Name saved for this and later calls from this number.' : 'Name saved for this call.', 'from');
 }
 
 /* ---------- audio (fetch with the Bearer header -> Blob 'audio/wav' -> object URL; LRU of 3) */
