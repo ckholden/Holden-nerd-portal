@@ -69,13 +69,21 @@ const P = (function(){
     if(n.value === ((call && call.notes) || '')) return {none: true};
     return {body: {notes: n.value}};
   }
+  /* POST .../accept body. remember must be asked for EXPLICITLY (the separate "every call from this number" button):
+     a name heard in one call belongs to that call, and kids share their parents' phones. */
   function acceptBody(call, remember){
     const s = call && call.suggestion;
     if(!s || typeof s.name !== 'string') return null;
     const b = {name: s.name};
-    if(remember && call.can_remember === true) b.remember = true;
+    if(remember === true && call.can_remember === true) b.remember = true;
     return b;
   }
+  /* Lock-screen / car / watch metadata: GENERIC only. Never the From name or digits (they show outside the sign-in). */
+  function msMeta(call){
+    return {title: 'Christmas call · ' + charInfo(call).text, artist: timeText(call), album: 'Christmas Calls'};
+  }
+  /* A list entry (or a call linked to one) from the v4 test instance. Optional field: absent = real. */
+  function isTest(x){ return !!x && x.test === true; }
   function last4(call){ const l = call && call.caller_last4; return typeof l === 'string' && L4_RE.test(l) ? l : ''; }
   /* What the row calls the caller: the From name, else the last 4 digits, else "No caller ID". */
   function callerText(call){
@@ -181,9 +189,24 @@ const P = (function(){
   function wishList(item){ return Array.isArray(item && item.wishes) ? item.wishes.filter(w => typeof w === 'string' && w.trim()) : []; }
   /* Replace one call in the list by id (after a save). Returns a new array. */
   function replaceCall(calls, c){ return (calls || []).map(x => x && c && x.id === c.id ? c : x); }
+  /* Christmas list: test-instance entries come out of the kid cards into their own section.
+     -> {kids: [{...kid, entries: real only}] (kids left with no real entry dropped), test: [ListItem]} */
+  function splitTest(kids, unnamed){
+    const test = [], out = [];
+    (kids || []).forEach(k => {
+      if(!k || typeof k.name !== 'string') return;
+      const ents = Array.isArray(k.entries) ? k.entries : [];
+      const real = ents.filter(e => !isTest(e));
+      ents.forEach(e => { if(isTest(e)) test.push(e); });
+      if(real.length) out.push(Object.assign({}, k, {entries: real}));
+    });
+    const un = (unnamed || []).filter(e => { if(isTest(e)){ test.push(e); return false; } return true; });
+    test.sort((a, b) => (+(b && b.start_ts) || 0) - (+(a && a.start_ts) || 0));
+    return {kids: out, unnamed: un, test: test};
+  }
   return {ID_RE, LIST_ID_RE, FROM_MAX, NOTES_MAX, normFrom, normNotes, fromBody, canForget, forgetBody, notesBody,
     acceptBody, last4, callerText, charInfo, parsePac, callDay, timeText, durText, totalText, dayGroups, dayLabel,
-    dlName, validCall, listMessage, listCount, charTo, flagChips, wishList, replaceCall};
+    dlName, validCall, listMessage, listCount, charTo, flagChips, wishList, replaceCall, msMeta, isTest, splitTest};
 })();
 if(typeof module === 'object' && module && module.exports) module.exports = P;
 if(typeof window === 'undefined' || typeof document === 'undefined') return;   // node: helpers only
@@ -195,9 +218,12 @@ const BLOB_CACHE = 3;                     // a 10-minute call is ~9.6 MB: keep a
 const REFRESH_MS = 60000;
 
 let calls = [], listData = null, listLoaded = false, started = false, stopped = false;
-let tab = 'calls', playingId = '', lastLoad = 0, loading = false;
+let tab = 'calls', playingId = '', lastLoad = 0, loading = null;   // loading = the GET /calls in flight (a promise)
+let saveEpoch = 0, loadAgain = false;     // a GET that started before the last save is stale: dropped, then re-run
 const drafts = new Map();                 // call id -> {from?, notes?} typed but not saved (survives a refresh)
-const remember = new Map();               // call id -> the Remember box (default on)
+const remember = new Map();               // call id -> the "every call from this number" box (default OFF)
+const msgs = new Map();                   // call id -> {kind, text, at}: the row message, re-shown after a redraw
+const MSG_KEEP_MS = 20000;
 const openEd = new Set();                 // call ids whose "Name & notes" is open
 const blobs = new Map();                  // call id -> object URL (LRU)
 const player = document.createElement('audio');
@@ -291,11 +317,26 @@ function saveErr(e){
 }
 
 /* ---------- calls */
-async function loadCalls(){
-  if(loading || stopped) return;
-  loading = true;
+/* One GET /calls at a time. A call while one is running queues ONE follow-up (never dropped) and returns the running
+   load. A response whose request started before a save finished is thrown away (it would put the old label back) and
+   the follow-up runs instead. */
+function loadCalls(){
+  if(stopped) return Promise.resolve();
+  if(loading){ loadAgain = true; return loading; }
+  loading = (async () => {
+    try{ await loadCallsOnce(); }
+    finally{
+      loading = null;
+      if(loadAgain && !stopped){ loadAgain = false; loadCalls(); }
+    }
+  })();
+  return loading;
+}
+async function loadCallsOnce(){
+  const ep = saveEpoch;
   try{
     const j = await api('/calls');
+    if(ep !== saveEpoch){ loadAgain = true; return; }   // a save landed while this was in flight: stale
     calls = Array.isArray(j.calls) ? j.calls.filter(P.validCall) : [];
     calls.sort((a, b) => (+b.start_ts || 0) - (+a.start_ts || 0));
     lastLoad = Date.now();
@@ -308,7 +349,6 @@ async function loadCalls(){
       const sub = $('sub'); if(sub) sub.textContent = 'The holiday phone line · times are Pacific';
     }
   }
-  finally{ loading = false; }
 }
 function renderSummary(){
   const s = $('callsSum'), cnt = $('callsCnt');
@@ -338,9 +378,19 @@ function renderCalls(){
     g.calls.forEach(c => box.appendChild(card(c)));
   });
   placePlayer();
+  showMsgs();
   if(fk){ const e = box.querySelector('[data-k="' + CSS.escape(fk) + '"]'); if(e) e.focus({preventScroll: true}); }
 }
 function cardEl(id){ return document.getElementById('c-' + id); }
+/* Put recent row messages ("Name saved.") back after a redraw wiped them. */
+function showMsgs(only){
+  const now = Date.now();
+  msgs.forEach((m, id) => {
+    if(now - m.at > MSG_KEEP_MS){ msgs.delete(id); return; }
+    if(only && id !== only) return;
+    paintMsg(id, m.kind, m.text);
+  });
+}
 function redrawCard(c){
   const old = cardEl(c.id);
   if(!old) return renderCalls();
@@ -348,6 +398,7 @@ function redrawCard(c){
   const nw = card(c);
   old.replaceWith(nw);
   placePlayer();
+  showMsgs(c.id);
   if(fk){ const e = nw.querySelector('[data-k="' + CSS.escape(fk) + '"]'); if(e) e.focus({preventScroll: true}); }
   return nw;
 }
@@ -367,6 +418,7 @@ function card(c){
   l1.appendChild(mk('span', 'time', P.timeText(c) || '—'));
   const d = P.durText(c.dur_s); if(d) l1.appendChild(mk('span', 'len', d));
   const ci = P.charInfo(c); l1.appendChild(mk('span', 'cchip ' + ci.cls, ci.text));
+  if(P.isTest(c)) l1.appendChild(mk('span', 'cchip unk', 'Test'));
   main.appendChild(l1);
   const l2 = mk('div', 'l2'), ct = P.callerText(c);
   l2.appendChild(mk('span', 'who' + (ct.named ? '' : ' none'), ct.main));
@@ -386,17 +438,32 @@ function card(c){
   el.appendChild(mk('div', 'pslot'));
   if(c.suggestion && typeof c.suggestion.name === 'string') el.appendChild(suggRow(c));
   el.appendChild(editBox(c));
+  // the row message sits outside "Name & notes", so it shows even when that is closed (e.g. after Use)
+  const msg = mk('div', 'msg rowmsg'); msg.dataset.role = 'msg'; msg.setAttribute('aria-live', 'polite');
+  el.appendChild(msg);
   return el;
 }
+/* The heard name: two VISIBLE choices, never a hidden default. "This call" is the plain one; "every call from the
+   number" is a separate button that says which number and what it replaces. */
 function suggRow(c){
   const r = mk('div', 'sugg');
   const st = mk('div', 'st'); st.appendChild(document.createTextNode('Heard in the call: ')); st.appendChild(mk('b', '', c.suggestion.name));
+  if(P.isTest(c)) st.appendChild(mk('span', 'cchip unk', 'Test'));
   r.appendChild(st);
-  const b = mk('button', '', 'Use “' + c.suggestion.name + '”');
-  b.dataset.k = c.id + ':accept';
-  b.title = c.can_remember ? 'Save as this call\'s name' + (remember.get(c.id) !== false ? ' and remember it for this number' : '') : 'Save as this call\'s name';
-  b.addEventListener('click', () => accept(c.id, b));
-  r.appendChild(b);
+  const opts = [{rem: false, text: 'Use for this call', k: ':accept'}];
+  if(c.can_remember === true){
+    const l4 = P.last4(c), nl = c.number_label || '';
+    opts.push({rem: true, k: ':acceptall', cls: 'alt',
+      text: 'Use for every call from ' + (l4 ? '…' + l4 : 'this number') + (nl && nl !== c.suggestion.name ? ' (replaces “' + nl + '”)' : '')});
+  }
+  const bs = mk('div', 'sbtns');
+  opts.forEach(o => {
+    const b = mk('button', o.cls || '', o.text);
+    b.dataset.k = c.id + o.k;
+    b.addEventListener('click', () => accept(c.id, b, o.rem));
+    bs.appendChild(b);
+  });
+  r.appendChild(bs);
   return r;
 }
 function editBox(c){
@@ -421,10 +488,11 @@ function editBox(c){
   const can = c.can_remember === true;
   const lab = mk('label', 'chk' + (can ? '' : ' off'));
   const cb = mk('input'); cb.type = 'checkbox'; cb.dataset.k = c.id + ':rem';
-  cb.disabled = !can; cb.checked = can && remember.get(c.id) !== false;
+  cb.disabled = !can; cb.checked = can && remember.get(c.id) === true;      // off unless ticked by hand
   cb.addEventListener('change', () => { remember.set(c.id, cb.checked); });
   lab.appendChild(cb);
-  lab.appendChild(mk('span', '', can ? 'Remember this name for later calls from this number' + (P.last4(c) ? ' (…' + P.last4(c) + ')' : '')
+  lab.appendChild(mk('span', '', can ? 'Also use this name for every call from ' + (P.last4(c) ? '…' + P.last4(c) : 'this number') +
+      ' that has no name of its own (earlier calls too)' + (c.number_label ? '; replaces “' + c.number_label + '”' : '')
     : 'No caller number on this call: the name is for this call only'));
   det.appendChild(lab);
   if(P.canForget(c)){
@@ -443,16 +511,18 @@ function editBox(c){
   const ns = mk('button', 'primary', 'Save notes'); ns.dataset.k = c.id + ':savenotes';
   ns.addEventListener('click', () => saveNotes(c.id, ns));
   nr.appendChild(ns);
-  const msg = mk('span', 'msg'); msg.dataset.role = 'msg'; msg.setAttribute('aria-live', 'polite');
-  nr.appendChild(msg);
   det.appendChild(nr);
   return det;
 }
 function callById(id){ return calls.find(x => x.id === id) || null; }
 function rowMsg(id, kind, text){
+  if(text) msgs.set(id, {kind: kind, text: text, at: Date.now()}); else msgs.delete(id);
+  paintMsg(id, kind, text);
+}
+function paintMsg(id, kind, text){
   const el = cardEl(id); if(!el) return;
   const m = el.querySelector('[data-role="msg"]'); if(!m) return;
-  m.className = 'msg' + (kind ? ' ' + kind : ''); m.textContent = text || '';
+  m.className = 'msg rowmsg' + (kind ? ' ' + kind : ''); m.textContent = text || '';
 }
 /* Send one edit. On success the server's recomputed call replaces ours; a remembered name can change other calls
    from the same number, so those reload too. */
@@ -462,12 +532,13 @@ async function post(id, path, body, btn, okText, field){
   let ok = false;
   try{
     const j = await apiPost(path, body);
+    saveEpoch++;                            // any GET /calls already in flight now holds old data: drop it
     if(field) (Array.isArray(field) ? field : [field]).forEach(f => clearDraft(id, f));
     if(j && P.validCall(j.call)){ calls = P.replaceCall(calls, j.call); redrawCard(j.call); }
     ok = true;
     rowMsg(id, 'ok', okText);
     flash('ok', okText);
-    if(body.remember || path.slice(-7) === '/accept') loadCalls();
+    if(body.remember) loadCalls();          // a number's name shows on its other calls too: reload them
   }catch(e){
     const t = saveErr(e);
     if(e && e.error === 'suggestion_changed') loadCalls();
@@ -486,7 +557,7 @@ function saveFrom(id, btn){
   if(r.error){ rowMsg(id, 'err', r.error); return; }
   if(r.none){ clearDraft(id, 'from'); rowMsg(id, '', 'Nothing to change.'); return; }
   const b = r.body;
-  const t = !('from' in b) ? 'Remembered for this number.' : b.from === null ? 'Name cleared for this call.' : b.remember ? 'Saved and remembered for this number.' : 'Name saved.';
+  const t = !('from' in b) ? 'Now used for every call from this number.' : b.from === null ? 'Name cleared for this call.' : b.remember ? 'Saved for this call and every call from this number.' : 'Name saved for this call.';
   post(id, '/calls/' + id, b, btn, t, 'from');
 }
 function saveNotes(id, btn){
@@ -501,11 +572,12 @@ function forget(id, btn){
   const c = callById(id); if(!c || !P.canForget(c)) return;
   post(id, '/calls/' + id, P.forgetBody(), btn, 'The remembered name for this number was forgotten.', 'from');
 }
-function accept(id, btn){
+function accept(id, btn, rem){
   const c = callById(id); if(!c) return;
-  const b = P.acceptBody(c, remember.get(id) !== false);
+  const b = P.acceptBody(c, rem === true);
   if(!b) return;
-  post(id, '/calls/' + id + '/accept', b, btn, b.remember ? 'Name saved and remembered for this number.' : 'Name saved.', 'from');
+  post(id, '/calls/' + id + '/accept', b, btn,
+    b.remember ? 'Name saved for every call from this number.' : 'Name saved for this call.', 'from');
 }
 
 /* ---------- audio (fetch with the Bearer header -> Blob 'audio/wav' -> object URL; LRU of 3) */
@@ -601,7 +673,7 @@ async function download(id, btn){
 const MS = navigator.mediaSession || null;
 function msMeta(c){
   if(!MS || typeof MediaMetadata !== 'function') return;
-  try{ MS.metadata = new MediaMetadata({title: P.charInfo(c).text + ' · ' + P.callerText(c).main, artist: P.timeText(c), album: 'Christmas Calls'}); }catch(e){}
+  try{ MS.metadata = new MediaMetadata(P.msMeta(c)); }catch(e){}   // generic: no name, no digits (lock screen, car)
 }
 player.addEventListener('play', markPlaying);
 player.addEventListener('pause', markPlaying);
@@ -636,11 +708,14 @@ function renderList(){
     box.appendChild(p);
     return;
   }
-  const kids = Array.isArray(l.kids) ? l.kids : [], unnamed = Array.isArray(l.unnamed) ? l.unnamed : [];
+  // test-instance entries (if the server marks any) never sit in a child's card: they get their own section
+  const sp = P.splitTest(Array.isArray(l.kids) ? l.kids : [], Array.isArray(l.unnamed) ? l.unnamed : []);
+  const kids = sp.kids, unnamed = sp.unnamed, tests = sp.test;
+  if(cnt) cnt.textContent = kids.length ? String(kids.length) : '';
   const intro = mk('div', 'lintro', 'What each child asked for, one card per first name. Tap a call to hear it.' +
     (typeof l.purge_after_ts === 'number' ? ' The list is deleted on ' + pdFmt.format(new Date(l.purge_after_ts * 1000)) + '; names you save on calls stay.' : ''));
   box.appendChild(intro);
-  if(!kids.length && !unnamed.length){
+  if(!kids.length && !unnamed.length && !tests.length){
     const e = mk('div', 'empty', 'No wishes yet this season.'); e.style.margin = '0 16px'; box.appendChild(e); return;
   }
   if(kids.length){
@@ -665,6 +740,15 @@ function renderList(){
     g.appendChild(c);
     box.appendChild(g);
   }
+  if(tests.length){
+    box.appendChild(mk('h2', 'secth', 'Test calls (not a child\'s list)'));
+    const g = mk('div', 'kids');
+    const c = mk('article', 'kid test');
+    c.appendChild(mk('div', 'kn', tests.length === 1 ? '1 call' : tests.length + ' calls'));
+    tests.forEach(it => c.appendChild(entry(it)));
+    g.appendChild(c);
+    box.appendChild(g);
+  }
 }
 function entry(it){
   const e = mk('div', 'ent');
@@ -673,6 +757,7 @@ function entry(it){
   const today = todayPT();
   h.appendChild(mk('span', '', (p ? P.dayLabel(p.day, today) + ' · ' + P.timeText(it) : '') ));
   h.appendChild(mk('span', 'cchip ' + (it && it.character === 'grinch' ? 'grinch' : 'santa'), P.charTo(it)));
+  if(P.isTest(it)) h.appendChild(mk('span', 'cchip unk', 'Test'));
   e.appendChild(h);
   const who = it && typeof it.from === 'string' && it.from ? it.from : (P.last4(it) ? '…' + P.last4(it) : '');
   if(who) e.appendChild(mk('div', 'ef', 'From: ' + who));
