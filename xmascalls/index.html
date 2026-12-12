@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en" data-hd-light><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0b1622">
+<title>Christmas Calls</title>
+<link rel="icon" href="/img/favicon.svg" type="image/svg+xml"><link rel="icon" href="/img/favicon-32.png" sizes="32x32" type="image/png">
+<!-- holdenportal.com/xmascalls: the holiday phone line's calls (owner only).
+     Same sign-in as /hdmr: firebase-app + firebase-auth only, then /portal-auth.js (the portal's UX gate, which
+     protects no data). Every byte comes from xmascalls-api on .151, which verifies the Firebase ID token
+     SERVER-SIDE and lets only the owner in. This repo is public: no names, numbers or call details live in this
+     file or in xmascalls.js; they arrive at runtime from the API and are rendered with textContent only.
+     No service worker on purpose (nothing here may be cached). Not in sitemap.xml or any public nav. -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="/portal-auth.js"></script>
+<style>
+/* Base tokens = the /svr pages' palette; /svr/hd-theme.css (linked below) re-points them to the HoldenDMR look and,
+   because <html data-hd-light>, gives a light palette when the phone is in light mode. */
+:root{--bg:#050709;--card:#080b10;--card2:#0a0d12;--ln:#1e2b3e;--bdim:#161e2a;--tx:#e8f0fa;--dim:#95a5b5;--ok:#30d080;--warn:#f0c040;--bad:#f05050;--blue:#5090ff;--mono:Consolas,Menlo,Monaco,"Courier New",monospace;
+  --santa:#ff6b6b;--santa-bg:rgba(229,72,77,.16);--grinch:#5fd38a;--grinch-bg:rgba(61,220,132,.14);--elf:#f5c451;--elf-bg:rgba(245,184,61,.15);--stripe:#c62828}
+@media (prefers-color-scheme: light){
+  :root:not([data-theme]){--santa:#b3261e;--santa-bg:rgba(198,40,40,.10);--grinch:#1b7a3d;--grinch-bg:rgba(10,122,66,.10);--elf:#8a5c00;--elf-bg:rgba(138,92,0,.10)}
+}
+*{box-sizing:border-box}[hidden]{display:none !important}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:var(--mono)}
+a{color:var(--blue)}
+header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px 12px;border-top:4px solid transparent;border-image:repeating-linear-gradient(135deg,var(--stripe) 0 12px,#f4f4f4 12px 24px) 4}
+header h1{margin:0;font-size:22px;font-weight:800}
+.sub{color:var(--dim);font-size:14px}
+.banner{margin:12px 16px;padding:12px 16px;font-weight:600;border:1px solid;border-left-width:4px;line-height:1.45}
+.banner.warn{background:rgba(240,192,64,.10);border-color:var(--warn);color:var(--warn)}
+.banner.bad{background:rgba(240,80,80,.12);border-color:var(--bad);color:var(--bad)}
+.banner.info{background:rgba(80,144,255,.08);border-color:var(--blue);color:var(--tx)}
+.banner.ok{background:rgba(48,208,128,.10);border-color:var(--ok);color:var(--ok)}
+.tabs{display:flex;margin:8px 16px 0;border-bottom:1px solid var(--ln)}
+.tab .cnt{color:var(--dim);font-weight:600;margin-left:4px}
+.panel{margin:16px;background:var(--card);border:1px solid var(--ln);padding:14px;min-width:0}
+.panel h2{margin:0 0 8px;font-size:16px}
+button{font-family:var(--mono);font-size:15px;padding:9px 16px;background:var(--card2);color:var(--tx);border:1px solid var(--ln);cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+input,textarea{color:var(--tx);border:1px solid var(--ln);padding:10px 12px;font-size:17px;width:100%;min-width:0}
+textarea{resize:vertical;line-height:1.4}
+main{max-width:860px;margin:0 auto}
+.tools{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:12px 16px 0}
+.tools .sum{color:var(--dim);font-size:15px;flex:1 1 200px}
+.empty{color:var(--dim);font-size:16px;padding:18px 4px;line-height:1.5}
+/* day header */
+.day{margin:22px 16px 8px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.day h2{margin:0;font-size:19px;font-weight:800}
+.day .n{color:var(--dim);font-size:14px}
+/* one call */
+.call{margin:0 16px 12px;background:var(--card);border:1px solid var(--ln);padding:12px 14px;min-width:0;scroll-margin-top:140px}
+.call.playing{border-color:var(--ok);box-shadow:inset 3px 0 0 var(--ok)}
+.call.hl{animation:hl 2.2s ease-out}
+@keyframes hl{0%{box-shadow:0 0 0 3px var(--elf)}100%{box-shadow:0 0 0 0 transparent}}
+.call .top{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center}
+.pbtn{width:56px;height:56px;min-height:56px;border-radius:50%;padding:0;font-size:22px;line-height:1;border:2px solid var(--ok);color:var(--ok);background:transparent}
+.call.playing .pbtn{background:var(--ok);color:var(--bg)}
+.pbtn.busy{opacity:.6}
+.dlbtn{min-height:48px;padding:6px 12px;font-size:14px}
+.l1{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.time{font-size:21px;font-weight:800;font-variant-numeric:tabular-nums}
+.len{color:var(--dim);font-size:15px;font-variant-numeric:tabular-nums}
+.l2{margin-top:4px;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;min-width:0}
+.who{font-size:19px;font-weight:700;word-break:break-word}
+.who.none{color:var(--dim);font-weight:600}
+.num{color:var(--dim);font-size:15px;font-variant-numeric:tabular-nums}
+.rem{color:var(--dim);font-size:13px;font-style:italic}
+.cchip{display:inline-block;font-size:14px;font-weight:700;padding:3px 11px;border-radius:99px;border:1px solid;white-space:nowrap}
+.cchip.santa{color:var(--santa);border-color:var(--santa);background:var(--santa-bg)}
+.cchip.grinch{color:var(--grinch);border-color:var(--grinch);background:var(--grinch-bg)}
+.cchip.elf{color:var(--elf);border-color:var(--elf);background:var(--elf-bg)}
+.cchip.unk{color:var(--dim);border-color:var(--ln)}
+.flag{display:inline-block;font-size:13px;font-weight:700;padding:2px 9px;border-radius:99px;border:1px solid var(--bad);color:var(--bad);background:rgba(229,72,77,.10)}
+.flags{margin-top:6px;display:flex;gap:6px;flex-wrap:wrap}
+.notes-view{margin-top:8px;font-size:16px;line-height:1.45;white-space:pre-wrap;word-break:break-word;border-left:3px solid var(--ln);padding-left:10px}
+.pslot audio{display:block;width:100%;margin-top:10px}
+.sugg{margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:8px 10px;border:1px dashed var(--elf);border-radius:12px;background:var(--elf-bg)}
+.sugg .st{font-size:16px;flex:1 1 160px}
+.sugg .st b{font-size:18px}
+.sugg button{min-height:44px;border-color:var(--elf);color:var(--elf);background:transparent}
+details.ed{margin-top:10px;border-top:1px solid var(--bdim);padding-top:6px}
+details.ed>summary{cursor:pointer;list-style:none;min-height:44px;display:flex;align-items:center;gap:8px;color:var(--blue);font-size:16px;font-weight:700}
+details.ed>summary::-webkit-details-marker{display:none}
+details.ed>summary::before{content:"\25B8";display:inline-block;width:14px;color:var(--dim)}
+details.ed[open]>summary::before{content:"\25BE"}
+.ed label.lb{display:block;margin:10px 0 4px;font-size:14px;color:var(--dim);font-weight:700}
+.frow{display:flex;gap:8px;align-items:stretch}
+.frow input{flex:1 1 auto}
+.frow button,.nrow button{min-height:48px;flex:0 0 auto}
+.chk{display:flex;align-items:center;gap:10px;margin-top:8px;font-size:15px;min-height:40px;cursor:pointer}
+.chk input{width:22px;height:22px;flex:0 0 auto;margin:0}
+.chk.off{color:var(--dim);cursor:default}
+.nrow{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+.msg{font-size:14px;color:var(--dim)}
+.msg.err{color:var(--bad)}.msg.ok{color:var(--ok)}
+.linkbtn{background:none;border:none;color:var(--blue);padding:6px 0;min-height:40px;font-size:14px;text-decoration:underline}
+/* Christmas lists */
+.lintro{margin:12px 16px 0;color:var(--dim);font-size:15px;line-height:1.5}
+.kids{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;margin:12px 16px}
+.kid{background:var(--card);border:1px solid var(--ln);border-top:4px solid var(--santa);padding:12px 14px;min-width:0}
+.kid h3{margin:0;font-size:24px;font-weight:800;word-break:break-word}
+.kid .kn{color:var(--dim);font-size:14px;margin-top:2px}
+.ent{margin-top:12px;padding-top:10px;border-top:1px solid var(--bdim)}
+.ent .eh{font-size:14px;color:var(--dim);display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+.ent .ef{font-size:15px;margin-top:4px}
+.wishes{margin:8px 0 0;padding-left:22px;font-size:17px;line-height:1.5}
+.wishes li{word-break:break-word}
+.nowish{color:var(--dim);font-style:italic;font-size:15px;margin-top:6px}
+.ent .eb{margin-top:8px}
+.ent .eb button{min-height:44px}
+.secth{margin:24px 16px 4px;font-size:18px}
+.foot{margin:20px 16px 28px;color:var(--dim);font-size:13px;line-height:1.5}
+.owner{margin:40px 16px;text-align:center;font-size:18px;line-height:1.5}
+@media (max-width:520px){
+  header h1{font-size:20px}
+  .call{margin:0 10px 10px;padding:12px}
+  .day{margin:20px 12px 8px}
+  .kids{margin:12px 10px}
+  .call .top{grid-template-columns:auto 1fr;gap:10px}
+  .call .top .dlbtn{grid-column:1 / -1;justify-self:start}
+  .banner{margin:10px}
+  .tools{margin:10px 12px 0}
+}
+@media (prefers-reduced-motion:reduce){.call.hl{animation:none}}
+</style><link rel="stylesheet" href="/svr/hd-theme.css">
+<style>
+/* after hd-theme: the selected tab's text must stay readable in light mode too (hd-theme forces #fff) */
+.tab[aria-selected="true"]{color:var(--tx)}
+.pbtn{min-height:56px;border-radius:50%}
+textarea,input{border-radius:10px}
+</style>
+</head><body class="hd-tabbed">
+<header>
+  <div><h1>🎄 Christmas Calls</h1><div class="sub" id="sub">Signing in…</div></div>
+  <div class="sub"><a href="/svr/holden/">HOLDEN DMR</a> · <a href="#" id="signout">sign out</a></div>
+</header>
+
+<div id="net" class="banner warn" role="status" aria-live="polite" hidden></div>
+<div id="flash" class="banner ok" role="status" aria-live="polite" hidden></div>
+
+<nav class="tabs" role="tablist" aria-label="Page sections" id="tabs" hidden>
+  <button class="tab" role="tab" id="tabbtn-calls" aria-controls="tab-calls" aria-selected="true" data-tab="calls">Calls <span class="cnt" id="callsCnt"></span></button>
+  <button class="tab" role="tab" id="tabbtn-list" aria-controls="tab-list" aria-selected="false" data-tab="list">Christmas Lists <span class="cnt" id="listCnt"></span></button>
+</nav>
+
+<main>
+<div id="owner" class="owner" hidden></div>
+<section id="tab-calls" role="tabpanel" aria-labelledby="tabbtn-calls" hidden>
+  <div class="tools"><div class="sum" id="callsSum">Loading calls…</div><button id="refresh" class="sm">Refresh</button></div>
+  <div id="callsBox"></div>
+  <div class="foot">Times are Pacific. Recordings are kept forever on the home server. They are never transcribed: the Christmas list is the only text from a call.</div>
+</section>
+<section id="tab-list" role="tabpanel" aria-labelledby="tabbtn-list" hidden>
+  <div id="listBox"><div class="empty" style="margin:0 16px">Loading the Christmas lists…</div></div>
+</section>
+</main>
+<script src="xmascalls.js"></script>
+</body></html>
