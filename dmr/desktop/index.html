@@ -317,6 +317,7 @@ try{(function(){var z=window.dmrZoomFor(localStorage.getItem('dmr_textsize')||'a
       <div class="menu">
         <div class="mi" data-a="settings">Settings & Favorites<span class="k">F10</span></div>
         <div class="mi" data-a="kaalerts" id="miKa" style="display:none">Key-up alerts...</div>
+        <div class="mi" data-a="fidpair">Face ID: add a device...</div>
         <div class="sep"></div>
         <div class="mi" data-a="signoff">Sign off</div>
         <div class="mi" data-a="exit">Exit</div>
@@ -693,6 +694,7 @@ try{(function(){var z=window.dmrZoomFor(localStorage.getItem('dmr_textsize')||'a
   </div>
 </div>
 
+<script src="/dmrptt/faceid.js?v=fid1"></script>   <!-- faceid 12-14: Face ID lock on KJ7DTS (shared with the phone app) -->
 <script type="module">
 /* ============================================================================
    Holden DMR desktop renderer.
@@ -1461,7 +1463,13 @@ function pageSentText(m) {
     (m.tones ? ' + page tones' + (m.net ? ' on ' + m.net : '') : '') + (m.alert ? '. Checking that it rang...' : '.');
 }
 
+/* faceid 12-14: the gateway locks KJ7DTS without a live Face ID session. While the lock screen is up, no reconnects. */
+let fidLocked = false;
+function fidTok() { return auth.currentUser.getIdToken(); }
+function fidUnlocked() { fidLocked = false; backoff = 800; connect(); }
+
 async function connect() {
+  if (fidLocked) return;
   if (!wantConnect || (ws && ws.readyState < 2)) return;
   const u = auth.currentUser;
   if (!u) return;
@@ -1474,7 +1482,7 @@ async function connect() {
     return;
   }
   setStatus('Connecting...', 'warn');
-  ws = new WebSocket(WSS + '?token=' + encodeURIComponent(idToken));
+  ws = new WebSocket(WSS + '?token=' + encodeURIComponent(idToken) + HoldenFaceID.param());
   ws.binaryType = 'arraybuffer';
 
   ws.onopen = () => { backoff = 800; lastRx = Date.now(); linkAuto = ''; };
@@ -1484,6 +1492,7 @@ async function connect() {
     setStatus(wasKeyed ? 'LINK LOST DURING TX - audio stopped going out; key up again after reconnect'
                        : 'Disconnected', 'bad');
     if (wasKeyed) addChat('', 'Link lost mid-transmission - your audio stopped going out. Key up again once reconnected.', 0, true);
+    if (fidLocked) { setStatus('Locked: Face ID needed', 'warn'); return; }
     if (!wantConnect) return;
     backoff = Math.min(Math.round(backoff * 1.7), 30000);
     setTimeout(connect, backoff + Math.random() * 800);
@@ -1497,6 +1506,8 @@ async function connect() {
 }
 
 function handle(m) {
+  if (m.ev === 'locked') { fidLocked = true; if (keyed) txOff('locked'); $('ptt').disabled = true; HoldenFaceID.onLocked(fidTok, fidUnlocked, m); return; }   // faceid
+  if (m.ev === 'dialauth') { HoldenFaceID.onDialAuth(fidTok, m.pending); return; }   // faceid: Radio held a call made from this app
   if (m.ev === 'eldir') { elDirShowD(m); return; }   // hd2.16: EchoLink callsign search
   if (m.ev === 'hello') {
     me = m;
@@ -2554,6 +2565,7 @@ function menuAction(a) {
   if (a === 'settings') return openAudio();
   if (a === 'kaalerts') return openAudio('alerts');
   if (a === 'signoff') return doSignOff();
+  if (a === 'fidpair') return HoldenFaceID.openPair(fidTok);
   if (a === 'exit') return closeApp();
   if (a === 'net-tgif') return switchNet('tgif');
   if (a === 'net-bm') return switchNet('bm');

@@ -5,6 +5,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="/portal-auth.js"></script>
+<script src="faceid.js?v=fid1"></script>
 <style>
  /* HoldenDMR app palette (same tokens as dmrptt/index.html) */
  :root{--bg:#0b1622;--panel:#13243a;--panel2:#1a3050;--bd:#2c4a6e;--bdim:#22405f;--tx:#eef3f8;--mut:#b4c3d4;--sky:#85B7EB;--green:#3ddc84;--red:#e5484d;--amber:#f5b83d;color-scheme:dark}
@@ -69,11 +70,12 @@ let ws,idToken,user;
 function setStat(cls,txt){$('dot').className='dot '+cls;$('statustxt').textContent=txt;}
 firebase.auth().onAuthStateChanged(async function(u){ if(!u)return; user=u; try{idToken=await u.getIdToken();}catch(e){} conn(); });
 function conn(){
-  ws=new WebSocket(WSS+'?token='+encodeURIComponent(idToken));
+  ws=new WebSocket(WSS+'?token='+encodeURIComponent(idToken)+HoldenFaceID.param());
   ws.onopen=()=>setStat('ok','connected');
-  ws.onclose=()=>{ setStat('bad','reconnecting…'); setTimeout(conn,2500); };
+  ws.onclose=()=>{ if(window._fidLocked){ setStat('bad','locked: Face ID needed'); return; } setStat('bad','reconnecting…'); setTimeout(conn,2500); };
   ws.onerror=()=>{ try{ws.close();}catch(e){} };
   ws.onmessage=function(ev){ if(typeof ev.data!=='string')return; let m; try{m=JSON.parse(ev.data);}catch(e){return;}
+    if(m.ev==='locked'){ window._fidLocked=true; HoldenFaceID.onLocked(function(){return user.getIdToken();}, function(){ window._fidLocked=false; conn(); }, m); return; }   /* faceid */
     if(m.ev==='hello'){ if(!m.admin){ setStat('bad','This account is not an admin.'); try{ws.close();}catch(e){} return;} setStat('ok','connected as admin ('+(user&&user.email||'')+')'); refresh(); if(!window._arT)window._arT=setInterval(refresh,20000); }
     else if(m.ev==='admin_data'){ render(m); }
     else if(m.ev==='setup_state'){ renderSetup(m.setup||{}); }

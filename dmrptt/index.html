@@ -845,6 +845,7 @@ body.ph #quick{display:flex;gap:8px;margin-top:6px;flex:none}
     </div>
   </div>
   <div class="setlinks">
+    <a id="fidpair" class="rowbtn" href="#" style="display:none" onclick="HoldenFaceID.openPair(fidTok);return false"><span>Face ID: add a device</span><span class="mut" aria-hidden="true">&rarr;</span></a>
     <a id="adminlink" class="rowbtn" href="admin.html" style="display:none"><span>Admin page</span><span class="mut" aria-hidden="true">&rarr;</span></a>
     <a class="rowbtn" href="update.html"><span>How to update the app</span><span class="mut" aria-hidden="true">&rarr;</span></a>
     <button class="b" id="offline" type="button" onclick="goOffline()">&#128277; Stop monitoring (go quiet)</button>
@@ -992,7 +993,8 @@ body.ph #quick{display:flex;gap:8px;margin-top:6px;flex:none}
 <script>/* askConfirm: the desktop page (4e8988a) uses an in-app box; the shared family block in holdencmd.js calls it by name.
    The web app keeps the browser's own yes/no box. onYes runs only on a yes; a no sends nothing. */
 function askConfirm(msg, okLabel, onYes, opts){ var t=String(msg).split(String.fromCharCode(10)).join(' ').replace(/ +/g,' '); if(window.confirm(t)){ onYes(); } return true; }</script>
-<script src="holdencmd.js?v=hd2.15.4"></script>   <!-- hd2.6: the desktop's chat parser + family layer, copied word for word (test/holdencmd_parity.mjs) -->
+<script src="holdencmd.js?v=hd2.15.4"></script>
+<script src="faceid.js?v=fid1"></script>   <!-- faceid 12-14: Face ID lock on KJ7DTS (gw decides; this only shows the lock screen) -->   <!-- hd2.6: the desktop's chat parser + family layer, copied word for word (test/holdencmd_parity.mjs) -->
 <script>
 const FBCFG={apiKey:"AIzaSyArDL_Cd-xDlmA_92xiaDKXXrSLHPbFUNU",authDomain:"holden-portal.firebaseapp.com",projectId:"holden-portal",storageBucket:"holden-portal.firebasestorage.app",messagingSenderId:"659387054117",appId:"1:659387054117:web:cf420bfd3a348e5aa6a7cc"};
 if(!firebase.apps.length)firebase.initializeApp(FBCFG);
@@ -1352,11 +1354,12 @@ function meterLoop(){ if(analyser){analyser.getByteFrequencyData(micData);let m=
 
 async function connect(){
   if(!user){log('not authed');return;}
+  if(fidLocked)return;   // faceid: the lock screen is up
   if(connecting||(ws&&ws.readyState<2))return;   // collapse wake/online/visibility reconnect bursts into one socket
   connecting=true;
   try{ if(!idToken||Date.now()-tokenAt>50*60*1000){ idToken=await user.getIdToken(true); tokenAt=Date.now(); } }catch(e){ log('token '+e); }
   if(!idToken){log('no token');connecting=false;return;}
-  const sock=ws=new WebSocket(WSS+'?token='+encodeURIComponent(idToken)); ws.binaryType='arraybuffer';
+  const sock=ws=new WebSocket(WSS+'?token='+encodeURIComponent(idToken)+HoldenFaceID.param()); ws.binaryType='arraybuffer';
   ws.onopen=()=>{ connecting=false; backoff=2000; everConnected=true; linkAuto=''; setStatus('ok','Connected'); $('connect').style.display='none'; $('install').style.display=$('install').dataset.show?'inline-block':'none'; $('app').style.display=''; buildFavs(); filterTGs(); if(!pendingListen)doTune(curTG,true); requestWake(); registerToken(); startHeartbeat(); netsReq(); badgeSeen();
     if(('Notification'in window)&&Notification.permission!=='granted'&&!sessionStorage.getItem('alertdismiss'))$('alertprompt').style.display='block';
     if('mediaSession'in navigator){try{navigator.mediaSession.metadata=new MediaMetadata({title:'HoldenDMR — monitoring',artist:netLabel(curNet),album:'HoldenDMR'});navigator.mediaSession.playbackState='playing';navigator.mediaSession.setActionHandler('pause',goOffline);navigator.mediaSession.setActionHandler('stop',goOffline);}catch(e){}} };
@@ -1366,13 +1369,15 @@ async function connect(){
   /* hd2 r2: a LATE close/error from an OLD socket (the watchdog closed it on a dead network and online/visibility/pageshow
      already opened a replacement) must not touch the new one: no PTT disable, no heartbeat stop, no "Reconnecting…", and
      onerror closes ITS socket (sock), never the global ws. */
-  ws.onclose=()=>{ if(txWs===sock||ws===sock)dropTx('socket closed'); if(ws!==sock)return; connecting=false; stopHeartbeat(); $('ptt').disabled=true; if(wantConnect){ setStatus('warn','Reconnecting…'); clearTimeout(reconnectT); backoff=Math.min(Math.round(backoff*1.7),30000); reconnectT=setTimeout(connect,backoff+Math.random()*800); } else renderChrome(); };
+  ws.onclose=()=>{ if(txWs===sock||ws===sock)dropTx('socket closed'); if(ws!==sock)return; connecting=false; stopHeartbeat(); $('ptt').disabled=true; if(fidLocked){ setStatus('warn','Locked: Face ID needed'); } else if(wantConnect){ setStatus('warn','Reconnecting…'); clearTimeout(reconnectT); backoff=Math.min(Math.round(backoff*1.7),30000); reconnectT=setTimeout(connect,backoff+Math.random()*800); } else renderChrome(); };
   ws.onerror=()=>{ if(txWs===sock||ws===sock)dropTx('socket error'); if(ws===sock)connecting=false; try{sock.close();}catch(e){} };
   ws.onmessage=ev=>{ lastRx=Date.now();
     if(typeof ev.data!=='string'){let a=new Int16Array(ev.data);for(let i=0;i<a.length;i++)playBuf.push(a[i]/32768);rxShow(curTalker?('● RX  '+curTalker):'● RX  receiving…');}
     else{let m=JSON.parse(ev.data);
       if(m.ev==='eldir'){ elDirShow(m); return; }   // hd2.16
-      if(m.ev==='hello'){ if(m.approved===false){ showRequest(m); } else { myCall=m.call; myDmrid=m.dmrid; $('me').textContent=m.name+' · '+m.call; $('ptt').disabled=false; if(m.admin)$('adminlink').style.display=''; if(m.monitor!==undefined)$('monitorchk').checked=m.monitor; if(m.nets)myNets=m.nets; elDirOn=!!m.eldir; canPage=!!m.can_page; pageTg=m.page_tg||33611; pageTargets=m.page_targets||[]; buildPageBtns(); setHoldenCatalog(m.holden_tgs); setPatches(m.patches,false); applyNet(m.net||'tgif', m.tg); setBridge(m.net_up!==false); pushRefresh(); updateSelfcare(); runPendingListen(); renderChrome(); maybeTour(); kaHello(m.ka); if(HCF){ HoldenCmd.setMe(m); HCF.famHello(m); } } }   /* hd2.6: roster / radiostate / rc_inflight (no roster = an old gw: no panel) */
+      if(m.ev==='locked'){ fidLocked=true; dropTx('locked'); $('ptt').disabled=true; HoldenFaceID.onLocked(fidTok, fidUnlocked, m); return; }   // faceid
+      if(m.ev==='dialauth'){ HoldenFaceID.onDialAuth(fidTok, m.pending); return; }   // faceid: Radio held a call made from this app
+      if(m.ev==='hello'){ if(m.approved===false){ showRequest(m); } else { myCall=m.call; myDmrid=m.dmrid; $('me').textContent=m.name+' · '+m.call; $('ptt').disabled=false; if(m.admin)$('adminlink').style.display=''; $('fidpair').style.display=HoldenFaceID.session()?'':'none'; if(m.monitor!==undefined)$('monitorchk').checked=m.monitor; if(m.nets)myNets=m.nets; elDirOn=!!m.eldir; canPage=!!m.can_page; pageTg=m.page_tg||33611; pageTargets=m.page_targets||[]; buildPageBtns(); setHoldenCatalog(m.holden_tgs); setPatches(m.patches,false); applyNet(m.net||'tgif', m.tg); setBridge(m.net_up!==false); pushRefresh(); updateSelfcare(); runPendingListen(); renderChrome(); maybeTour(); kaHello(m.ka); if(HCF){ HoldenCmd.setMe(m); HCF.famHello(m); } } }   /* hd2.6: roster / radiostate / rc_inflight (no roster = an old gw: no panel) */
       else if(m.ev==='monitor'){ $('monitorchk').checked=m.on; }
       else if(m.ev==='talker'&&m.who&&!holdenCross(m)){curTalkerObj=m;heardAdd(m);let d=m.who+(m.name?(' · '+m.name):'')+(m.qth?(' · '+m.qth):'');curTalker=d;lastHeard=d;showLast(d);rxShow('● RX  '+d);}
       else if(m.ev==='nets'){ netsGot(m); }
@@ -1517,6 +1522,9 @@ function toggleStar(){ if(favs.includes(curTG))favs=favs.filter(x=>x!==curTG); e
 function favTG(t){ if(favs.includes(t))favs=favs.filter(x=>x!==t); else favs.push(t); localStorage.setItem('dmrptt_favs_'+curNet,JSON.stringify(favs)); buildFavs(); filterTGs(); if(t===curTG)paintStar(); }
 function paintStar(){ var s=$('starbtn'); if(!s)return; var on=favs.includes(curTG); s.innerHTML=on?'&#9733;':'&#9734;'; s.classList.toggle('on',on); s.setAttribute('aria-pressed',on?'true':'false'); s.setAttribute('aria-label',on?'Remove this channel from favourites':'Add this channel to favourites'); }
 let connecting=false, myCall='', myDmrid='';
+let fidLocked=false;   /* faceid: gw said this login needs Face ID; no reconnects until the lock screen unlocks */
+function fidTok(){ return user.getIdToken(); }
+function fidUnlocked(){ fidLocked=false; wantConnect=true; clearTimeout(reconnectT); backoff=2000; connect(); }
 let canPage=false,pageTg=33611,pageTargets=[],pageCoolT=null,pageCoolEnd=0;
 function buildPageBtns(){ var pb=$('pagebtns'); if(!pb)return; pb.innerHTML='';
   pageTargets.forEach(function(t){ var b=document.createElement('button'); b.className='fav'; b.dataset.target=t.key;

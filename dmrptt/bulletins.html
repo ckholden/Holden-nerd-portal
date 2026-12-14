@@ -5,6 +5,7 @@
 <meta name="theme-color" content="#050709">
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="faceid.js?v=fid1"></script>
 <style>
 :root{
   --bg:#050709;--bg2:#0a0d12;--panel:#080b10;--panel2:#0a0d12;
@@ -89,11 +90,12 @@ function wsOpen(){return ws&&ws.readyState===WebSocket.OPEN;}
 async function connect(then){
   try{
     var tok=await user.getIdToken();
-    ws=new WebSocket(WSS+'?token='+encodeURIComponent(tok));ws.binaryType='arraybuffer';
+    ws=new WebSocket(WSS+'?token='+encodeURIComponent(tok)+HoldenFaceID.param());ws.binaryType='arraybuffer';
     ws.onopen=function(){ws.send(JSON.stringify({cmd:'bulletins'}));if(then)then();};
     ws.onmessage=function(ev){ if(typeof ev.data!=='string')return; var m=JSON.parse(ev.data);
       if(m.ev==='hello'&&m.call){myCall=m.call;
         if(!m.listen_only){$('postcall').textContent=myCall;$('composer').style.display='block';}}
+      if(m.ev==='locked'){ HoldenFaceID.onLocked(function(){return firebase.auth().currentUser.getIdToken();}, function(){location.reload();}, m); return; }   /* faceid */
       if(m.ev==='bulletins'){gotList=true;render(m.items||[]);}
       if(m.ev==='bulletinpost'){
         var pm=$('postmsg');$('postbtn').disabled=false;
