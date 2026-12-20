@@ -91,7 +91,7 @@ function pcUsage(word, ctx) {
     case 'st': case 'status': return 'Usage: st  - your talkgroup, patch and hotspots.';
     case 'ptt': return 'Usage: ptt  (turn the PTT tones on/off)  or  ptt on  /  ptt off. This device only; nothing is sent.';
     case 'lo': case 'logoff': return 'Usage: lo  - log off.';
-    case 'dc': case 'disconnect': return 'Usage: dc  - go quiet (TG 4000).';
+    case 'dc': case 'disconnect': return 'Usage: dc  - disconnect from what you are on (TG 4000 on DMR; unlinks EchoLink, AllStar, YSF).';
     case 'nr': case 'net': return 'Usage: nr  - the weather net report.';
     case 'c': return 'Usage: c [t|b|p|h]<talkgroup>  e.g. c 33611, c h33611';
     case 'cls': case 'clear': return 'Usage: /cls  or  /cls texts';

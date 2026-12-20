@@ -716,7 +716,7 @@ body.ph #quick{display:flex;gap:8px;margin-top:6px;flex:none}
   <div id="tgsection" style="display:none">
     <input id="tgsearch" placeholder="Search talkgroup name or #" oninput="filterTGs()" aria-label="Search talkgroups">
     <div id="tglist"></div>
-    <button type="button" class="b" id="tgleave" style="width:100%" onclick="doTune(4000);pickerTuned()">&#128263; Leave TG (go quiet)</button>
+    <button type="button" class="b" id="tgleave" style="width:100%" onclick="doTune(LINKNET[curNet]?0:4000);pickerTuned()">&#128263; Leave TG (go quiet)</button>
   </div>
   <!-- hd2.18: the who's-talking card is also the phone's Last heard box: #rxrows = the last 3 people on THIS channel (the
        Heard tab's Recent list, heard[]), the live talker on top in sky. A computer keeps the k/w/s card. #rxw stays the live region. -->
@@ -993,7 +993,7 @@ body.ph #quick{display:flex;gap:8px;margin-top:6px;flex:none}
 <script>/* askConfirm: the desktop page (4e8988a) uses an in-app box; the shared family block in holdencmd.js calls it by name.
    The web app keeps the browser's own yes/no box. onYes runs only on a yes; a no sends nothing. */
 function askConfirm(msg, okLabel, onYes, opts){ var t=String(msg).split(String.fromCharCode(10)).join(' ').replace(/ +/g,' '); if(window.confirm(t)){ onYes(); } return true; }</script>
-<script src="holdencmd.js?v=hd2.15.5"></script>
+<script src="holdencmd.js?v=hd2.15.6"></script>
 <script src="faceid.js?v=fid1"></script>   <!-- faceid 12-14: Face ID lock on KJ7DTS (gw decides; this only shows the lock screen) -->   <!-- hd2.6: the desktop's chat parser + family layer, copied word for word (test/holdencmd_parity.mjs) -->
 <script>
 const FBCFG={apiKey:"AIzaSyArDL_Cd-xDlmA_92xiaDKXXrSLHPbFUNU",authDomain:"holden-portal.firebaseapp.com",projectId:"holden-portal",storageBucket:"holden-portal.firebasestorage.app",messagingSenderId:"659387054117",appId:"1:659387054117:web:cf420bfd3a348e5aa6a7cc"};
@@ -1637,7 +1637,7 @@ function chatHelp(){ var me=HoldenCmd.getMe(), ros=HCF.rosterNow();
       '/cls (or .cls, .clear; clear asks first) - clear this chat window and your texts on all your devices; stays cleared on reconnect (your view only)',
     me.listen_only?null:'/cls texts (or cls texts) - clear just your radio texts (room chat stays)',
     'c p3141 / c t33611 / c b3100 / c h9990 - tune that TG, switching network (p/t/b/h). c 3141 = this network',
-    'dc / .dc / disconnect - drop to TG 4000 (not on HOLDEN, which has no quiet TG)',
+    'dc / .dc / disconnect - disconnect from what you are on: TG 4000 on DMR, unlink on EchoLink / AllStar / YSF (not on HOLDEN, which has no quiet TG)',
     '!CALLSIGN  or  CALLSIGN! - look up a station (name / city, state)',
     'net report  (or nr, .net) - current weather net report, same as holdenportal.com/weather',
     me.listen_only?null:'sms <callsign | DMR ID | holden> <message> - send a DMR radio text from your callsign (keys their hotspot ~1 s); texts to you appear in Texts',
@@ -1653,6 +1653,12 @@ function chatHelp(){ var me=HoldenCmd.getMe(), ros=HCF.rosterNow();
     'On a computer: Up / Down arrow in this box scrolls back through what you sent.'
   ].filter(function(x){ return x!==null; }); }
 function chatQuiet(){ if(curNet==='holden'){ addChat('',"HOLDEN has no quiet talkgroup (TG 4000 isn't on the private master). Switch networks to go quiet.",0,true); return; }
+  if(!(ws&&ws.readyState===1)){ addChat('','Not connected.',0,true); return; }
+  /* 12-20: dc disconnects from whatever you are on, like the desktop's goQuiet. EchoLink / AllStar / YSF
+     disconnect = node 0 (unlinked); 4000 there is a real node number and would CONNECT to it. */
+  if(LINKNET[curNet]){ var what=curNet==='el'?'EchoLink node':curNet==='asl'?'AllStar node':'YSF reflector';
+    if(!curTG){ addChat('',curNet==='ysf'?'YSF: not linked to a reflector.':(curNet==='el'?'EchoLink':'AllStar')+': not connected to a node.',0,true); return; }
+    if(keyedRefuse('channel'))return; var was=curTG; doTune(0); addChat('','Disconnected from '+what+' '+was+'.',0,true); return; }
   if(keyedRefuse('channel'))return; doTune(4000); addChat('','Disconnected: tuned TG 4000.',0,true); }
 function chatClear(ask){ var me=HoldenCmd.getMe();
   if(me.listen_only||!(ws&&ws.readyState===1)){ $('chatlog').innerHTML='';
