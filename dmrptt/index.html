@@ -993,7 +993,7 @@ body.ph #quick{display:flex;gap:8px;margin-top:6px;flex:none}
 <script>/* askConfirm: the desktop page (4e8988a) uses an in-app box; the shared family block in holdencmd.js calls it by name.
    The web app keeps the browser's own yes/no box. onYes runs only on a yes; a no sends nothing. */
 function askConfirm(msg, okLabel, onYes, opts){ var t=String(msg).split(String.fromCharCode(10)).join(' ').replace(/ +/g,' '); if(window.confirm(t)){ onYes(); } return true; }</script>
-<script src="holdencmd.js?v=hd2.15.4"></script>
+<script src="holdencmd.js?v=hd2.15.5"></script>
 <script src="faceid.js?v=fid1"></script>   <!-- faceid 12-14: Face ID lock on KJ7DTS (gw decides; this only shows the lock screen) -->   <!-- hd2.6: the desktop's chat parser + family layer, copied word for word (test/holdencmd_parity.mjs) -->
 <script>
 const FBCFG={apiKey:"AIzaSyArDL_Cd-xDlmA_92xiaDKXXrSLHPbFUNU",authDomain:"holden-portal.firebaseapp.com",projectId:"holden-portal",storageBucket:"holden-portal.firebasestorage.app",messagingSenderId:"659387054117",appId:"1:659387054117:web:cf420bfd3a348e5aa6a7cc"};
@@ -1625,6 +1625,7 @@ function chatHelp(){ var me=HoldenCmd.getMe(), ros=HCF.rosterNow();
     'help, /help or ? - this list',
     'Every command also works with a dot: .ping .rc .radios .rollcall .st .lh ...',
     'st (or status) - my status: talkgroup, patch, app links, hotspots, BC-TRBO (nothing is transmitted)',
+    'ptt - turn the PTT tones on/off (permit tone + roger beep; ptt on / ptt off). This device only; nothing is sent',
     'lh - who keyed up on this talkgroup    lh <call> (or <call> lh, lh me) - that station\'s last keyups',
     'ping <call> - hotspot and radio state for a family radio (nothing is transmitted)',
     'radios - all family radios: heard, last check, hotspot (nothing is transmitted)',
@@ -1680,6 +1681,11 @@ function handleChatCommand(raw){
     case 'usage': case 'error': say(p.text); return true;
     case 'help': chatHelp().forEach(say); return true;
     case 'lo': say('lo (log off) is for the desktop app. Here, use Settings > Sign out, or just close the page.'); return true;
+    case 'ptt': {   /* 12-20: PTT tones on/off = the Permit tone + Roger beep switches in Settings; this device only */
+      var tc=$('tonechk'), rc2=$('rogerchk'), on=p.act==='toggle'?!(tc&&tc.checked):p.act==='on';
+      if(tc)tc.checked=on; if(rc2)rc2.checked=on;
+      try{ localStorage.setItem('dmrptt_tone',on?'1':'0'); localStorage.setItem('dmrptt_roger',on?'1':'0'); }catch(e){}
+      say('PTT tones '+(on?'ON':'OFF')+' (permit tone + roger beep, this device only).'); if(on&&ctx)permitTone(); return true; }
     case 'cls': return chatClear(!!p.ask);
     case 'smsclear': return chatClearTexts();
     case 'mapslash': case 'map': case 'sms': case 'aprs':

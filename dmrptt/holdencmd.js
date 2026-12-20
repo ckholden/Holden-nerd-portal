@@ -89,6 +89,7 @@ function pcUsage(word, ctx) {
     case 'bc': return 'Usage: bc on|off (your hotspot)  or  bc <callsign> on|off  (callsign: ' + pcCalls(ctx, pcCanBc).join(' or ') + ')';
     case 'pnw': return 'Usage: pnw on|off [min] (your hotspot)  or  pnw <callsign> on|off [min]  (callsign: ' + PC_PNW_HOSTS.join(', ') + ')';
     case 'st': case 'status': return 'Usage: st  - your talkgroup, patch and hotspots.';
+    case 'ptt': return 'Usage: ptt  (turn the PTT tones on/off)  or  ptt on  /  ptt off. This device only; nothing is sent.';
     case 'lo': case 'logoff': return 'Usage: lo  - log off.';
     case 'dc': case 'disconnect': return 'Usage: dc  - go quiet (TG 4000).';
     case 'nr': case 'net': return 'Usage: nr  - the weather net report.';
@@ -190,6 +191,10 @@ function pcBare(s, ctx, strict) {
   if (low === 'clear') return { kind: 'cls', ask: true };   /* a bare word (also a sign-off): asks first */
   if (low === 'net report' || low === 'nr') return { kind: 'nr' };
   if (low === 'st' || low === 'status') return { kind: 'st' };
+  /* 12-20 (Christian): ptt = turn the PTT tones on/off on this device (talk-permit beep; the phone's roger beep too).
+     Nothing is sent. Only the exact forms: "ptt", "ptt on", "ptt off" (anything longer stays chat). */
+  m = /^ptt(?: (on|off))?$/.exec(low);
+  if (m) return { kind: 'ptt', act: m[1] || 'toggle' };
 
   /* radios (read only) / rollcall (TRANSMITS): the exact word only. With more words it is chat ("Radios are all
      charged", "rollcall at 7 tonight?"); the dot form (".radios x") prints the usage. */

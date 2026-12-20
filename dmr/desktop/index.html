@@ -210,6 +210,12 @@
   .dlg .actions{display:flex;justify-content:flex-end;gap:6px;padding:0 8px 8px}
   .hint{color:var(--hint);margin-top:2px}
   .warn{color:var(--rxon-fg);font-weight:bold}
+  /* 12-20: main-window speaker toggles. Latched state is a FILL, not a bevel (same reason as the PTT note at the top:
+     a bevel-only 'on' reads the same as 'off' at a glance). */
+  .spkbtn{min-width:0;flex:1;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .spkbtn.on{background:var(--green);color:#fff}
+  .spkbtn.bad{background:var(--amber);color:#fff}
+  .spkbtn[hidden]{display:none}
 
   /* ---- Win9x property-sheet tabs ----
      The correct period idiom for a multi-page settings dialog. The active tab sits 1px
@@ -408,6 +414,10 @@ try{(function(){var z=window.dmrZoomFor(localStorage.getItem('dmr_textsize')||'a
           <span class="grow">On air now: <b id="onair">-</b></span>
           <span>Last: <b id="last">-</b></span>
         </div>
+        <div class="rowf" id="spkRow" style="margin-top:4px">
+          <button id="spk1Btn" class="spkbtn" type="button" aria-pressed="true" title="Main speaker - click to turn on/off">&#128264; Speaker 1</button>
+          <button id="spk2Btn" class="spkbtn" type="button" aria-pressed="false" hidden title="Second speaker - click to turn on/off">&#128264; Speaker 2</button>
+        </div>
       </fieldset>
 
       <div style="flex:1;min-height:0;display:flex;flex-direction:row;gap:6px">
@@ -513,8 +523,23 @@ try{(function(){var z=window.dmrZoomFor(localStorage.getItem('dmr_textsize')||'a
         <input type="range" id="volume" min="0" max="1500" value="130">
         <div class="rowf" style="margin-top:6px">
           <button id="testtone">Test tone</button>
-          <span class="hint grow">Plays a short beep on the selected speaker.</span>
+          <span class="hint grow">Plays a short beep on every speaker that is on.</span>
         </div>
+        <div class="rowf" style="margin-top:6px">
+          <input type="checkbox" id="out1chk"><label for="out1chk" style="margin:0">Play on this speaker (Speaker 1)</label>
+        </div>
+      </fieldset>
+
+      <fieldset class="grp">
+        <legend>Second speaker (Speaker 2)</legend>
+        <select id="spk2sel"></select>
+        <div class="hint" id="spk2Status" style="font-weight:bold">&nbsp;</div>
+        <label>Volume <span id="vol2val">100%</span> <span class="hint">(on top of the main volume)</span></label>
+        <input type="range" id="vol2" min="0" max="300" value="100">
+        <div class="rowf" style="margin-top:6px">
+          <input type="checkbox" id="out2chk"><label for="out2chk" style="margin:0">Play on Speaker 2</label>
+        </div>
+        <div class="hint">Turn either speaker on or off any time with the Speaker 1 / Speaker 2 buttons under Receiving. Speaker 2 runs a few hundredths of a second behind Speaker 1, so in the same room the two can sound slightly doubled.</div>
       </fieldset>
     </div><!-- /audio -->
 
@@ -822,6 +847,7 @@ const LS = {
    regardless. Merging fixes the value at the source instead of patching that one field. */
 let cfg = Object.assign({
   mic: '', spk: '', headset: false, perDevice: true, hotkey: false,
+  spk2: '', spk2Label: '', out1On: true, out2On: false, vol2: 100,   // 12-20: optional second speaker + on/off per speaker
   tone: true, levels: {}, micGain: 100, vol: 130,
   /* ⚠ myTgs / tgHidden are keyed PER NETWORK, never flat. TG numbers collide across
      networks - 3151 is "TGIF Oregon" on TGIF but "Virginia" on BrandMeister, and 3100 is
@@ -929,6 +955,10 @@ let micGain = 1, txClip = 0;
 let txAudioGate = true, txGateT = null;   // holds captured audio out of the socket while the permit tone plays
 const KNEE = 0.9;               // TX compression starts here; below it is untouched
 let outGain = null, limiter = null, vuRaf = 0, micAnalyser = null, rxAnalyser = null, mainVuRaf = 0;
+/* 12-20 two speakers. Everything audible (RX after the limiter, permit/busy tones) goes into outBus, which feeds
+   out1 -> ctx.destination (Speaker 1, ctx.setSinkId) and out2 -> a MediaStream played by a hidden <audio> element
+   (Speaker 2, audio.setSinkId). Each is switched with its own gain so turning one off never touches the other. */
+let outBus = null, out1 = null, out2 = null, out2Dest = null, spk2El = null, spk2Ok = false, spk2NeedsClick = false, spk2Seq = 0, spk2Lost = false;
 let keyed = false;
 let txSeq = 0;        // bumped by txOff(); lets an in-flight async txOn() detect it was already released
 let pttSource = null; // which input keyed (or is keying) the current over - only a matching release may end it
@@ -1032,9 +1062,22 @@ async function ensureCtx() {
   rxAnalyser.fftSize = 256;
   outGain.connect(rxAnalyser);
   startMainWindowVu();
-  outGain.connect(limiter).connect(ctx.destination);
+  outBus = ctx.createGain();
+  out1 = ctx.createGain();
+  outGain.connect(limiter).connect(outBus);
+  outBus.connect(out1).connect(ctx.destination);
+  try {
+    out2 = ctx.createGain(); out2.gain.value = 0;
+    out2Dest = ctx.createMediaStreamDestination();
+    /* review 12-20: Speaker 2's volume (up to 300%) sits after the main limiter, so it gets its own. */
+    const lim2 = ctx.createDynamicsCompressor(); lim2.threshold.value = -3; lim2.ratio.value = 12; lim2.knee.value = 6;
+    outBus.connect(out2).connect(lim2).connect(out2Dest);
+    spk2El = new Audio(); spk2El.autoplay = false; spk2El.srcObject = out2Dest.stream;
+  } catch (e) { out2 = null; spk2El = null; log('speaker 2 unavailable: ' + (e.name || e.message)); }
   applyVolume();
+  applyOut1();
   await applySink();
+  await applySink2();
   return ctx;
 }
 function applyVolume() { if (outGain) outGain.gain.value = (+$('volume').value) / 100; }
@@ -1089,6 +1132,131 @@ function setSpkStatus(msg, isErr) {
   if (isErr) toast(msg);
 }
 
+/* ---------- 12-20: Speaker 1 on/off + optional Speaker 2 ---------- */
+function setSpk2Status(msg, isErr) {
+  const el = $('spk2Status');
+  if (el) { el.textContent = msg; el.style.color = isErr ? 'var(--rxon-fg)' : 'var(--okfg)'; }
+}
+function applyOut1() { if (out1) out1.gain.value = cfg.out1On !== false ? 1 : 0; paintSpkBtns(); }
+function spk2Chosen() { return !!(cfg.spk2 && cfg.spk2 !== 'none'); }
+/* Speaker 1's real device id ('' = Windows default). Same normalisation for Speaker 2, so the
+   "both on the same device" check compares like with like. */
+function normSink(id) { return (!id || id === 'default') ? '' : id; }
+/* deviceIds can change (re-plug, browser data reset); the label is what the user actually picked.
+   Map the saved label back to today's id before giving up on the device. */
+async function resolveSpk2() {
+  if (!spk2Chosen()) return null;
+  let spks = [];
+  try { spks = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audiooutput'); } catch (e) { return cfg.spk2; }
+  if (cfg.spk2 === 'default' || spks.some(d => d.deviceId === cfg.spk2)) return cfg.spk2;
+  const byLabel = cfg.spk2Label && spks.find(d => d.label === cfg.spk2Label && d.deviceId !== 'default' && d.deviceId !== 'communications');
+  if (byLabel) { cfg.spk2 = byLabel.deviceId; saveCfg(); return byLabel.deviceId; }
+  return undefined;   // chosen, but not plugged in right now
+}
+/* review 12-20: overlapping calls (a quick on/off, Windows firing several devicechange events per plug)
+   used to leave the status and button wrong. Each call takes a ticket; after every await a call whose
+   ticket is stale stops without touching anything, so only the newest call decides the outcome. */
+async function sameDevice(a, b) {
+  if (normSink(a) === normSink(b)) return true;
+  /* 'default'/'communications' are aliases of a real device: compare by groupId (review 12-20) */
+  let spks = [];
+  try { spks = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audiooutput'); } catch (e) { return false; }
+  const g = function (id) { const d = spks.find(x => x.deviceId === (id || 'default')); return d && d.groupId; };
+  const ga = g(a), gb = g(b);
+  return !!(ga && gb && ga === gb);
+}
+function spk2Rebuild() {
+  /* after the device was unplugged, Chromium may keep the dead output: a fresh element re-opens it */
+  try { spk2El.pause(); spk2El.srcObject = null; } catch (e) {}
+  spk2El = new Audio(); spk2El.autoplay = false; spk2El.srcObject = out2Dest.stream;
+}
+async function applySink2() {
+  const my = ++spk2Seq;
+  const stale = function () { return my !== spk2Seq; };
+  const stop = function () { try { spk2El.pause(); } catch (e) {} if (out2) out2.gain.value = 0; spk2Ok = false; spk2NeedsClick = false; };
+  if (!out2 || !spk2El) {
+    spk2Ok = false;
+    if (spk2Chosen()) setSpk2Status('This build cannot play a second speaker.', true);
+    paintSpkBtns(); return;
+  }
+  if (!spk2Chosen()) { stop(); setSpk2Status('No second speaker picked.', false); paintSpkBtns(); return; }
+  const id = await resolveSpk2();
+  if (stale()) return;
+  if (id === undefined) {
+    stop(); spk2Lost = true;
+    setSpk2Status('Speaker 2 (' + (cfg.spk2Label || 'the picked device') + ') is not plugged in.', true);
+    paintSpkBtns(); return;
+  }
+  const sink = normSink(id);
+  const same = await sameDevice(id, ctx && ctx.sinkId !== undefined ? ctx.sinkId : cfg.spk);
+  if (stale()) return;
+  if (same) {
+    stop();
+    setSpk2Status('Speaker 2 is the same device as Speaker 1 - pick a different one.', true);
+    paintSpkBtns(); return;
+  }
+  if (!spk2El.setSinkId) { stop(); setSpk2Status('This build cannot switch speakers.', true); paintSpkBtns(); return; }
+  if (spk2Lost) { out2.gain.value = 0; spk2Rebuild(); spk2Lost = false; }
+  try {
+    if (spk2El.sinkId !== sink) await spk2El.setSinkId(sink);
+    if (stale()) return;
+    if (spk2El.sinkId !== sink) throw new Error('did not switch');
+  } catch (e) {
+    if (stale()) return;
+    stop(); spk2Lost = true;
+    setSpk2Status('Could not use Speaker 2 (' + (e.name || e.message) + ').', true);
+    if (cfg.out2On === true) toast('Speaker 2 could not start');
+    paintSpkBtns(); return;
+  }
+  if (cfg.out2On === true) {          /* read now, not before the awaits */
+    try { await spk2El.play(); }
+    catch (e) {
+      if (stale() || e.name === 'AbortError') return;   /* a newer call paused it on purpose */
+      /* Autoplay can refuse until the window has had a click; the next click retries (see spk2Kick). */
+      out2.gain.value = 0; spk2Ok = false; spk2NeedsClick = true;
+      setSpk2Status('Speaker 2 is waiting - click anywhere in the app to start it.', true);
+      paintSpkBtns(); return;
+    }
+    if (stale()) return;
+    spk2Ok = true; spk2NeedsClick = false;
+    out2.gain.value = (Number.isFinite(+cfg.vol2) ? +cfg.vol2 : 100) / 100;
+    setSpk2Status('Speaker 2 is on.', false);
+  } else {
+    stop();
+    setSpk2Status('Speaker 2 is picked but turned off.', false);
+  }
+  paintSpkBtns();
+}
+function spk2Kick() { if (spk2NeedsClick && spk2El && cfg.out2On === true) applySink2(); }
+document.addEventListener('pointerdown', spk2Kick, true);
+function paintSpkBtns() {
+  const b1 = $('spk1Btn'), b2 = $('spk2Btn');
+  if (!b1 || !b2) return;
+  const on1 = cfg.out1On !== false;
+  b1.classList.toggle('on', on1); b1.setAttribute('aria-pressed', on1 ? 'true' : 'false');
+  b1.innerHTML = (on1 ? '&#128264;' : '&#128263;') + ' Speaker 1';
+  b1.title = 'Speaker 1: ' + (on1 ? 'ON' : 'OFF') + ' - click to turn ' + (on1 ? 'off' : 'on');
+  const has2 = spk2Chosen();
+  b2.hidden = !has2;
+  const on2 = cfg.out2On === true;
+  b2.classList.toggle('on', on2 && spk2Ok);
+  b2.classList.toggle('bad', on2 && !spk2Ok);
+  b2.setAttribute('aria-pressed', on2 ? 'true' : 'false');
+  b2.innerHTML = (on2 ? '&#128264;' : '&#128263;') + ' Speaker 2';
+  b2.title = 'Speaker 2' + (cfg.spk2Label ? ' (' + cfg.spk2Label + ')' : '') + ': ' + (on2 ? (spk2Ok ? 'ON' : 'ON but not playing - see Settings > Audio') : 'OFF') + ' - click to turn ' + (on2 ? 'off' : 'on');
+  if ($('out1chk')) $('out1chk').checked = on1;
+  if ($('out2chk')) { $('out2chk').checked = on2; $('out2chk').disabled = !has2; }
+}
+/* review 12-20: warn only when the user just turned something off, not at launch while Speaker 2 is still starting */
+function warnIfSilent() {
+  if (cfg.out1On === false && !(cfg.out2On === true && spk2Ok)) toast('Both speakers are off - you will not hear anything');
+}
+async function setOut1(on) { cfg.out1On = !!on; saveCfg(); applyOut1(); if (!on) warnIfSilent(); }
+async function setOut2(on) {
+  if (on && !spk2Chosen()) { toast('Pick a second speaker in Settings > Audio first'); return; }
+  cfg.out2On = !!on; saveCfg(); await ensureCtx(); await applySink2(); if (!on) warnIfSilent();
+}
+
 async function listDevices() {
   /* ⚠ ORDER MATTERS. Chromium hides audioOUTPUT devices entirely and blanks every
      label until microphone permission has been granted at least once. Enumerating
@@ -1109,9 +1277,24 @@ async function listDevices() {
   const spks = devs.filter(d => d.kind === 'audiooutput');
   fill($('micsel'), mics, cfg.mic, 'Default microphone');
   fill($('spksel'), spks, cfg.spk, 'System default (follow Windows)');
+  fill2($('spk2sel'), spks);
   const note = $('devcount');
   if (note) note.textContent = mics.length + ' microphone(s), ' + spks.length + ' speaker(s) found.';
   return { mics, spks };
+}
+/* Speaker 2 list: 'None' first; keeps a remembered-but-unplugged device visible so the choice isn't lost. */
+function fill2(sel, devs) {
+  if (!sel) return;
+  sel.innerHTML = '';
+  const add = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); };
+  add('', 'None (one speaker only)');
+  devs.forEach(d => add(d.deviceId, d.label || ('speaker ' + d.deviceId.slice(0, 6))));
+  let cur = cfg.spk2 || '';
+  if (cur && ![...sel.options].some(o => o.value === cur)) {
+    const byLabel = cfg.spk2Label && devs.find(d => d.label === cfg.spk2Label && d.deviceId !== 'default' && d.deviceId !== 'communications');
+    if (byLabel) cur = byLabel.deviceId; else add(cur, (cfg.spk2Label || 'Saved speaker') + ' (not plugged in)');
+  }
+  sel.value = cur;
 }
 function fill(sel, devs, cur, defLabel) {
   sel.innerHTML = '';
@@ -1258,6 +1441,11 @@ navigator.mediaDevices.addEventListener('devicechange', async () => {
     if (spkGone) { cfg.spk = 'default'; await applySink(); }
     saveCfg();
     toast('Audio device disconnected - switched to default');
+  }
+  if (spk2Chosen()) {
+    const was = spk2Ok;
+    if (ctx) await applySink2(); else paintSpkBtns();
+    if (was && spk2Lost && cfg.out2On === true) toast('Speaker 2 was disconnected');
   }
 });
 
@@ -2512,7 +2700,21 @@ function renderNetStatus() {
 $('audioX').onclick = closeAudio;
 $('audioDone').onclick = closeAudio;
 $('micsel').onchange = async (e) => { cfg.mic = e.target.value; const l = loadLevels(); $('micgain').value = l.micGain; saveCfg(); await openMic().catch(() => toast('Could not open that microphone')); };
-$('spksel').onchange = async (e) => { cfg.spk = e.target.value; const l = loadLevels(); $('volume').value = l.vol; applyVolume(); saveCfg(); await applySink(); };
+$('spksel').onchange = async (e) => { cfg.spk = e.target.value; const l = loadLevels(); $('volume').value = l.vol; applyVolume(); saveCfg(); await applySink(); if (ctx) await applySink2(); };
+$('spk2sel').onchange = async (e) => {
+  const v = e.target.value; const o = e.target.selectedOptions[0];
+  cfg.spk2 = v; cfg.spk2Label = v ? (o ? o.textContent.replace(/ \(not plugged in\)$/, '') : '') : '';
+  if (v && cfg.out2On !== true) cfg.out2On = true;   // picking a speaker means you want to hear it
+  if (!v) cfg.out2On = false;
+  saveCfg(); await ensureCtx(); await applySink2();
+};
+$('vol2').oninput = (e) => { cfg.vol2 = +e.target.value; $('vol2val').textContent = cfg.vol2 + '%'; if (out2 && spk2Ok && cfg.out2On === true) out2.gain.value = cfg.vol2 / 100; };
+$('vol2').onchange = () => saveCfg();
+$('out1chk').onchange = (e) => setOut1(e.target.checked);
+$('out2chk').onchange = (e) => setOut2(e.target.checked);
+$('spk1Btn').onclick = () => setOut1(cfg.out1On === false);
+$('spk2Btn').onclick = () => setOut2(cfg.out2On !== true);
+paintSpkBtns();   // right state before sign-in too
 $('micgain').oninput = (e) => {
   const v = +e.target.value;
   $('micgainval').textContent = v + '%' + (v > 250 ? ' - very high' : '');
@@ -3134,6 +3336,7 @@ function helpAll() {
     ['radio', 'Every command also works with a dot: .ping .rc .radios .rollcall .st .lh ...'],
     ['other', 'lo (or logoff) - log off: unkey and quit the app (same as the X)'],
     ['other', 'st (or status) - my status: talkgroup, patch, app links, hotspots, BC-TRBO (nothing is transmitted)'],
+    ['other', 'ptt - turn the PTT tones on/off (ptt on / ptt off). This computer only; nothing is sent'],
     ['radio', 'lh - who keyed up on this talkgroup    lh <call> (or <call> lh, lh me) - that station\'s last keyups'],
     ['radio', 'ping <call> - hotspot and radio state for a family radio (nothing is transmitted)'],
     ['radio', 'radios - all family radios: heard, last check, hotspot (nothing is transmitted)'],
@@ -3203,7 +3406,7 @@ function helpText(topic) {
     ' tune   c p3141 · c t33611 · c b3100 · c h9990 · dc · patch' +
       (!me.listen_only && ['KJ7DTS', 'KK7ION'].indexOf(String(me.call || '').toUpperCase()) >= 0 ? ' · pnw · patch preston / kane' : ''),
     ' map    map <call> · track/CALL · radar/on · aprs/30',
-    ' other  st · nr (net report) · !CALL lookup · /cls · lo',
+    ' other  st · nr (net report) · ptt (tones on/off) · !CALL lookup · /cls · lo',
     ' keys   F1 help · F3 chat · F10 settings · F12 last heard',
     'Family: ' + ros.map(function (e) { return String(e.call).toLowerCase(); }).join(', ') + ' (callsign or DMR ID)'
   ].filter(function (x) { return x !== null; });
@@ -3553,6 +3756,7 @@ function pcUsage(word, ctx) {
     case 'bc': return 'Usage: bc on|off (your hotspot)  or  bc <callsign> on|off  (callsign: ' + pcCalls(ctx, pcCanBc).join(' or ') + ')';
     case 'pnw': return 'Usage: pnw on|off [min] (your hotspot)  or  pnw <callsign> on|off [min]  (callsign: ' + PC_PNW_HOSTS.join(', ') + ')';
     case 'st': case 'status': return 'Usage: st  - your talkgroup, patch and hotspots.';
+    case 'ptt': return 'Usage: ptt  (turn the PTT tones on/off)  or  ptt on  /  ptt off. This device only; nothing is sent.';
     case 'lo': case 'logoff': return 'Usage: lo  - log off.';
     case 'dc': case 'disconnect': return 'Usage: dc  - go quiet (TG 4000).';
     case 'nr': case 'net': return 'Usage: nr  - the weather net report.';
@@ -3654,6 +3858,10 @@ function pcBare(s, ctx, strict) {
   if (low === 'clear') return { kind: 'cls', ask: true };   /* a bare word (also a sign-off): asks first */
   if (low === 'net report' || low === 'nr') return { kind: 'nr' };
   if (low === 'st' || low === 'status') return { kind: 'st' };
+  /* 12-20 (Christian): ptt = turn the PTT tones on/off on this device (talk-permit beep; the phone's roger beep too).
+     Nothing is sent. Only the exact forms: "ptt", "ptt on", "ptt off" (anything longer stays chat). */
+  m = /^ptt(?: (on|off))?$/.exec(low);
+  if (m) return { kind: 'ptt', act: m[1] || 'toggle' };
 
   /* radios (read only) / rollcall (TRANSMITS): the exact word only. With more words it is chat ("Radios are all
      charged", "rollcall at 7 tonight?"); the dot form (".radios x") prints the usage. */
@@ -4486,6 +4694,15 @@ function handleChatCommand(raw) {
     case 'usage': case 'error': say(p.text); return true;
     case 'help': helpText(p.topic).forEach(say); return true;   /* ping-checkin 11-14: .help <topic> */
     case 'lo': logOff(); return true;
+    case 'ptt': {   /* 12-20: PTT tones on/off (the same switch as Settings > Talk-permit tone) */
+      const on = p.act === 'toggle' ? cfg.tone === false : p.act === 'on';
+      cfg.tone = on; saveCfg();
+      if ($('tonechk')) $('tonechk').checked = on;
+      if ($('tickTone')) $('tickTone').innerHTML = on ? '&#10003;' : '';
+      say('PTT tones ' + (on ? 'ON' : 'OFF') + ' (this computer only).');
+      if (on) permitTone();
+      return true;
+    }
     case 'dc': goQuiet(false); return true;
     case 'cls': return clearChat(!!p.ask);
     case 'smsclear': return clearTexts();
@@ -4707,7 +4924,7 @@ function permitTone() {
       g.gain.linearRampToValueAtTime(0, t + seg[1]);
     });
     o.connect(g);
-    g.connect(ctx.destination);   // direct, not outGain - stays audible regardless of the RX volume slider
+    g.connect(outBus || ctx.destination);   // not outGain - stays audible regardless of the RX volume slider; outBus = every speaker that is on
     o.start(t);
     o.stop(t + .19);
   } catch (e) {
@@ -4735,7 +4952,7 @@ function busyTone() {
       g.gain.linearRampToValueAtTime(0, t + seg[1]);
     });
     o.connect(g);
-    g.connect(ctx.destination);
+    g.connect(outBus || ctx.destination);
     o.start(t);
     o.stop(t + .28);
   } catch (e) {}
@@ -4948,6 +5165,8 @@ onAuthStateChanged(auth, async (u) => {
   $('micgain').value = l.micGain; $('micgainval').textContent = l.micGain + '%';
   $('volume').value = l.vol; $('volval').textContent = l.vol + '%';
   $('headsetchk').checked = !!cfg.headset;
+  { const v2 = Number.isFinite(+cfg.vol2) ? +cfg.vol2 : 100; $('vol2').value = v2; $('vol2val').textContent = v2 + '%'; }
+  paintSpkBtns();
   $('perdev').checked = cfg.perDevice !== false;
   $('tonechk').checked = cfg.tone !== false;
   $('tickTone').innerHTML = cfg.tone !== false ? '&#10003;' : '';
