@@ -1,4 +1,4 @@
-/* HoldenDMR in-app Last Heard + Map (build hd2.5.1, 2026-11-12; first shipped as hd2.3, 2026-11-03).
+/* HoldenRadio in-app Last Heard + Map (build hd2.5.1, 2026-11-12; first shipped as hd2.3, 2026-11-03).
    index.html loads this file the first time the Heard tab shows Last Heard or Map, so the Talk screen never pays for it.
    Data: one GET of dmrfeed /snapshot every 15 s, only while one of those two views is on screen. Not the SSE stream:
    that re-sends every feed in full every 3-5 s (~55 MB an hour on a phone's data plan) and holds one of dmrfeed's 16
@@ -963,7 +963,7 @@ function famMoveTxt(p){ var mph=p.spd==null?null:p.spd*0.6214;
   return 'Moving '+Math.round(mph)+' mph'+(p.hdg==null?'':', heading '+FAM_DIRS[Math.floor(((p.hdg+22.5)%360)/45)]); }
 function famPopup(p){ var d=el('div');
   var h=el('div','lhph',famLabel(p)); d.appendChild(h);
-  d.appendChild(el('div','lhpm',p.call+' · shared from the HoldenDMR app'));
+  d.appendChild(el('div','lhpm',p.call+' · shared from the HoldenRadio app'));
   var a=famAgeS(p), r=el('div','lhpr');
   r.appendChild(el('div','lhpn','Shared '+famAgeTxt(a)));
   r.appendChild(el('div','lhpt',famMoveTxt(p)+(p.acc!=null?' · within '+p.acc+' m':'')));
