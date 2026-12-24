@@ -12,6 +12,11 @@
   var MINE = { 697840: 1, 697841: 1 };       // our own two nodes: never listed, never followed
   var MAX_REQ = 6, MAX_MIN = 12, SETTLE_MS = 1500, MAX_FOLLOW = 10, KEEP_MS = 45000, STALE_S = 900, MAX_ROWS = 25;
   var PNW = /\b(oregon|or|washington|wa|idaho|id)\b/i;
+  /* West Coast = Oregon, Washington, California. The city field is free text, so this goes by the words in it. VK (Western
+     Australia writes WA too), VE/VA/VO/VY (Canada, "CA") and "Washington, DC / IL" are not the West Coast. */
+  var WEST = /\b(oregon|california|calif|seattle|spokane|tacoma|los angeles|san diego|san francisco|sacramento)\b|\bwashington\b(?!\W+(d\W?c|il|pa|nc|ga|in|mo|ia|ks|la|nj|ut|va|ct|mi|tx|ny)\b)|(^|[\s,.(\/-])(or|wa|ca)\b/i;
+  var AWAY = /\b(australia|canada|quebec|alberta|manitoba|british columbia|bc|on|qc|ab|mb|sk|nb)\b/i;
+  function west(r) { return WEST.test(r.city) && !AWAY.test(r.city) && !/^V[KEAOY]\d/i.test(r.call); }
   var list = null, loading = null, cache = {}, spent = [];
 
   function parse(text) {
@@ -29,19 +34,21 @@
   }
   /* A search needs a letter or a decimal point; bare digits stay with the page's own "Connect to node" row. */
   function wants(q) { q = String(q || '').trim(); return q.length >= 3 && /[a-z.]/i.test(q); }
-  function find(rows, q) {
-    var words = String(q || '').toLowerCase().trim().split(/[\s,]+/).filter(Boolean), out = [];
-    if (!words.length) return { rows: [], total: 0 };
+  function find(rows, q, westOnly) {
+    var away = 0, words = String(q || '').toLowerCase().trim().split(/[\s,]+/).filter(Boolean), out = [];
+    if (!words.length) return { rows: [], total: 0, away: 0 };
     rows.forEach(function (r) {
       if (!words.every(function (w) { return r.hay.indexOf(w) >= 0; })) return;
+      if (westOnly && !west(r)) { away++; return; }
       var s = 0;
       if (r.call.toLowerCase() === words[0]) s += 4;
+      if (west(r)) s += 3;
       if (PNW.test(r.city)) s += 2;
       if (/\d{2,3}\.\d/.test(r.desc)) s += 1;
       out.push({ s: s, r: r });
     });
     out.sort(function (a, b) { return b.s - a.s || a.r.node - b.r.node; });
-    return { rows: out.slice(0, MAX_ROWS).map(function (x) { return x.r; }), total: out.length };
+    return { rows: out.slice(0, MAX_ROWS).map(function (x) { return x.r; }), total: out.length, away: away };
   }
   function label(r) { return [r.call, r.desc, r.city].filter(Boolean).join(' · ') + ' · ' + r.node; }
 
@@ -114,17 +121,20 @@
     var box = document.createElement('div'), my = ++askN; box.id = 'asldirbox'; host.appendChild(box);
     function note(t) { var e = document.createElement('div'); e.className = opt.cls; if (opt.css) e.style.cssText = opt.css; e.textContent = t; box.appendChild(e); }
     note('Searching the AllStar node list…'); clearTimeout(askT);
-    askT = setTimeout(function () {
+    function draw(westOnly) {
       load(opt.url).then(function (rows) {
         if (my !== askN || !box.isConnected) return;
-        var f = find(rows, q), skip = opt.skip || {}; box.textContent = '';
+        var f = find(rows, q, westOnly), skip = opt.skip || {}; box.textContent = '';
         var got = f.rows.filter(function (r) { return !skip[r.node] && !MINE[r.node]; });
-        if (!got.length) { note(f.total ? 'Nothing more in the AllStar node list.' : 'No AllStar repeater or hub matches. Try a callsign, a city or a frequency, or type the node number.'); return; }
-        note('AllStar node list' + (f.total > f.rows.length ? ': first ' + f.rows.length + ' of ' + f.total + ', add a word to narrow it' : ''));
+        function more() { if (!f.away) return; var b = document.createElement('button'); b.type = 'button'; b.className = 'b'; b.style.margin = '6px 8px';
+          b.textContent = 'Show ' + f.away + ' outside the West Coast'; b.onclick = function () { draw(false); }; box.appendChild(b); }
+        if (!got.length) { note(f.total ? 'Nothing more in the ' + (westOnly ? 'West Coast' : 'AllStar') + ' node list.' : westOnly && f.away ? 'No West Coast match.' : 'No AllStar repeater or hub matches. Try a callsign, a city or a frequency, or type the node number.'); more(); return; }
+        note((westOnly ? 'West Coast AllStar nodes' : 'AllStar node list') + (f.total > f.rows.length ? ': first ' + f.rows.length + ' of ' + f.total + ', add a word to narrow it' : ''));
         got.forEach(function (r) { box.appendChild(opt.row(r, label(r))); });
-        note('A listing is not a sign the node is on the air. Connecting does not transmit.');
+        more(); note('A listing is not a sign the node is on the air. Connecting does not transmit.');
       }).catch(function () { if (my === askN && box.isConnected) { box.textContent = ''; note('The AllStar node list would not load. Node numbers still work.'); } });
-    }, 250);
+    }
+    askT = setTimeout(function () { draw(true); }, 250);
   }
   /* watch(el, node): show the links line for node and refresh it each minute while the page is visible. node 0 = hide.
      The text is only written when it changes, so a screen reader is not told the same thing every minute. */
@@ -142,6 +152,6 @@
   }
   if (root.document) root.document.addEventListener('visibilitychange', function () { if (!root.document.hidden && wNode) tick(); });
 
-  root.HoldenASL = { wants: wants, find: find, parse: parse, label: label, shape: shape, reach: reach, sentence: sentence,
+  root.HoldenASL = { wants: wants, find: find, west: west, parse: parse, label: label, shape: shape, reach: reach, sentence: sentence,
     searchInto: searchInto, watch: watch, _reset: function () { cache = {}; spent = []; list = null; loading = null; } };
 })(typeof window !== 'undefined' ? window : globalThis);

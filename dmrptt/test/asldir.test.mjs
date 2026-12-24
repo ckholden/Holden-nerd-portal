@@ -45,6 +45,11 @@ assert.ok(top('prineville').includes(551583)); assert.ok(top('145.41').includes(
 assert.equal(top('zzzzzz').length, 0); assert.ok(A.find(rows, 'repeater').rows.length <= 25);
 for (const [q, w] of [['27584', false], ['14', false], ['n7', false], ['n7lf', true], ['147.04', true]]) assert.equal(A.wants(q), w, q);
 
+const w = (call, city) => A.west({ call, city });
+for (const c of ['Corbett, Oregon', 'Prineville, OR', 'Vancouver, WA', 'Tacoma, Washington', 'Bakersfield/CA', 'San Diego,California USA', 'Los Angeles', 'Ontario, California USA']) assert.ok(w('N7X', c), c);
+for (const [k, c] of [['VK6RNC', 'Whiteman Park WA'], ['VE3DLH', 'Orillia, ON, CA'], ['K9LE', 'Washington, IL'], ['K3WS', 'Washington, DC'], ['N5X', 'Austin, TX'], ['W0X', 'Kansas City, MO']]) assert.ok(!w(k, c), c);
+const f1 = A.find(rows, 'hub', true), f2 = A.find(rows, 'hub'); assert.ok(f1.rows.every(A.west) && f1.away > 0 && f1.total + f1.away === f2.total);
+
 /* both pages carry the same AllStar list, and Joel's nodes are in it */
 const cat = p => { const s = fs.readFileSync(p, 'utf8'), a = s.indexOf('const CATALOGS={asl:['); return s.slice(a, s.indexOf('],ysf:[', a)); };
 assert.equal(cat('dmrptt/index.html'), cat('dmr/desktop/index.html'));
