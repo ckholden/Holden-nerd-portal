@@ -16,6 +16,7 @@ nodes = { 551583: st([hub, me]), 2554: st([td, hr, cor, lv, grz]), 27584: st([hu
 
 let r = await A.reach(551583), t = A.sentence(r);
 assert.deepEqual(r.links.map(l => l.node).sort(), [2554, 27583, 27584, 27587, 27953], 'follows the hub, leaves out itself and our own node');
+assert.equal(r.mine, true, 'says that one of our own nodes was left out'); assert.ok(!t.includes('697840') && !t.includes('maybe'), 'the sentence is unchanged');
 assert.equal(r.partial, false); assert.ok(calls.length <= 6 && !calls.includes(697840));
 for (const w of ['Corbett 145.410', 'Hood River 145.150', 'The Dalles 145.190', 'Las Vegas']) assert.ok(t.includes(w), w + ' in: ' + t);
 const n = calls.length; await A.reach(551583); assert.equal(calls.length, n, 'cached');

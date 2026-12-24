@@ -81,10 +81,11 @@
       by[m[2]].two = !m[1] || m[1] === 'T'; });
     return { ok: true, links: Object.keys(by).map(function (k) { return by[k]; }) };
   }
-  /* Everything reachable from node: follow each link in turn, up to MAX_REQ requests. partial = there may be more. */
+  /* Everything reachable from node: follow each link in turn, up to MAX_REQ requests. partial = there may be more.
+     mine = a link to one of our own nodes was left out (hd2.26: nearme.js must not read the answer as complete). */
   function reach(node, gone) {      // gone(): true = nobody wants this answer any more, stop asking
-    node = Number(node); var seen = {}, ears = {}, out = [], queue = [], used = 1, partial = false; seen[node] = 1;
-    function take(r) { r.links.forEach(function (l) { if (seen[l.node] || MINE[l.node]) return; if (!l.two) { if (!ears[l.node]) ears[l.node] = l; return; } seen[l.node] = 1; out.push(l); queue.push(l); }); }
+    node = Number(node); var seen = {}, ears = {}, out = [], queue = [], used = 1, partial = false, mine = false; seen[node] = 1;
+    function take(r) { r.links.forEach(function (l) { if (MINE[l.node]) mine = true; if (seen[l.node] || MINE[l.node]) return; if (!l.two) { if (!ears[l.node]) ears[l.node] = l; return; } seen[l.node] = 1; out.push(l); queue.push(l); }); }
     return one(node).then(function (r) {
       if (!r.ok) return { ok: false, links: [], ears: [], partial: true };
       take(r);
@@ -95,7 +96,7 @@
         return one(l.node).then(function (x) { if (x.ok) take(x); else partial = true; }, function () { partial = true; }).then(next);
       }
       return next().then(function () {
-        return { ok: true, links: out, partial: partial, ears: Object.keys(ears).filter(function (k) { return !seen[k]; }).map(function (k) { return ears[k]; }) }; });
+        return { ok: true, links: out, partial: partial, mine: mine, ears: Object.keys(ears).filter(function (k) { return !seen[k]; }).map(function (k) { return ears[k]; }) }; });
     });
   }
   function short(l) {
