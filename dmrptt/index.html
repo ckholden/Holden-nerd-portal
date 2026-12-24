@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="hd2-icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">   <!-- hd2.24: was black-translucent, which on iOS 26/27 left a dead strip under the tab bar and blurred the header (WebKit bugs 313800, 301994). iOS may only read this when the icon is added. -->
 <meta name="apple-mobile-web-app-title" content="HoldenRadio">
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -24,6 +24,7 @@
   --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif;
   --mono:ui-monospace,"Cascadia Mono",Consolas,Menlo,monospace;
   --tabh:76px;
+  --sab:env(safe-area-inset-bottom,0px);   /* hd2.24: the bottom safe area, in one place (html.shortvp changes it) */
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -49,7 +50,7 @@ a{color:var(--sky)}
 .pill.warn{background:rgba(245,184,61,.14);color:var(--amber)}
 .pill .dot{width:9px;height:9px;border-radius:50%;background:currentColor;flex:none}
 
-.wrap{max-width:560px;margin:0 auto;padding:12px 16px calc(var(--tabh) + env(safe-area-inset-bottom) + 28px)}
+.wrap{max-width:560px;margin:0 auto;padding:12px 16px calc(var(--tabh) + var(--sab) + 28px)}
 
 /* banners */
 .ban{border-radius:14px;padding:14px;margin:0 0 12px;font-weight:700;font-size:17px;border:2px solid var(--bd2);background:var(--panel)}
@@ -149,7 +150,7 @@ button.b.go{border:2px solid var(--green);color:var(--green);background:rgba(61,
 #bmhold{font:600 14px var(--mono);margin:-4px 0 10px;padding:7px 10px;border:1px dashed var(--bd);border-radius:10px;color:var(--mut)}
 #asllinks{font-size:15px;line-height:1.35;margin:-4px 0 10px;padding:7px 10px;border:1px dashed var(--bd);border-radius:10px;color:var(--mut);overflow-wrap:anywhere}#asllinks{display:block;width:100%;text-align:left;background:none;font-family:inherit;cursor:pointer}#asllinks[hidden]{display:none}
 #bmhold.ok{color:var(--green);border-color:var(--green)}#bmhold.gone{color:var(--amber);border-color:var(--amber)}
-#tsheet{position:fixed;left:0;right:0;bottom:0;z-index:60;max-width:640px;margin:0 auto;background:var(--panel);border:2px solid var(--sky);border-bottom:0;border-radius:16px 16px 0 0;padding:16px 16px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -10px 30px rgba(0,0,0,.55)}
+#tsheet{position:fixed;left:0;right:0;bottom:0;z-index:60;max-width:640px;margin:0 auto;background:var(--panel);border:2px solid var(--sky);border-bottom:0;border-radius:16px 16px 0 0;padding:16px 16px calc(18px + var(--sab));box-shadow:0 -10px 30px rgba(0,0,0,.55)}
 #tsheet .k{font-weight:700;font-size:13px;letter-spacing:.6px;color:var(--mut)}#tsheet .w{font-weight:700;font-size:24px;margin-top:2px;overflow-wrap:anywhere}
 #tsheet .s{font-size:15px;color:var(--mut);margin-top:3px}#tsheet .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 #tsheet .row .b{flex:1 1 140px;text-align:center;text-decoration:none}
@@ -159,14 +160,14 @@ button.b.go{border:2px solid var(--green);color:var(--green);background:rgba(61,
 #netstrip{display:flex;align-items:center;gap:8px;width:100%;margin:-4px 0 10px;padding:8px 12px;border:1px solid var(--bd);border-radius:10px;background:var(--panel);color:var(--tx);font-size:15px;text-align:left}
 #netstrip .nn{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#netstrip .nw{color:var(--sky);font-weight:700;white-space:nowrap}
 #netstrip.now{border-color:var(--green)}#netstrip.now .nw{color:var(--green)}
-#netsheet{position:fixed;left:0;right:0;bottom:0;z-index:60;max-width:640px;margin:0 auto;max-height:80vh;overflow:auto;background:var(--panel);border:2px solid var(--sky);border-bottom:0;border-radius:16px 16px 0 0;padding:16px 16px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -10px 30px rgba(0,0,0,.55)}
+#netsheet{position:fixed;left:0;right:0;bottom:0;z-index:60;max-width:640px;margin:0 auto;max-height:80vh;overflow:auto;background:var(--panel);border:2px solid var(--sky);border-bottom:0;border-radius:16px 16px 0 0;padding:16px 16px calc(18px + var(--sab));box-shadow:0 -10px 30px rgba(0,0,0,.55)}
 #netsheet h3{margin:0 0 8px;font-size:18px}#netsheet .nr{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--bd)}
 #netsheet .nr .t{flex:1 1 auto;min-width:0}#netsheet .nr .n{font-weight:700}#netsheet .nr .s{font-size:14px;color:var(--mut)}
 #netsheet .bell{min-width:44px;min-height:44px;border-radius:10px;border:1px solid var(--bd);background:var(--panel2);color:var(--mut);font-size:20px}
 #netsheet .bell[aria-pressed="true"]{border-color:var(--amber);color:var(--amber)}#netsheet .foot{font-size:13px;color:var(--mut);margin-top:10px}
 /* hd2.12 scan */
 #scanbtn{margin-top:0}#scanbtn .sv{color:var(--mut);font-weight:600}#scanbtn.on .sv{color:var(--green)}
-#scansheet{position:fixed;left:0;right:0;bottom:0;z-index:60;max-width:640px;margin:0 auto;max-height:80vh;overflow:auto;background:var(--panel);border:2px solid var(--sky);border-bottom:0;border-radius:16px 16px 0 0;padding:16px 16px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -10px 30px rgba(0,0,0,.55)}
+#scansheet{position:fixed;left:0;right:0;bottom:0;z-index:60;max-width:640px;margin:0 auto;max-height:80vh;overflow:auto;background:var(--panel);border:2px solid var(--sky);border-bottom:0;border-radius:16px 16px 0 0;padding:16px 16px calc(18px + var(--sab));box-shadow:0 -10px 30px rgba(0,0,0,.55)}
 #scansheet h3{margin:0 0 6px;font-size:18px}#scansheet p{margin:0 0 10px;font-size:14px;color:var(--mut)}
 #scansheet label.sc{display:flex;gap:10px;align-items:center;min-height:44px;border-top:1px solid var(--bd);font-size:16px}
 #scansheet label.sc input{width:22px;height:22px}#scansheet .cur{color:var(--mut);font-size:13px}
@@ -185,7 +186,7 @@ button.b.go{border:2px solid var(--green);color:var(--green);background:rgba(61,
    first screen of the Talk tab whatever sits above it (page row, patch banner, two rows of favourites, the update notice,
    an open talkgroup list). When everything fits it simply sits in its normal place. While the on-screen keyboard is up
    (body.kbd, touch only) it goes back into normal flow so it can never cover the field being typed in. */
-.pttdock{position:sticky;bottom:calc(var(--tabh) + env(safe-area-inset-bottom) - 8px);z-index:5;background:var(--bg);padding:6px 0 12px}
+.pttdock{position:sticky;bottom:calc(var(--tabh) + var(--sab) - 8px);z-index:5;background:var(--bg);padding:6px 0 12px}
 body.kbd .pttdock{position:static}
 #ptthint{font-size:14px;color:var(--mut);text-align:center;margin:2px 0}
 .meter{height:10px;border-radius:9px;background:var(--panel2);margin-top:10px;overflow:hidden;display:none}
@@ -227,8 +228,8 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border-radius:50%;bac
 /* hd2 r2: the list gives way so To + Message + Send fit on the first screen (header + heading + composer + tab bar ~ 480px),
    and the composer is also sticky above the tab bar, so it stays reachable when a notice/banner pushes things down. */
 #smslist{max-height:max(160px,calc(100vh - 480px));overflow:auto;margin-bottom:14px;-webkit-user-select:text;user-select:text}
-@supports (height:100dvh){#smslist{max-height:max(160px,calc(100dvh - 480px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))}}
-.composer{position:sticky;bottom:calc(var(--tabh) + env(safe-area-inset-bottom) - 8px);z-index:5;background:var(--bg);padding:6px 0 12px}
+@supports (height:100dvh){#smslist{max-height:max(160px,calc(100dvh - 480px - env(safe-area-inset-top) - var(--sab)))}}
+.composer{position:sticky;bottom:calc(var(--tabh) + var(--sab) - 8px);z-index:5;background:var(--bg);padding:6px 0 12px}
 body.kbd .composer{position:static}
 #smslist:empty::before{content:"No radio texts yet. Texts sent to your callsign, and family group texts, show up here.";display:block;border:1px dashed var(--bd2);border-radius:14px;padding:16px;color:var(--mut);font-size:16px}
 .txt{border-radius:14px;padding:11px 13px;margin:0 34px 10px 0;background:var(--panel);border:1px solid var(--bd)}
@@ -323,7 +324,7 @@ body.kbd .composer{position:static}
 .help-sec b{color:#fff}
 
 /* bottom tab bar */
-.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--tabbg);border-top:1px solid var(--bd);padding:6px 6px env(safe-area-inset-bottom)}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--tabbg);border-top:1px solid var(--bd);padding:6px 6px var(--sab)}
 .tabbar .in{display:flex;gap:8px;max-width:560px;margin:0 auto}
 .tab{flex:1;min-width:0;min-height:62px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-weight:700;font-size:13px;color:var(--mut);background:none;border:none;border-radius:12px;position:relative;padding:4px 0}
 .tab svg{width:26px;height:26px}
@@ -334,7 +335,7 @@ body.txing #tb-talk{background:var(--redfill);color:#fff}
 body.kbd .tabbar{display:none}
 
 /* first-run tour */
-.tour{position:fixed;inset:0;z-index:60;background:rgba(3,8,14,.8);display:flex;align-items:flex-end;justify-content:center;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
+.tour{position:fixed;inset:0;z-index:60;background:rgba(3,8,14,.8);display:flex;align-items:flex-end;justify-content:center;padding:16px 16px calc(16px + var(--sab))}
 .tour .tc{width:100%;max-width:460px;background:var(--panel);border:2px solid var(--sky);border-radius:18px;padding:18px}
 .tour .st{font:600 14px var(--sans);color:var(--mut);letter-spacing:.4px}
 .tour h2{font-size:23px;margin:4px 0 8px}
@@ -382,7 +383,7 @@ body.desk #install,body.desk #iostip{justify-self:start}
 /* hd2.6 (2026-11-13) Chat: room chat + typed commands (the desktop app's chat box), and the Family radios panel.
    Texts and Chat share the Texts tab (#txseg); on the wide computer layout that tab sits in the right pane. */
 #chatlog{max-height:max(160px,calc(100vh - 470px));overflow:auto;margin-bottom:10px;-webkit-user-select:text;user-select:text;font-size:16px;line-height:1.35}
-@supports (height:100dvh){#chatlog{max-height:max(160px,calc(100dvh - 470px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))}}
+@supports (height:100dvh){#chatlog{max-height:max(160px,calc(100dvh - 470px - env(safe-area-inset-top) - var(--sab)))}}
 body.desk #chatlog{max-height:calc(100vh - 360px)}
 #chatlog:empty::before{content:"Room chat and command replies show up here. Type help for the commands.";display:block;border:1px dashed var(--bd2);border-radius:14px;padding:16px;color:var(--mut);font-size:16px}
 #chatlog .it{padding:5px 2px;border-bottom:1px solid var(--bdim);overflow-wrap:anywhere;white-space:pre-wrap}
@@ -614,7 +615,7 @@ body.ph #quick{display:flex;gap:8px;margin-top:6px;flex:none}
 #qmore{flex:0 0 auto;min-width:64px;padding:2px 8px}#qmore .qn{color:var(--sky);-webkit-line-clamp:1}
 /* the channel picker sheet */
 .pkback{position:fixed;inset:0;z-index:58;background:rgba(3,8,14,.6)}
-#picker{position:fixed;left:0;right:0;bottom:0;z-index:59;max-width:640px;margin:0 auto;max-height:88vh;overflow:auto;overscroll-behavior:contain;background:var(--panel);border:2px solid var(--sky);border-bottom:0;border-radius:16px 16px 0 0;padding:12px 16px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -10px 30px rgba(0,0,0,.55)}
+#picker{position:fixed;left:0;right:0;bottom:0;z-index:59;max-width:640px;margin:0 auto;max-height:88vh;overflow:auto;overscroll-behavior:contain;background:var(--panel);border:2px solid var(--sky);border-bottom:0;border-radius:16px 16px 0 0;padding:12px 16px calc(18px + var(--sab));box-shadow:0 -10px 30px rgba(0,0,0,.55)}
 @supports (height:100dvh){#picker{max-height:88dvh}}
 .pkhd{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px}
 .pkhd h3{margin:0;font-size:20px}
@@ -635,7 +636,78 @@ body.ph #quick{display:flex;gap:8px;margin-top:6px;flex:none}
 /* the volume popover under the 🔊 button */
 #volpop{position:fixed;z-index:50;width:min(340px,calc(100vw - 16px));background:var(--panel);border:2px solid var(--sky);border-radius:14px;padding:4px 14px;box-shadow:0 8px 24px rgba(0,0,0,.55)}
 #volpop .vol{margin:0}
-</style></head><body>
+/* hd2.24 (2026-12-23) FIND: one search over every network this account has. Phone only (body.ph); a computer never shows it.
+   The Find button sits at the start of the network row, so it costs the talk button no height. Colours: the app's own. */
+.netrow{display:contents}#findbtn{display:none}
+body.ph .netrow{display:flex;gap:8px;margin:0 0 8px}
+body.ph .netrow>#nettoggle[class]{flex:1 1 0;min-width:0;margin:0 -16px 0 0;padding:0 16px 0 0}
+body.ph #findbtn{flex:none;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 14px 0 11px;border-radius:12px;border:2px solid var(--sky);background:var(--sky);color:var(--bg);font-weight:800;font-size:17px}
+#findbtn svg{width:20px;height:20px;flex:none}
+#whatsnew{display:none}
+body.ph #whatsnew:not([hidden]){display:flex;align-items:stretch;margin:0 0 6px;border:1px solid var(--sky);border-radius:10px;background:var(--panel);font-size:15px;line-height:1.25}
+#whatsnew button{background:none;border:0;min-height:44px;text-align:left}#whatsnew .wt{flex:1;min-width:0;padding:4px 0 4px 12px}#whatsnew .wx{flex:none;width:44px;text-align:center;font-size:22px;color:var(--mut)}
+@media (max-height:700px){body.ph #whatsnew:not([hidden]){display:none}}   /* no room to spare on a small phone */
+body.ph.linkdown #asllinks{display:none!important}   /* not linked = your voice goes nowhere, so "Talking also goes out on" would be wrong */
+#find{position:fixed;left:0;right:0;top:0;bottom:0;z-index:44;background:var(--bg);display:flex;flex-direction:column}
+.fdtop{flex:none;padding:calc(env(safe-area-inset-top) + 8px) 16px 8px;border-bottom:1px solid var(--bdim)}
+html.iosapp .fdtop{padding-top:calc(env(safe-area-inset-top) + var(--blurpad,8px))}
+.fdtop>*,#fdlist{max-width:560px;margin-left:auto;margin-right:auto}
+.fdhd{display:flex;align-items:center;gap:6px;margin-bottom:8px}
+.fdhd h2{flex:1;min-width:0;margin:0;font-size:22px;line-height:1.15;overflow-wrap:anywhere}.fdhd h2:focus,#fdsheet h2:focus{outline:none}
+#fdback{flex:none;width:44px;height:44px;margin-left:-10px;border:0;background:none;color:var(--sky);font-size:36px;font-weight:700;line-height:1;padding:0 0 4px}
+#fdclose{flex:none;min-height:44px}
+.fdsb{display:flex;align-items:center;border:2px solid var(--sky);border-radius:14px;background:var(--panel);padding:0 4px 0 12px}
+.fdsb:focus-within{outline:3px solid var(--sky);outline-offset:2px}
+.fdsb svg{width:22px;height:22px;flex:none;color:var(--sky)}
+#fdq{flex:1;width:auto;min-width:0;min-height:48px;border:0;background:none;outline:0;padding:0 8px;font-size:18px}
+#fdq::-webkit-search-cancel-button{display:none}
+#fdx{flex:none;width:44px;height:44px;border:0;background:none;color:var(--mut);font-size:24px}
+#fdbody{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:4px 16px calc(24px + var(--sab))}
+#fdlist h3{font-size:17px;margin:14px 0 8px}#fdlist p{margin:8px 0;font-size:15px;color:var(--mut)}
+#fdlist p.arm{color:var(--amber);font-weight:700}#fdlist p.none{background:var(--panel);border-radius:12px;padding:14px;font-size:16px}
+.fdr{display:flex;align-items:stretch;background:var(--panel);border:1px solid var(--bd);border-radius:12px;margin:0 0 8px}
+.fdr.cur{border-color:var(--sky)}
+.fdm{flex:1;min-width:0;min-height:60px;background:none;border:0;text-align:left;padding:8px 4px 8px 14px;border-radius:12px}
+.fdm b,.fdm span{display:block;overflow-wrap:anywhere}.fdm b{font-size:17px;line-height:1.25}.fdm span{font-size:14.5px;line-height:1.35;color:var(--mut)}
+.fdm i,#fdsheet i{font-style:normal;color:var(--amber)}.fdm em{font-style:normal;color:var(--sky);font-weight:700}
+.fds{flex:none;width:52px;min-height:44px;background:none;border:0;font-size:24px;color:var(--mut);border-radius:12px}.fds[aria-pressed="true"]{color:var(--amber)}
+.fdtiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:10px}
+.fdtile{min-height:76px;padding:10px 12px;border:1px solid var(--bd);border-radius:14px;background:var(--panel2);text-align:left;overflow-wrap:anywhere}
+.fdtile b{display:block;font-size:17px;line-height:1.2;margin-bottom:3px}.fdtile span{display:block;font-size:14px;line-height:1.3;color:var(--mut)}
+.fdchips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 10px}
+.fdchips button{min-height:44px;padding:0 12px;font-size:15.5px;border-radius:22px;border:1px solid var(--bd);background:var(--panel)}
+.fdchips [aria-pressed="true"]{background:var(--sky);border-color:var(--sky);color:var(--bg);font-weight:700}
+.fdmore{display:block;width:100%;min-height:48px;margin:0 0 8px;padding:8px 14px;border:1px solid var(--bd);border-radius:12px;background:none;color:var(--sky);font-weight:700}
+#fdshade{position:fixed;left:0;right:0;top:0;bottom:0;z-index:46;background:rgba(3,8,14,.7)}
+#fdsheet{position:fixed;left:0;right:0;bottom:0;z-index:47;max-width:560px;margin:0 auto;max-height:88vh;overflow:auto;overscroll-behavior:contain;background:var(--panel2);border:2px solid var(--sky);border-bottom:0;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + var(--sab))}
+@supports (height:100dvh){#fdsheet{max-height:88dvh}}
+#fdsheet h2{font-size:23px;line-height:1.15;margin:0 0 2px;overflow-wrap:anywhere}#fdsheet p{margin:10px 0;overflow-wrap:anywhere}#fdsheet .mut{color:var(--mut);font-size:15px}
+#fdsheet .who{border-radius:12px;padding:12px 14px;background:var(--bg);border:2px solid transparent}#fdsheet .who.rf{border-color:var(--amber)}
+#fdsheet button{display:block;width:100%;min-height:52px;margin-top:8px;padding:8px 12px;border-radius:14px;border:1px solid var(--bd);background:none;color:var(--tx);font-weight:700;font-size:17px}
+#fdsheet button.go{background:var(--green);border-color:var(--green);color:var(--bg);font-weight:800;font-size:18px}
+#fdshield{position:fixed;left:0;right:0;top:0;bottom:0;z-index:98;touch-action:none}
+#pkfind{width:100%;margin:0 0 10px}
+/* hd2.24 iPhone home-screen app. iOS (WebKit bug 313800, open) can hand the page a screen that is short by the height of
+   the status bar and leave a strip under it that no page can draw in. iosFit() spots that. We can't draw in the strip, so:
+   it takes the tab bar's colour (it copies the page background), and the bar and sheets stop padding for a home bar that
+   is down in the strip. iOS 27 also blurs just below the status bar: --blurpad moves the header text out of the blur. */
+html.iosapp{background:var(--tabbg)}html.iosapp body{min-height:100vh}
+@supports (height:100dvh){html.iosapp body{min-height:100dvh}}
+html.iosapp.notch{--blurpad:20px}html.iosapp.shortvp{--sab:8px}
+html.iosapp .hdr{padding-top:calc(env(safe-area-inset-top) + var(--blurpad,8px))}
+</style>
+<script>
+/* hd2.24: is the page short by the status bar (WebKit bug 313800)? gap = the screen minus what the page was given; it only
+   counts when it matches the status-bar inset the page is ALSO told to pad for. Portrait iPhone home-screen app only. */
+function iosShort(screenH,innerW,innerH,insetTop){ var gap=screenH-innerH; return innerH>innerW&&insetTop>=20&&gap>=20&&Math.abs(gap-insetTop)<=8; }
+(function(){ var d=document.documentElement, ios=false; try{ ios=/iphone|ipod/i.test(navigator.userAgent)&&navigator.standalone===true; }catch(e){} if(!ios)return;
+  d.classList.add('iosapp'); var p=null;
+  function fit(){ if(!document.body)return; if(!p){ p=document.createElement('div'); p.setAttribute('aria-hidden','true'); p.style.cssText='position:fixed;top:0;left:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top,0px)'; document.body.appendChild(p); }
+    var t=parseFloat(getComputedStyle(p).paddingTop)||0; d.classList.toggle('notch',t>=40&&window.innerHeight>window.innerWidth); d.classList.toggle('shortvp',iosShort(Math.max(screen.width,screen.height),window.innerWidth,window.innerHeight,t)); }
+  function soon(){ fit(); setTimeout(fit,400); }
+  document.addEventListener('DOMContentLoaded',soon); document.addEventListener('visibilitychange',soon);
+  ['load','resize','orientationchange','pageshow'].forEach(function(e){ window.addEventListener(e,soon); }); })();
+</script></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
 <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M8.5 21h7" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></symbol>
 <symbol id="i-talk" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 7h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="14" r="2.5" fill="currentColor"/></symbol>
@@ -644,6 +716,7 @@ body.ph #quick{display:flex;gap:8px;margin-top:6px;flex:none}
 <symbol id="i-set" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
 
 <symbol id="i-spk" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-find" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></symbol>
 <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.5 9.5a2.6 2.6 0 1 1 3.6 2.4c-.8.4-1.1.9-1.1 1.8" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="12" cy="17" r="1.2" fill="currentColor"/></symbol>
 </defs></svg>
 
@@ -691,10 +764,12 @@ body.ph #quick{display:flex;gap:8px;margin-top:6px;flex:none}
 
 <div id="app" style="display:none">
  <section id="tab-talk" class="pane" aria-label="Talk">
+  <div class="netrow"><button type="button" id="findbtn" onclick="openFind()" aria-haspopup="dialog" aria-label="Find a repeater, node or talkgroup on any network"><svg aria-hidden="true"><use href="#i-find" xlink:href="#i-find"/></svg>Find</button>   <!-- hd2.24: phone only -->
   <div id="nettoggle" role="group" aria-label="Network">
     <button type="button" class="fav active" id="nettgif" onclick="setNet('tgif')">TGIF</button>
     <button type="button" class="fav" id="netbm" onclick="setNet('bm')">BM</button>
-  </div>
+  </div></div>
+  <div id="whatsnew" hidden><button type="button" class="wt" onclick="openFind()"><b>New: Find.</b> One search for every network.</button><button type="button" class="wx" onclick="whatsNewDone()" aria-label="Dismiss this note">&times;</button></div>
   <!-- hd2.18 phone: ‹ › step through this network's favourites (or swipe the card); the name opens the channel picker.
        On a computer the name opens All talkgroups, and ‹ › are hidden (the favourite buttons stay). -->
   <div class="card chan" id="chancard">
@@ -855,7 +930,7 @@ body.ph #quick{display:flex;gap:8px;margin-top:6px;flex:none}
     <p class="note">Leave it on to monitor all day; stop it to go quiet at night.</p>
     <button class="b" type="button" style="width:100%" onclick="signOutNow()">Sign out</button>
   </div>
-  <p class="build">HoldenRadio &middot; build hd2.23 &middot; 2026-12-23</p>
+  <p class="build">HoldenRadio &middot; build hd2.24 &middot; 2026-12-23</p>
 </section>
 
 <section id="tab-help" class="pane" aria-labelledby="h-help" hidden>
@@ -874,6 +949,7 @@ body.ph #quick{display:flex;gap:8px;margin-top:6px;flex:none}
     </ul></div>
   <div class="help-sec" id="help-chan"><h3>Channels &amp; networks</h3>
     <ul>
+      <li><b>Find</b> (top left on a phone) searches every network at once: type a city, a callsign, a frequency, a name or a number. Tap a result to see who will hear you, then tap <b>Listen</b>. Searching never changes your channel.</li>
       <li>The row of buttons at the top picks the <b>network</b> (HOLDEN, TGIF, BM = BrandMeister, PNW, BC). The big card shows the channel you are on.</li>
       <li><b>HOLDEN DMR is our private family channel; HOLDEN1 is the TGIF family channel.</b></li>
       <li>Tap &#9734; next to the channel name to add the channel you are on to your favourites. Tap <b>&lsaquo;</b> or <b>&rsaquo;</b> beside the name, or swipe the name left or right, to step through your favourites on that network.</li>
@@ -923,6 +999,8 @@ body.ph #quick{display:flex;gap:8px;margin-top:6px;flex:none}
     <ul>
       <li><b>Yellow &ldquo;Reconnecting&hellip;&rdquo; banner:</b> the app lost its connection and is retrying by itself. You can't talk until it clears. Check Wi-Fi or mobile data.</li>
       <li><b>&ldquo;Network still connecting&rdquo;:</b> switching networks takes up to about 20 seconds. Wait, then try again.</li>
+      <li><b>&ldquo;isn't answering&rdquo;:</b> that node or reflector did not link to our server. Nothing you say goes out there. Tap <b>Find</b> to try it again or pick another.</li>
+      <li><b>iPhone, empty strip under the bottom buttons:</b> an iPhone fault, not a setting. Removing the app icon and adding it again (see Updating the app) may clear it. You would sign in and turn on alerts again, and favourites on that phone start fresh.</li>
       <li><b>Can't hear anything:</b> check the volume (the speaker button at the top right; on a computer, the Volume slider under the talk button), your phone's volume, and Settings &rarr; Speaker.</li>
       <li><b>Audio settings:</b> Microphone and Speaker pick the device. <b>Headset mode</b> is louder but turns off echo cancelling, so use it only with headphones. <b>Mic level</b> sets how loud you sound to others.</li>
       <li><b>&ldquo;Microphone blocked&rdquo;:</b> allow the microphone for holdenportal.com. iPhone: Settings &rarr; Safari &rarr; Microphone. Android: Chrome &rarr; &#8942; &rarr; Settings &rarr; Site settings &rarr; Microphone.</li>
@@ -934,7 +1012,7 @@ body.ph #quick{display:flex;gap:8px;margin-top:6px;flex:none}
     <a class="rowbtn" href="update.html"><span>How to update the app</span><span class="mut" aria-hidden="true">&rarr;</span></a></div>
   <button type="button" class="b" style="width:100%;margin-bottom:12px" onclick="openTour()">Show me the tour again</button>
   <a class="rowbtn" href="/dmr/guide/"><span>Full user guide</span><span class="mut" aria-hidden="true">&rarr;</span></a>
-  <p class="build">HoldenRadio &middot; build hd2.23 &middot; 2026-12-23</p>
+  <p class="build">HoldenRadio &middot; build hd2.24 &middot; 2026-12-23</p>
 </section>
 <div id="log" style="display:none"></div>
 </div>
@@ -951,6 +1029,7 @@ body.ph #quick{display:flex;gap:8px;margin-top:6px;flex:none}
 <div id="pkback" class="pkback" hidden onclick="closePicker()"></div>
 <div id="picker" role="dialog" aria-modal="true" aria-labelledby="pkh" hidden>
   <div class="pkhd"><h3 id="pkh">Channels</h3><button type="button" class="b" id="pkclose" onclick="closePicker()">Close</button></div>
+  <button type="button" class="b" id="pkfind" onclick="openFind()">Find on every network</button>
   <div id="pk-search"></div>
   <div id="pk-top">
     <div id="pk-recent-sec"><h4 class="pksh">Recent</h4><div id="pk-recent" class="pkrows"></div></div>
@@ -963,6 +1042,18 @@ body.ph #quick{display:flex;gap:8px;margin-top:6px;flex:none}
   <div id="pk-list"></div>
   <div id="pk-leave"></div>
 </div>
+<!-- hd2.24 Find: search every network at once (phone). Rows and the sheet are drawn by findPaint / findSheet. -->
+<div id="find" role="dialog" aria-modal="true" aria-labelledby="fdh" hidden>
+  <div class="fdtop">
+    <div class="fdhd"><button type="button" id="fdback" onclick="findBack()" aria-label="Back">&lsaquo;</button><h2 id="fdh" tabindex="-1">Find</h2><button type="button" class="b" id="fdclose" onclick="closeFind()">Close</button></div>
+    <div class="fdsb"><svg aria-hidden="true"><use href="#i-find" xlink:href="#i-find"/></svg><input id="fdq" type="text" inputmode="text" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="City, callsign, frequency" aria-label="Search every network: city, callsign, frequency, name or number"><button type="button" id="fdx" onclick="findClear()" aria-label="Clear the search" hidden>&times;</button></div>
+  </div>
+  <div id="fdbody"><div id="fdlist"></div></div>
+  <div id="fdstat" class="sr" role="status"></div>
+</div>
+<div id="fdshade" hidden onclick="findSheetClose()"></div>
+<div id="fdsheet" role="dialog" aria-modal="true" aria-labelledby="fdsn" hidden></div>
+<div id="fdshield" hidden aria-hidden="true"></div>
 <div id="volpop" role="dialog" aria-label="Volume" hidden><div id="pk-vol"></div></div>
 <div id="netsheet" role="dialog" aria-labelledby="netsh" hidden>
   <h3 id="netsh">Upcoming DMR nets</h3>
@@ -998,7 +1089,8 @@ body.ph #quick{display:flex;gap:8px;margin-top:6px;flex:none}
    The web app keeps the browser's own yes/no box. onYes runs only on a yes; a no sends nothing. */
 function askConfirm(msg, okLabel, onYes, opts){ var t=String(msg).split(String.fromCharCode(10)).join(' ').replace(/ +/g,' '); if(window.confirm(t)){ onYes(); } return true; }</script>
 <script src="holdencmd.js?v=hd2.15.6"></script>
-<script src="asldir.js?v=hd2.22"></script>   <!-- hd2.21: AllStar node search + "linked to" (shared with the PC app) -->
+<script src="find.js?v=hd2.24"></script>   <!-- hd2.24: names, merging and ranking for the Find screen -->
+<script src="asldir.js?v=hd2.24"></script>   <!-- hd2.21: AllStar node search + "linked to" (shared with the PC app) -->
 <script src="faceid.js?v=fid1"></script>   <!-- faceid 12-14: Face ID lock on KJ7DTS (gw decides; this only shows the lock screen) -->   <!-- hd2.6: the desktop's chat parser + family layer, copied word for word (test/holdencmd_parity.mjs) -->
 <script>
 const FBCFG={apiKey:"AIzaSyArDL_Cd-xDlmA_92xiaDKXXrSLHPbFUNU",authDomain:"holden-portal.firebaseapp.com",projectId:"holden-portal",storageBucket:"holden-portal.firebasestorage.app",messagingSenderId:"659387054117",appId:"1:659387054117:web:cf420bfd3a348e5aa6a7cc"};
@@ -1384,7 +1476,7 @@ async function connect(){
   ws.onmessage=ev=>{ lastRx=Date.now();
     if(typeof ev.data!=='string'){let a=new Int16Array(ev.data);for(let i=0;i<a.length;i++)playBuf.push(a[i]/32768);rxShow(curTalker?('● RX  '+curTalker):'● RX  receiving…');}
     else{let m=JSON.parse(ev.data);
-      if(m.ev==='eldir'){ elDirShow(m); return; }   // hd2.16
+      if(m.ev==='eldir'){ elDirShow(m); findElShow(m); return; }   // hd2.16
       if(m.ev==='locked'){ fidLocked=true; dropTx('locked'); $('ptt').disabled=true; HoldenFaceID.onLocked(fidTok, fidUnlocked, m); return; }   // faceid
       if(m.ev==='dialauth'){ HoldenFaceID.onDialAuth(fidTok, m.pending); return; }   // faceid: Radio held a call made from this app
       if(m.ev==='hello'){ if(m.approved===false){ showRequest(m); } else { myCall=m.call; myDmrid=m.dmrid; $('me').textContent=m.name+' · '+m.call; $('ptt').disabled=false; if(m.admin)$('adminlink').style.display=''; $('fidpair').style.display=HoldenFaceID.session()?'':'none'; if(m.monitor!==undefined)$('monitorchk').checked=m.monitor; if(m.nets)myNets=m.nets; elDirOn=!!m.eldir; canPage=!!m.can_page; pageTg=m.page_tg||33611; pageTargets=m.page_targets||[]; buildPageBtns(); setHoldenCatalog(m.holden_tgs); setPatches(m.patches,false); applyNet(m.net||'tgif', m.tg); setBridge(m.net_up!==false); pushRefresh(); updateSelfcare(); runPendingListen(); renderChrome(); maybeTour(); kaHello(m.ka); if(HCF){ HoldenCmd.setMe(m); HCF.famHello(m); } } }   /* hd2.6: roster / radiostate / rc_inflight (no roster = an old gw: no panel) */
@@ -1982,7 +2074,7 @@ function toast(s,ms,quiet){ var t=$('toast'); if(!t){ t=document.createElement('
    came back. Same stuck-TX guard as rx's renderTalk; it only acts on this device's own transmission (txOff sends ptt off
    only on the socket that keyed, only while it is open). */
 function setBridge(up){ if(!up&&(ptt||micWait)){ var wasOn=ptt; log('bridge down - unkey'); txOff(); if(wasOn)toast('Network dropped — you are no longer talking',5000); }
-  netUp=!!up; if(up&&LINKNET[curNet]&&curTG>0){ try{localStorage.setItem('dmrptt_last_'+curNet,String(curTG));}catch(e){} }
+  netUp=!!up; if(up&&LINKNET[curNet]&&curTG>0){ linkSeen(curNet,Number(curTG),true); try{localStorage.setItem('dmrptt_last_'+curNet,String(curTG));}catch(e){} }
   paintLink(); var p=$('ptt'); if(p)p.disabled=!up; renderPtt(); }
 /* hd2.15 (2026-11-14, Christian: "YSF was not connecting"). EchoLink and YSF start unlinked: gw tunes 0 when the last
    device leaves, and "unlinked" reads as net down on the server. So the tab showed "Bridge offline - reconnecting" and a
@@ -1993,20 +2085,24 @@ function linkWord(){ return (curNet==='el'||curNet==='asl')?'node':'reflector'; 
 function paintLink(){ var b=$('bridgewarn'); if(!b)return; var t='', key=curNet+':'+curTG;
   if(netUp||!LINKNET[curNet]||!curTG){ clearTimeout(linkT); linkT=null; linkStale=false; linkFor=''; }
   else if(linkFor!==key){ clearTimeout(linkT); linkStale=false; linkFor=key;
-    linkT=setTimeout(function(){ linkT=null; if(!netUp&&linkFor===key){ linkStale=true; paintLink(); } }, curNet==='ysf'?15000:25000); }
+    linkT=setTimeout(function(){ linkT=null; if(!netUp&&linkFor===key){ linkStale=true; linkSeen(curNet,Number(curTG),false); paintLink(); renderPtt(); findPaint(); } }, curNet==='ysf'?15000:25000); }
   if(!netUp){
     if(LINKNET[curNet]) t=!curTG ? '⛓ Not linked. Pick a '+linkWord()+' below to listen and talk. Linking never transmits.'
+      : linkStale&&!pcMode ? '⚠ '+linkName()+" isn't answering."+(linkAlt()?' It works on EchoLink: tap Find.':' Tap Find to try again or pick another.')
       : linkStale ? '⚠ '+cleanName(curName())+" isn't answering. Pick it again or try another "+linkWord()+'.'
       : '… Linking to '+cleanName(curName())+'…';
     else t="⚠ Bridge offline — reconnecting to the network. Talking is off until it's back."; }
-  b.textContent=t; b.style.display=t?'':'none'; }
-function linkAutoMaybe(){ if(!LINKNET[curNet]||curTG>0||linkAuto===curNet||!(ws&&ws.readyState===1))return; linkAuto=curNet;
+  if(b.textContent!==t)b.textContent=t; b.style.display=t?'':'none'; document.body.classList.toggle('linkdown',!netUp&&!!LINKNET[curNet]); }   // hd2.24: only written when it changes, so it is read out once
+function linkName(){ return window.HoldenFind?HoldenFind.parse(curNet,curName()).name:cleanName(curName()); }
+function linkAlt(){ var a=window.HoldenFind&&HoldenFind.DOWN[curNet+':'+curTG]; return !!a&&myNets.indexOf(a.split(':')[0])>=0; }
+function linkAutoMaybe(){ if(chanGoS&&chanGoS.net===curNet&&Date.now()-chanGoS.t<20000)return;   // hd2.24: chanGoRun is about to tune the channel that was tapped; relinking the last one first would be a second tune
+  if(!LINKNET[curNet]||curTG>0||linkAuto===curNet||!(ws&&ws.readyState===1))return; linkAuto=curNet;
   var last=0; try{ last=+(localStorage.getItem('dmrptt_last_'+curNet)||0); }catch(e){}
   if(last>0){ log('relink '+curNet+' '+last); doTune(last); }
   else if(!pcMode){ openPicker(); } else { var s=$('tgsection'); if(s&&s.style.display==='none')toggleTGs(); } }   // hd2.18: on a phone the list is in the picker
 function showLast(d){ lastHeardObj=curTalkerObj||{who:d}; lastHeardAt=Date.now(); paintRx(); }   // hd2: feeds the RX card's LAST HEARD (was the '▌ LAST' text line)
 function curName(){ if(LINKNET[curNet]&&!curTG)return curNet==='ysf'?'Not linked':'Not connected';   // hd2.15: not the catalog's "Unlink" row
-  var e=(TGS||[]).find(function(x){return x[1]===curTG;}); return e?e[0]:((curNet==='el'||curNet==='asl')?(curTG?'Node '+curTG:'Not connected'):curNet==='ysf'?(curTG?'Reflector '+curTG:'Not linked'):'TG '+curTG); }
+  var e=(TGS||[]).find(function(x){return x[1]===curTG;}); return e?e[0]:nameSaved(curNet,curTG)?nameSaved(curNet,curTG):((curNet==='el'||curNet==='asl')?(curTG?'Node '+curTG:'Not connected'):curNet==='ysf'?(curTG?'Reflector '+curTG:'Not linked'):'TG '+curTG); }
 function showChannel(){ var c=$('chanbanner'),n=$('channame'); if(n)n.textContent=cleanName(curName()); if(c)c.textContent=((curNet==='el'||curNet==='asl')?'Node ':curNet==='ysf'?'Reflector ':'TG ')+curTG+' · '+netLabel(curNet); paintBmHold();
   if(window.HoldenASL&&$('asllinks'))HoldenASL.watch($('asllinks'),curNet==='asl'?curTG:0); }   // hd2.21
 /* hd2.10 (2026-11-14, Christian: "Not sure if it's holding the TG"). BrandMeister sends a dynamic TG to this bridge only
@@ -2333,7 +2429,7 @@ pendingListen=parseListenHash(); renderListenBanner();
 /* ===================== hd2 phone wave (2026-11-01): tabs, PTT states, RX card, Heard, texts badge, help, tour, update notice ===================== */
 function reduceMotion(){ try{ return matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(e){ return false; } }
 function cleanName(n){ return String(n||'').split(' · ')[0].replace(/\s*⭐\s*/g,' ').trim(); }   // "HOLDEN DMR · 7033611" -> "HOLDEN DMR"; drops the ⭐
-function tgName(net,tg){ var c=CATALOGS[net]||[], e=c.find(function(x){return x[1]===tg;}); return e?cleanName(e[0]):('TG '+tg); }
+function tgName(net,tg){ var c=CATALOGS[net]||[], e=c.find(function(x){return x[1]===tg;}); return e?cleanName(e[0]):cleanName(nameSaved(net,tg))||('TG '+tg); }
 function talkerLine(o){ return String(o.who||'')+(o.name?(' · '+o.name):''); }
 function agoText(t){ var s=Math.max(0,Math.round((Date.now()-t)/1000)); if(s<60)return 'just now'; var m=Math.round(s/60); if(m<60)return m+' min ago'; var h=Math.floor(m/60); if(h<24)return h+' h ago'; return new Date(t).toLocaleDateString(); }
 function signOutNow(){ firebase.auth().signOut().then(()=>location.reload()); }
@@ -2375,12 +2471,13 @@ function acquireMic(){ if(!micP){ var p=micP=ensureMic().then(function(ok){retur
 function pttBlockReason(){ var open=!!(ws&&ws.readyState===1);
   if(!wantConnect)return 'Talking is paused';
   if(!open)return 'Reconnecting…';
-  if(!netUp)return LINKNET[curNet]?(!curTG?'Pick a '+linkWord()+' first':'Linking…'):'Network still connecting';
+  if(!netUp)return LINKNET[curNet]?(!curTG?'Pick a '+linkWord()+' first':linkStale&&!pcMode?'Not linked':'Linking…'):'Network still connecting';
   if($('ptt').disabled)return 'Reconnecting…';   // socket open but no hello yet
   return ''; }
 async function startPress(){
   if(!ctx)return;
   var why=pttBlockReason();
+  if(why&&!pcMode&&wantConnect&&ws&&ws.readyState===1&&!netUp&&LINKNET[curNet]){ toast(curTG?(linkStale?linkName()+" isn't answering. Tap Find to pick another.":'Still linking to '+linkName()+'. Wait a moment.'):'Pick a '+linkWord()+' first'); renderPtt(); return; }   // hd2.24: it said "Talking is paused" here
   if(why){ toast(why==='Network still connecting'?'Network still connecting - wait a moment and try again':(why==='Reconnecting…'?"Reconnecting… you can't talk until this clears":'Talking is paused — tap Resume monitoring first')); renderPtt(); return; }
   /* T4: someone is on the air (the RX window is live) -> don't key; a second press within 5 s talks over them. Fail-open:
      never blocks when RX isn't live, and never blocks a release. */
@@ -2418,7 +2515,7 @@ function renderPtt(){ var b=$('ptt'); if(!b)return;
   if(ptt){ st='tx'; var s=(now-txStart)/1000, rem=txTot?txTot-s:0; big='TALKING · '; tm=fmtMS(s);
     sm=(tog?'TAP TO STOP':'Let go to listen')+(txTot?(rem<=10?(' · time-out in '+Math.max(0,Math.ceil(rem))+' s'):(' · time-out at '+fmtMS(txTot))):''); }
   else if(micWait){ st='opening'; big='OPENING MIC…'; sm=tog?'Tap again to cancel':'Keep holding'; }
-  else if(why){ st='off'; big=why; sm=why==='Talking is paused'?'Monitoring is off':"You can't talk until this clears"; }
+  else if(why){ st='off'; big=why; sm=why==='Talking is paused'?'Monitoring is off':why==='Not linked'?'Tap Find to pick another':"You can't talk until this clears"; }
   else if(pttNote&&now<pttNote.until){ st='note'; big=pttNote.big; sm=pttNote.sm; }
   else if(rxLive&&curTalkerObj&&curTalkerObj.scan){ st='busy'; big='SCAN AUDIO'; sm=(busyArmAt&&now-busyArmAt<BUSY_OVERRIDE_MS)?((tog?'Tap':'Press')+' again to talk on '+cleanName(curName())):('From TG '+curTalkerObj.tg+'. Press twice to talk on your channel'); }
   else if(rxLive){ st='busy'; big='CHANNEL BUSY'; sm=(busyArmAt&&now-busyArmAt<BUSY_OVERRIDE_MS)?((tog?'Tap':'Press')+' again to talk over '+talkerFirst()):('Wait for '+talkerFirst()+', or press twice to talk over'); }
@@ -2528,7 +2625,7 @@ function setIconBadge(n){ try{ if(n>0){ if(navigator.setAppBadge)navigator.setAp
 function openHelp(sec){ showTab('help'); var el=$('help-'+sec); if(!el)return; try{ el.scrollIntoView({block:'start',behavior:reduceMotion()?'auto':'smooth'}); }catch(e){ el.scrollIntoView(); }
   var h=el.querySelector('h3'); if(h){ h.setAttribute('tabindex','-1'); try{ h.focus({preventScroll:true}); }catch(e){} } }
 var TOUR=[['Hold to talk','Press and hold the big green button. Wait for the short beep, then talk. Let go to listen. If it says CHANNEL BUSY, someone else is talking.'],
-  ['Pick your channel','The buttons at the top pick the network. Tap the channel name to pick a channel, or use the two quick buttons at the bottom. HOLDEN DMR is our private family channel; HOLDEN1 is the TGIF family channel.'],
+  ['Pick your channel','Tap Find to search every network at once. The buttons beside it pick the network. Tap the channel name for that network’s list, or use the two quick buttons at the bottom. HOLDEN DMR is our private family channel; HOLDEN1 is the TGIF family channel.'],
   ['Texts and Heard','Texts has your radio texts. A red number means new ones. Heard shows who has been talking: on your channel, and on PNWDigital, a few BrandMeister talkgroups and the hotspot, as a list or on a map.'],
   ['Help is always here','Tap ? on any screen, or the Help tab. Settings has alerts, the microphone and the speaker.']];
 var tourI=0, tourBack=null;
@@ -2851,7 +2948,7 @@ function pedalConnect(){ pedalRetryT=0; if(!pedalOn||pedalWs)return; var w;
   try{ w=new WebSocket(PEDAL_URL); }catch(e){ pedalRetry(); return; }
   pedalWs=w; pedalSeq=-1;
   w.onopen=function(){ pedalUp=true; pedalBackoff=2000; pedalStatus('Pedal: connected. Right pedal talks.'); log('foot pedal relay connected');
-    try{ w.send(JSON.stringify({v:1,hello:'holdendmr',ver:'hd2.23'})); }catch(e){} };
+    try{ w.send(JSON.stringify({v:1,hello:'holdendmr',ver:'hd2.24'})); }catch(e){} };
   w.onmessage=function(ev){ var m; try{ m=JSON.parse(ev.data); }catch(e){ return; } if(!m||m.v!==1)return;
     if(typeof m.seq==='number'){ if(m.seq<=pedalSeq)return; pedalSeq=m.seq; }
     if(m.pedal!=='radio')return;
@@ -2973,7 +3070,7 @@ function layoutApply(){ var ph=!pcMode; document.body.classList.toggle('ph',ph);
   PICK_MOVES.forEach(function(m){ var n=$(m.id); if(!n||!m.home)return;
     if(ph){ var sl=$(m.slot); if(sl&&n.parentNode!==sl)sl.appendChild(n); }
     else if(n.previousSibling!==m.home)m.home.parentNode.insertBefore(n,m.home.nextSibling); });
-  if(!ph){ closePicker(true); volPopClose(true); }
+  if(!ph){ closeFind(true); closePicker(true); volPopClose(true); }
   if(typeof TOUR!=='undefined'&&TOUR[1]){ if(!layoutApply._t1)layoutApply._t1=TOUR[1].slice(); TOUR[1]=ph?layoutApply._t1:TOUR1_PC; }
   rxRowsKey=''; paintRx(); talkPaint(); lyFit(); lyMeasure(); }
 function lyFit(){ document.body.classList.toggle('ontalk',curTab==='talk'); }
@@ -2986,7 +3083,7 @@ window.addEventListener('resize',lyMeasure);
 var lyRenderChrome0=renderChrome;
 renderChrome=function(){ lyRenderChrome0(); lyMeasure(); };
 var lyShowTab0=showTab;
-showTab=function(t,opts){ if(t!=='talk')closePicker(true); volPopClose(true); lyShowTab0(t,opts); lyFit(); };
+showTab=function(t,opts){ closeFind(true); if(t!=='talk')closePicker(true); volPopClose(true); lyShowTab0(t,opts); lyFit(); };
 var lyDeskSetDevice0=deskSetDevice;
 deskSetDevice=function(v){ lyDeskSetDevice0(v); layoutApply(); };
 
@@ -3035,7 +3132,7 @@ var chanGoS=null, chanGoTO=null;
 function chanGo(net,tg){ tg=Number(tg);
   if(keyedRefuse(net===curNet?'channel':'network'))return;
   if(!(ws&&ws.readyState===1)){ toast('Not connected yet. Try again in a moment.',3000); return; }
-  if(net===curNet){ chanGoS=null; if(Number(curTG)!==tg)doTune(tg); return; }
+  if(net===curNet){ chanGoS=null; if(Number(curTG)!==tg)doTune(tg); else if(LINKNET[net]&&!netUp&&linkStale){ linkFor=''; doTune(tg); paintLink(); renderPtt(); } return; }   // hd2.24: tapping a node that did not answer tries it again
   if(!netOpen(net)){ if(net==='bm')showBmLocked(); else toast(netLabel(net)+' isn’t turned on for your account.',5000); return; }
   chanGoS={net:net,tg:tg,t:Date.now()}; clearTimeout(chanGoTO);
   chanGoTO=setTimeout(function(){ if(chanGoS&&curNet!==chanGoS.net){ chanGoS=null; toast('Couldn’t switch to '+netLabel(net)+'. Try again.',5000); } },15000);
@@ -3059,11 +3156,11 @@ function talkPaint(){ if(!talkReady)return;
     b.className=nb.className; b.textContent=''; while(nb.firstChild)b.appendChild(nb.firstChild);
     if(on)b.setAttribute('aria-current','true'); else b.removeAttribute('aria-current');
     b.setAttribute('aria-label','Quick button '+(k+1)+': '+tgName(q.net,q.tg)+' on '+netLabel(q.net)+(on?', you are on it':'')); });
-  rxRows(); pickerPaint(); }
+  rxRows(); pickerPaint(); findPaint(); }
 
 /* ---------- the channel picker (bottom sheet; backdrop tap or Esc closes; focus stays inside) ---------- */
 var pickBack=null, quickArm=-1;
-function openPicker(){ if(pcMode){ var s=$('tgsection'); if(s&&s.style.display==='none')toggleTGs(); return; }
+function openPicker(){ if(FD.open)return; if(pcMode){ var s=$('tgsection'); if(s&&s.style.display==='none')toggleTGs(); return; }
   var sh=$('picker'); if(!sh||!sh.hidden)return; volPopClose(true);
   pickBack=document.activeElement; quickArm=-1; filterTGs();
   $('pkback').hidden=false; sh.hidden=false; pickerPaint(); sh.scrollTop=0;
@@ -3113,6 +3210,155 @@ function volPopOpen(){ var p=$('volpop'), b=$('volbtn'); if(!p||!b||pcMode)retur
 function volPopClose(quiet){ var p=$('volpop'), b=$('volbtn'); if(!p||p.hidden)return; p.hidden=true; if(b)b.setAttribute('aria-expanded','false');
   if(!quiet){ try{ b.focus({preventScroll:true}); }catch(e){} } }
 document.addEventListener('pointerdown',function(e){ var p=$('volpop'), b=$('volbtn'); if(!p||p.hidden)return; if(p.contains(e.target)||(b&&b.contains(e.target)))return; volPopClose(true); },true);
+
+/* ==== FIND-BEGIN ==== hd2.24 (2026-12-23): the Find screen. find.js does the names, merging and ranking; this draws it.
+   Only ONE thing here changes the channel: findConnect(), from a tap on a button in the sheet, once per sheet, through the
+   same chanGo() as the quick buttons. Opening, typing and drawing send no tune and no network change. (A callsign search
+   asks our server for its copy of the EchoLink station list, the same read as the channel list's search.) */
+var FD={open:false,group:'',filter:'all',lim:25,favAll:false,list:[],rows:{},asl:null,el:null,sheet:null,sheetAt:0,rowKey:'',seen:{},failed:{}};
+function findNets(){ return NET_TAB_ORDER.filter(function(n){ return myNets.indexOf(n)>=0; }); }   // the account's own list only: no locked or missing network
+/* favourites = the app's own per-network lists (dmrptt_favs_<net>), read together */
+function favsOf(net){ if(net===curNet)return favs.slice(); var a=null; try{ a=JSON.parse(localStorage.getItem('dmrptt_favs_'+net)||(net==='tgif'?localStorage.getItem('dmrptt_favs'):null)||'null'); }catch(e){}
+  return Array.isArray(a)?a:(NET_DEFAULT_FAVS[net]||[]).slice(); }
+function favSet(net,tg,on){ var f=favsOf(net), i=f.indexOf(tg); if((i>=0)===on)return; if(net===curNet){ favTG(tg); return; }
+  if(on)f.push(tg); else f.splice(i,1); try{ localStorage.setItem('dmrptt_favs_'+net,JSON.stringify(f)); }catch(e){} }
+function findFavOn(e){ return e.ways.some(function(w){ return favsOf(w.net).indexOf(w.tg)>=0; }); }
+/* names for nodes that are not in our own lists (picked from a directory), kept on this phone so Talk can say who it is */
+function nameSaved(net,tg){ try{ var o=JSON.parse(localStorage.getItem('hd2_names')||'{}'), n=o&&o[net+':'+tg]; return typeof n==='string'?n:''; }catch(e){ return ''; } }
+function nameNote(net,tg,name){ try{ var o=JSON.parse(localStorage.getItem('hd2_names')||'{}')||{}, k=net+':'+tg; delete o[k]; o[k]=String(name).slice(0,80);
+  Object.keys(o).slice(0,-60).forEach(function(x){ delete o[x]; }); localStorage.setItem('hd2_names',JSON.stringify(o)); }catch(e){} }
+/* did this node really link? (setBridge / paintLink) */
+function linkSeen(net,tg,up){ var k=net+':'+tg; if(up){ FD.seen[k]=1; delete FD.failed[k]; } else { FD.failed[k]=Date.now(); delete FD.seen[k]; } }
+function findEntry(net,tg){ var k=HoldenFind.id(net,tg), e=FD.list.find(function(x){ return HoldenFind.has(x,k); }); if(e)return e;
+  return {id:k,ways:[{net:net,tg:Number(tg)}],name:nameSaved(net,tg)||(net==='ysf'?'Reflector ':LINKNET[net]?'Node ':'TG ')+tg,detail:'',kind:LINKNET[net]?'node':'tg',dir:true,off:false,hay:''}; }
+function findTrouble(e){ if(HoldenFind.down(e,FD.seen))return 'not answering our server right now';
+  if(e.ways.every(function(w){ var t=FD.failed[w.net+':'+w.tg]; return t&&Date.now()-t<1800000; }))return "didn't answer when you tried it";
+  return e.off?'often offline':''; }
+function findOnIt(e){ return e.ways.some(function(w){ return w.net===curNet&&w.tg===Number(curTG); }); }
+
+function fdEl(tag,cls,text){ var e=document.createElement(tag); if(cls)e.className=cls; if(text!==undefined)e.textContent=text; if(tag==='button')e.type='button'; return e; }
+function findRow(e){ var r=fdEl('div','fdr'), m=fdEl('button','fdm'), s=fdEl('button','fds'), t=fdEl('span'), fav=findFavOn(e), bad=findTrouble(e); FD.rows[e.id]=e;
+  m.dataset.fk='m:'+e.id; s.dataset.fk='s:'+e.id; m.appendChild(fdEl('b','',e.name));
+  t.appendChild(fdEl(HoldenFind.isRf(e)?'i':'span','',HoldenFind.typeText(e))); if(t.firstChild.tagName==='SPAN')t.firstChild.style.display='inline';
+  t.appendChild(document.createTextNode(' · '+e.ways.map(HoldenFind.wayText).join(' or ')+(e.detail?' · '+e.detail:''))); m.appendChild(t);
+  if(bad)m.appendChild(fdEl('span','',bad.charAt(0).toUpperCase()+bad.slice(1)));
+  if(findOnIt(e)){ r.classList.add('cur'); m.setAttribute('aria-current','true'); var y=fdEl('span'); y.appendChild(fdEl('em','','You’re on it')); m.appendChild(y); }
+  s.textContent=fav?'★':'☆'; s.setAttribute('aria-pressed',fav?'true':'false'); s.setAttribute('aria-label','Favourite: '+e.name);
+  r.appendChild(m); r.appendChild(s); return r; }
+function findMore(text,key){ var b=fdEl('button','fdmore',text); b.dataset.fk=key; return b; }
+function findRows(box,list,lim,key){ list.slice(0,lim).forEach(function(e){ box.appendChild(findRow(e)); }); if(list.length>lim)box.appendChild(findMore('Show '+(list.length-lim)+' more',key)); }
+
+function findHome(box){ var nets=findNets(), seen={}, favl=[], rec=[], own=[], def=[];
+  nets.forEach(function(n){ var saved=false; try{ saved=!!localStorage.getItem('dmrptt_favs_'+n); }catch(e){}
+    favsOf(n).forEach(function(tg){ if(!(tg>0)||tg===4000)return; var e=findEntry(n,tg); if(seen[e.id])return; seen[e.id]=1; (saved?own:def).push(e); }); });
+  favl=own.concat(def);   // the lists this person made first, then the usual ones
+  recentList().forEach(function(c){ if(nets.indexOf(c.net)<0)return; var e=findEntry(c.net,c.tg); if(!seen[e.id]){ seen[e.id]=1; rec.push(e); } });
+  box.appendChild(fdEl('h3','','Favorites')); if(!favl.length)box.appendChild(fdEl('p','','Tap ☆ on any channel to keep it here.'));
+  if(FD.favAll)findRows(box,favl,999,''); else { findRows(box,favl.slice(0,4),4,''); if(favl.length>4)box.appendChild(findMore('Show all '+favl.length+' favorites','favs')); }
+  box.appendChild(fdEl('h3','','Browse')); var g=fdEl('div','fdtiles');
+  HoldenFind.groups(FD.list).forEach(function(x){ var b=fdEl('button','fdtile'); b.dataset.fk='g:'+x.key; b.appendChild(fdEl('b','',x.name)); b.appendChild(fdEl('span','',x.sub)); g.appendChild(b); }); box.appendChild(g);
+  if(rec.length){ box.appendChild(fdEl('h3','','Recent')); findRows(box,rec,4,''); }
+  var l=findMore('Every '+netLabel(curNet)+' channel, Scan and quick buttons','list'); l.style.marginTop='14px'; box.appendChild(l); }
+
+function findDirRows(list){ return list.filter(function(e){ return HoldenFind.keep(e,FD.filter)&&!FD.list.some(function(x){ return HoldenFind.has(x,e.id); }); }); }
+function findResults(box,q){ var F=HoldenFind, nets=findNets(), n=0, chips=fdEl('div','fdchips'); chips.setAttribute('role','group'); chips.setAttribute('aria-label','Show');
+  [['all','All'],['rep','Repeaters'],['tg','Talkgroups'],['oth','Hubs']].forEach(function(c){ var b=fdEl('button','',c[1]); b.dataset.fk='f:'+c[0]; b.setAttribute('aria-pressed',FD.filter===c[0]?'true':'false'); chips.appendChild(b); });
+  box.appendChild(chips);
+  var list=F.search(FD.list,q,{fav:findFavOn,ok:FD.seen}).filter(function(e){ return F.keep(e,FD.filter); }); n=list.length; findRows(box,list,FD.lim,'more');
+  var a=FD.asl, l=FD.el, wait=(a&&a.state==='load')||(l&&l.state==='load'), dir=a&&a.state==='ok'?findDirRows(a.rows.map(F.fromAsl)):[], eld=l&&l.state==='ok'?findDirRows(l.rows.map(F.fromEl)):[];
+  var dl=findDirRows(F.dial(q,nets)).filter(function(e){ return !dir.concat(eld).some(function(x){ return x.id===e.id; }); });
+  if(dir.length||(a&&a.state==='ok'&&a.away)){ box.appendChild(fdEl('h3','',a.west&&!a.num?'More AllStar nodes, West Coast':'More AllStar nodes')); dir.forEach(function(e){ box.appendChild(findRow(e)); });
+    if(a.total>a.rows.length)box.appendChild(fdEl('p','','First '+a.rows.length+' of '+a.total+'. Add a word to narrow it.'));
+    if(a.away)box.appendChild(findMore('Show '+a.away+' outside the West Coast','away')); }
+  if(eld.length){ box.appendChild(fdEl('h3','','EchoLink stations on now')); eld.forEach(function(e){ box.appendChild(findRow(e)); }); }
+  if(dl.length){ box.appendChild(fdEl('h3','','Go to a number')); dl.forEach(function(e){ box.appendChild(findRow(e)); }); }
+  if(wait)box.appendChild(fdEl('p','','Looking in the bigger lists…'));
+  if(a&&a.state==='err')box.appendChild(fdEl('p','','The big AllStar list would not load. Node numbers still work.'));
+  if(l&&l.state==='err')box.appendChild(fdEl('p','','The EchoLink list didn’t answer. Node numbers still work.'));
+  n+=dir.length+eld.length+dl.length;
+  if(!n&&!wait)box.appendChild(fdEl('p','none','No match. Try a city, a callsign like N7LF, or a frequency like 146.94.'));
+  if(dir.length||eld.length)box.appendChild(fdEl('p','','Being listed doesn’t mean it is on right now.'));
+  return wait?'Searching':n===1?'1 match':n?n+' matches':'No match'; }
+
+function findPaint(){ if(!FD.open)return; var box=$('fdlist'), act=document.activeElement, fk=act&&box.contains(act)?act.dataset.fk:'', q=$('fdq').value.trim(), stat='', g;
+  FD.list=HoldenFind.build(CATALOGS,findNets()); FD.rows={}; box.textContent='';
+  if(quickArm>=0)box.appendChild(fdEl('p','arm','Pick a channel for quick button '+(quickArm+1)+'.'));
+  g=!q&&FD.group&&HoldenFind.groups(FD.list).find(function(x){ return x.key===FD.group; });
+  $('fdx').hidden=!q; $('fdh').textContent=g?g.name:'Find';
+  if(q)stat=findResults(box,q); else if(g)findRows(box,HoldenFind.group(FD.list,g.key,FD.seen),999,''); else findHome(box);
+  if($('fdstat').textContent!==stat)$('fdstat').textContent=stat;
+  if(fk){ var n=Array.prototype.find.call(box.querySelectorAll('[data-fk]'),function(x){ return x.dataset.fk===fk; }); try{ (n||$('fdh')).focus({preventScroll:true}); }catch(e){} } }
+
+/* the two bigger lists, only once something is typed that they can answer */
+function findAsk(){ var q=$('fdq').value.trim(), w=HoldenFind.words(q).join(' '), nets=findNets(); clearTimeout(FD.aT); clearTimeout(FD.eT); clearTimeout(FD.eW); FD.asl=FD.el=null;
+  if(nets.indexOf('asl')>=0&&window.HoldenASL&&HoldenASL.load&&(/^\d{4,7}$/.test(w)||HoldenASL.wants(w))){ var a=FD.asl={q:w,num:/^\d+$/.test(w),west:true,state:'load',rows:[],total:0,away:0};
+    FD.aT=setTimeout(function(){ HoldenASL.load('asldir.txt?v=20261223').then(function(all){ if(FD.asl!==a)return; a.all=all; findAslCut(a); a.state='ok'; findPaint(); },function(){ if(FD.asl===a){ a.state='err'; findPaint(); } }); },350); }
+  var c=q.toLowerCase();
+  if(nets.indexOf('el')>=0&&elDirOn&&/^[a-z*][a-z0-9*\/_-]{1,11}$/.test(c)&&/[0-9*]/.test(c)){ var l=FD.el={q:c,state:'load',rows:[]};
+    FD.eT=setTimeout(function(){ var ok=false; try{ if(ws&&ws.readyState===1){ ws.send(JSON.stringify({cmd:'eldir',q:c})); ok=true; } }catch(e){}
+      if(!ok){ l.state='err'; findPaint(); return; } FD.eW=setTimeout(function(){ if(FD.el===l&&l.state==='load'){ l.state='err'; findPaint(); } },8000); },450); } }
+function findAslCut(a){ var mine=HoldenASL.mine||{}, r=a.num?{rows:a.all.filter(function(x){ return String(x.node)===a.q; }),total:0,away:0}:HoldenASL.find(a.all,a.q,a.west);
+  a.rows=r.rows.filter(function(x){ return !mine[x.node]; }); a.total=r.total; a.away=r.away; }
+function findElShow(m){ var l=FD.el; if(!FD.open||!l||String(m.q||'').toLowerCase()!==l.q)return; clearTimeout(FD.eW);
+  l.rows=(m.rows||[]).filter(function(r){ return r&&r.node>0&&r.node<=999999; }); l.state=l.rows.length||m.at?'ok':'err'; findPaint(); }
+
+function openFind(){ if(pcMode||FD.open||!window.HoldenFind)return; if(ptt||micWait){ toast('Let go of talk first'); return; }
+  var arm=quickArm; closePicker(true); quickArm=arm; volPopClose(true); whatsNewDone();
+  FD.open=true; FD.group=''; FD.filter='all'; FD.lim=25; FD.favAll=false; $('fdq').value=''; findAsk(); $('find').hidden=false; findPaint(); $('fdbody').scrollTop=0; try{ $('fdh').focus({preventScroll:true}); }catch(e){} }
+function closeFind(quiet){ if(!FD.open)return; findSheetClose(true); FD.open=false; clearTimeout(FD.aT); clearTimeout(FD.eT); clearTimeout(FD.eW); FD.asl=FD.el=null; quickArm=-1; $('fdq').blur(); $('find').hidden=true; $('fdlist').textContent='';
+  if(!quiet){ try{ $('findbtn').focus({preventScroll:true}); }catch(e){} } }
+function findBack(){ if($('fdq').value||FD.group){ $('fdq').value=''; FD.group=''; FD.filter='all'; findAsk(); findPaint(); $('fdbody').scrollTop=0; try{ $('fdh').focus({preventScroll:true}); }catch(e){} } else closeFind(); }
+function findClear(){ $('fdq').value=''; FD.filter='all'; findAsk(); findPaint(); $('fdbody').scrollTop=0; $('fdq').focus(); }
+
+/* the sheet: what it is, who hears you, then the way(s) in */
+function findSheet(e){ var F=HoldenFind, sh=$('fdsheet'), nets=findNets(), ways=e.ways.map(function(w){ return {net:w.net,tg:w.tg,down:F.down({ways:[w]},FD.seen)}; }), alt, who=F.who(e), bad=findTrouble(e), on=findOnIt(e), p;
+  ways.forEach(function(w){ var k=w.down&&F.DOWN[w.net+':'+w.tg]; if(k&&nets.indexOf(k.split(':')[0])>=0)alt={net:k.split(':')[0],tg:+k.split(':')[1],alt:true}; }); if(alt)ways.push(alt);
+  ways.sort(function(a,b){ return (a.down?1:0)-(b.down?1:0); });
+  FD.sheet={e:e,ways:ways}; FD.sheetAt=Date.now(); sh.textContent='';
+  p=fdEl('h2','',e.name); p.id='fdsn'; p.tabIndex=-1; sh.appendChild(p);
+  sh.appendChild(fdEl('div','mut',F.typeText(e)+' · '+e.ways.map(F.wayText).join(' or ')+(e.detail?' · '+e.detail:'')));
+  if(bad){ p=fdEl('p'); p.appendChild(fdEl('i','',(ways[0].alt?'AllStar is not answering our server right now. EchoLink works.':bad.charAt(0).toUpperCase()+bad.slice(1)+'.'))); sh.appendChild(p); }
+  p=fdEl('p','who'+(F.isRf(e)?' rf':'')); p.appendChild(fdEl('b','',who[0])); p.appendChild(document.createTextNode(' '+who[1])); sh.appendChild(p);
+  ways.forEach(function(w,i){ var here=w.net===curNet&&w.tg===Number(curTG), nm=F.NETS[w.net], b=fdEl('button',i?'':'go',
+      quickArm>=0?'Put '+nm+' on quick button '+(quickArm+1):here&&!(LINKNET[w.net]&&!netUp)?'You’re on it. Back to Talk':here?'Try again':w.down?'Try '+nm+' anyway':i||w.alt?'Use '+nm+' instead':'Listen on '+nm); b.dataset.w=i; sh.appendChild(b); });
+  if(quickArm<0)sh.appendChild(fdEl('p','mut',LINKNET[ways[0].net]?'Connecting only listens. Your voice goes out only while you hold the talk button.':'Switching sends a half-second signal so the network knows where you are. Your voice goes out only while you hold the talk button.'));
+  p=fdEl('button','','Cancel'); p.dataset.w='x'; sh.appendChild(p);
+  $('fdshade').hidden=false; sh.hidden=false; sh.scrollTop=0; try{ $('fdsn').focus({preventScroll:true}); }catch(x){} }   // the heading, not the button: a held Enter key must not connect
+function findSheetClose(quiet){ if(!FD.sheet)return; FD.sheet=null; $('fdsheet').hidden=true; $('fdshade').hidden=true;
+  if(!quiet){ var n=Array.prototype.find.call($('fdlist').querySelectorAll('[data-fk]'),function(x){ return x.dataset.fk===FD.rowKey; }); try{ (n||$('fdh')).focus({preventScroll:true}); }catch(e){} } }
+/* THE one place Find changes the channel. One tap = at most one chanGo = at most one tune. The sheet is used up by the
+   first tap, a tap in the first 0.35 s is a leftover from opening it, and the shield eats a second tap that would
+   otherwise land on the talk button behind. */
+function findConnect(i){ var s=FD.sheet, w=s&&s.ways[i]; if(!w||Date.now()-FD.sheetAt<350)return;
+  if(quickArm>=0){ if(s.e.dir)nameNote(w.net,w.tg,s.e.name); var q={net:w.net,tg:w.tg}; tapShield(); FD.sheet=null; $('fdsheet').hidden=true; $('fdshade').hidden=true; quickAssign(q); closeFind(); return; }
+  if(keyedRefuse(w.net===curNet?'channel':'network'))return;
+  if(!(ws&&ws.readyState===1)){ toast('Not connected yet. Try again in a moment.',3000); return; }
+  if(s.e.dir)nameNote(w.net,w.tg,s.e.name);
+  tapShield(); closeFind(true); showTab('talk'); try{ $('chanpick').focus({preventScroll:true}); }catch(e){}
+  var same=w.net===curNet; chanGo(w.net,w.tg); if(same&&Number(curTG)!==w.tg)toast('Going to '+s.e.name+'…',2500); }
+function tapShield(){ var s=$('fdshield'); s.hidden=false; clearTimeout(s._t); s._t=setTimeout(function(){ s.hidden=true; },500); }
+
+$('fdq').addEventListener('input',function(){ FD.lim=25; $('fdbody').scrollTop=0; findAsk(); findPaint(); });
+$('fdq').addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); this.blur(); } });   // the keyboard's Search key only puts the keyboard away
+$('fdlist').addEventListener('click',function(ev){ var b=ev.target.closest('button'), k=b&&b.dataset.fk; if(!k)return; var v=k.slice(2), e=FD.rows[v];
+  if(k.indexOf('m:')===0&&e){ FD.rowKey=k; $('fdq').blur(); findSheet(e); }
+  else if(k.indexOf('s:')===0&&e){ var on=findFavOn(e); if(on)e.ways.forEach(function(w){ favSet(w.net,w.tg,false); }); else { favSet(e.ways[0].net,e.ways[0].tg,true); if(e.dir)nameNote(e.ways[0].net,e.ways[0].tg,e.name); } findPaint(); }
+  else if(k.indexOf('g:')===0){ FD.group=v; findPaint(); $('fdbody').scrollTop=0; try{ $('fdh').focus({preventScroll:true}); }catch(x){} }
+  else if(k.indexOf('f:')===0){ FD.filter=v; FD.lim=25; findPaint(); }
+  else if(k==='more'){ FD.lim+=50; findPaint(); }
+  else if(k==='favs'){ FD.favAll=true; findPaint(); }
+  else if(k==='away'&&FD.asl){ FD.asl.west=false; findAslCut(FD.asl); findPaint(); }
+  else if(k==='list'){ closeFind(true); openPicker(); } });
+$('fdsheet').addEventListener('click',function(ev){ var b=ev.target.closest('button'); if(!b)return; if(b.dataset.w==='x')findSheetClose(); else findConnect(+b.dataset.w); });
+document.addEventListener('keydown',function(e){ if(!FD.open||!$('tour').hidden)return;
+  if(e.key==='Escape'){ e.preventDefault(); if(FD.sheet)findSheetClose(); else findBack(); }
+  else if(e.key==='Tab')trapTab(e,FD.sheet?$('fdsheet'):$('find')); });
+
+/* one line about this version, once per phone, until it is dismissed or Find is opened */
+var WHATS_NEW='hd2.24';
+function whatsNewDone(){ try{ localStorage.setItem('hd2_new',WHATS_NEW); }catch(e){} $('whatsnew').hidden=true; }
+(function(){ try{ if(localStorage.getItem('hd2_tour_done')==='1'&&localStorage.getItem('hd2_new')!==WHATS_NEW)$('whatsnew').hidden=false; }catch(e){} })();
+/* ==== FIND-END ==== */
 
 
 talkReady=true;

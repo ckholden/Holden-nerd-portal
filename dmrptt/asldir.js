@@ -1,4 +1,4 @@
-/* asldir.js (hd2.21, 2026-12-23): AllStar node search + "linked to" for the HoldenDMR phone app and the PC app.
+/* asldir.js (hd2.24, 2026-12-23): AllStar node search + "linked to" for the HoldenDMR phone app and the PC app.
    READ-ONLY. It never tunes, links or transmits; the page passes in what a tap does.
    Search: asldir.txt beside this file (built by test/build_asldir.py from the public AllStarLink node list), loaded the
            first time someone searches. No node server is asked.
@@ -152,6 +152,6 @@
   }
   if (root.document) root.document.addEventListener('visibilitychange', function () { if (!root.document.hidden && wNode) tick(); });
 
-  root.HoldenASL = { wants: wants, find: find, west: west, parse: parse, label: label, shape: shape, reach: reach, sentence: sentence,
+  root.HoldenASL = { wants: wants, load: load, mine: MINE, find: find, west: west, parse: parse, label: label, shape: shape, reach: reach, sentence: sentence,
     searchInto: searchInto, watch: watch, _reset: function () { cache = {}; spent = []; list = null; loading = null; } };
 })(typeof window !== 'undefined' ? window : globalThis);
