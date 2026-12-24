@@ -44,6 +44,23 @@ assert.ok(!ids('or').includes('tgif:110'), '"or" does not match the middle of "N
 assert.equal(ids('portland').indexOf('asl:551580') < ids('portland').indexOf('el:5464'), true, 'often-offline repeaters come later');
 assert.equal(ids('parrot', { fav: e => e.id === 'asl:2002' })[0], 'asl:2002', 'a favourite comes first');
 
+/* ---- typed the way the app itself writes it ---- */
+for (const q of ['TG 91', 'tg91', 'TG91', 'talkgroup 91', 'tg #91', '91']) assert.equal(ids(q)[0], 'bm:91', q);
+assert.equal(ids('TG 3100')[0], 'bm:3100'); assert.equal(ids('node 27339')[0], 'asl:27339'); assert.equal(ids('Node27584')[0], 'asl:27584'); assert.equal(ids('reflector 44444')[0], 'ysf:44444');
+assert.ok(ids('tg 9990').length && ids('tg 9990').every(k => !/^(asl|el|ysf):/.test(k)), '"TG" keeps to talkgroup networks'); assert.ok(ids('node 9999').every(k => /^(asl|el):/.test(k)));
+assert.deepEqual(ids('repeaters'), ids('repeater')); assert.ok(ids('repeaters').length > 20); assert.equal(ids('bend repeaters')[0], 'asl:48369'); assert.ok(ids('talkgroups').length > 100); assert.ok(ids('hubs').includes('asl:2554')); assert.ok(ids('tgif').every(k => /^tgif:/.test(k)));
+assert.deepEqual(F.dial('node 41234', ALL).map(e => e.id), ['asl:41234', 'el:41234']); assert.deepEqual(F.dial('echolink 41234', ALL).map(e => e.id), ['el:41234']); assert.deepEqual(F.dial('tg 41234', ALL), [], 'never a free dial for a talkgroup'); assert.deepEqual(F.dial('41234 41235', ALL), []);
+
+/* ---- the state: our rows seldom say Oregon, people do ---- */
+for (const q of ['Bend, Oregon', 'bend or', 'bend, or', 'Bend OR']) assert.equal(ids(q)[0], 'asl:48369', q);
+assert.ok(ids('portland oregon').includes('asl:551580')); assert.ok(ids('salem oregon').includes('asl:543260')); assert.ok(ids('redmond or').includes('asl:502171')); assert.ok(ids('medford oregon').includes('asl:472921'));
+for (const q of ['oregon', 'or']) for (const k of ['tgif:209', 'tgif:3200', 'tgif:3151', 'pnw:3141', 'asl:48369']) assert.ok(ids(q).includes(k), q + ' finds ' + k);
+assert.ok(F.search(L, 'oregon').filter(e => F.keep(e, 'rep')).length > 20); for (const k of ['asl:2560', 'asl:41522', 'asl:27339', 'ysf:40448', 'tgif:509', 'el:41691']) assert.ok(!ids('oregon').includes(k), k + ' is not in Oregon');
+assert.deepEqual(F.ask('Bend, OR repeaters'), { words: ['bend', 'or', 'repeater'], nets: null, dir: 'bend', or: true, rep: true }); assert.equal(F.ask('node 27339').dir, '27339'); assert.equal(F.ask('oregon').dir, 'oregon'); assert.equal(F.ask('repeaters').dir, 'repeater');
+
+/* ---- a hub our list says is tied to repeaters says so ---- */
+assert.equal(get('asl:2554').kind, 'hub'); assert.ok(get('asl:2554').air); assert.match(F.who(get('asl:2554')).join(' '), /^Goes out on the air\..*they transmit when you talk/); assert.match(F.who(get('asl:2295'))[0], /linked room/); assert.ok(!F.keep(get('asl:2554'), 'rep') && F.keep(get('asl:2554'), 'oth'));
+
 /* ---- East Coast: EchoLink first, the AllStar way last and marked, even as a favourite ---- */
 for (const q of ['east coast', 'east coast reflector', 'ecr']) for (const fav of [() => false, e => e.id === 'asl:27339']) { const r = ids(q, { fav }); assert.equal(r[0], 'el:927382', q); assert.equal(r[r.length - 1], 'asl:27339', q); }
 assert.ok(F.down(get('asl:27339')) && F.down(get('asl:2560')) && !F.down(get('el:927382')) && !F.down(get('asl:27584')));
@@ -61,17 +78,21 @@ assert.ok(A.load && A.mine[697840]); assert.equal(F.fromEl({ call: 'W7ABC-R', no
 /* ---- one tune per tap: the page's own functions with a fake socket ---- */
 function fn(name) { const i = WEB.indexOf('\nfunction ' + name + '('); assert.ok(i >= 0, name); let d = 0, j = WEB.indexOf('{', i);
   for (let k = j; ; k++) { if (WEB[k] === '{') d++; else if (WEB[k] === '}' && !--d) return WEB.slice(i + 1, k + 1); } }
-assert.ok(WEB.includes("applyNet(m.net,m.tg,m.net_up); runPendingListen(); kaGoRun(); chanGoRun(); }"), "the 'net' answer runs applyNet, then chanGoRun");
+assert.ok(WEB.includes("netAnswer(m.net); applyNet(m.net,m.tg,m.net_up); runPendingListen(); kaGoRun(); chanGoRun(); }"), "the 'net' answer ends the wait, runs applyNet, then chanGoRun");
+assert.ok(WEB.includes("if(m.ev==='hello'){ netAnswer();") && WEB.includes("setBridge(m.net_up!==false); chanGoCut();") && WEB.includes("m.ev==='neterror'){ netAnswer(m.net);") && WEB.includes('netOpened(); requestWake();'));
 function world(o) { o = Object.assign({ net: 'holden', tg: 33611, nets: ALL, last: {}, arm: -1 }, o);
   return new Function('o', 'HoldenFind', `
     var sent=[], log=function(){}, toasts=[], toast=function(t){toasts.push(t)}, store=o.last, localStorage={getItem:k=>k in store?store[k]:null,setItem:(k,v)=>{store[k]=v},removeItem:k=>{delete store[k]}};
-    var ptt=false, micWait=false, curNet=o.net, curTG=o.tg, myNets=o.nets, netUp=true, linkStale=false, linkFor='', linkAuto='', LINKNET={el:1,ysf:1,asl:1}, pcMode=false, picker=0, assigned=null;
+    var addChat=(a,t)=>toasts.push(t), CATALOGS={}, ptt=false, micWait=false, curNet=o.net, curTG=o.tg, myNets=o.nets, netUp=true, linkStale=false, linkFor='', linkAuto='', LINKNET={el:1,ysf:1,asl:1}, pcMode=false, picker=0, assigned=null;
+    var netPend=null, pendingListen=null, kaGo=null, redrawn=0, findPaint=()=>{}, findSheet=()=>{redrawn++}, tgName=(n,t)=>n+' '+t, window={};
     var ws={readyState:1,send:s=>sent.push(JSON.parse(s))}, quickArm=o.arm, chanGoS=null, chanGoTO=null, setTimeout=()=>0, clearTimeout=()=>{};
     var el={hidden:true,focus(){},isConnected:true}, $=()=>el, openPicker=()=>{picker++}, showBmLocked=()=>{}, netLabel=n=>n, paintLink=()=>{}, renderPtt=()=>{}, nameNote=()=>{}, closeFind=()=>{FD.sheet=null}, showTab=()=>{}, tapShield=()=>{}, quickAssign=c=>{assigned=c;quickArm=-1};
     var FD={sheet:null,sheetAt:0};
-    ${['keyedRefuse', 'doTune', 'setNet', 'linkAutoMaybe', 'netOpen', 'chanGo', 'chanGoRun', 'findConnect'].map(fn).join('\n')}
-    return { sent, toasts, sheet(ways,age){ FD.sheet={e:{name:'x'},ways}; FD.sheetAt=Date.now()-(age===undefined?1000:age); }, tap:findConnect,
-      net(n,tg){ if(n!==curNet)linkAuto=''; curNet=n; curTG=tg; netUp=false; linkAutoMaybe(); chanGoRun(); },   // what applyNet + the 'net' handler do, in that order
+    ${['netWait', 'netHold', 'netAnswer', 'netOpened', 'findHere', 'chanGoCut', 'stepFav', 'tgChoose', 'quickAssignMaybe', 'pickerTuned', 'chatTuneTo', 'keyedRefuse', 'doTune', 'setNet', 'linkAutoMaybe', 'netOpen', 'chanGo', 'chanGoRun', 'findConnect'].map(fn).join('\n')}
+    return { sent, toasts, sheet(ways,age){ ways.forEach(w=>{w.here=findHere(w)}); FD.sheet={e:{name:'x'},ways}; FD.sheetAt=Date.now()-(age===undefined?1000:age); }, tap:findConnect,
+      net(n,tg){ netAnswer(n); if(n!==curNet)linkAuto=''; curNet=n; curTG=tg; netUp=false; linkAutoMaybe(); chanGoRun(); },   // what applyNet + the 'net' handler do, in that order
+      chanGo, setNet, doTune, tgChoose, chatTuneTo, late(){ netPend.t-=15001; }, moved(tg){ curTG=tg; }, linked(up){ netUp=up; }, neterror(n){ netAnswer(n); },
+      reopen(n,tg){ ws.readyState=1; netOpened(); const at=sent.length; netAnswer(); if(n!==curNet)linkAuto=''; curNet=n; curTG=tg; netUp=false; linkAutoMaybe(); chanGoCut(); return at; }, get redrawn(){return redrawn},
       set(k,v){ if(k==='ptt')ptt=v; if(k==='micWait')micWait=v; if(k==='stale'){netUp=!v;linkStale=v;} if(k==='ws')ws.readyState=v; }, get picker(){return picker}, get assigned(){return assigned} };`)(o, F); }
 const cmds = w => w.sent.map(m => m.cmd + ':' + (m.tg ?? m.net)), bend = [{ net: 'asl', tg: 48369 }];
 let w = world(); w.sheet(bend); w.tap(0); w.tap(0); w.tap(0); assert.deepEqual(cmds(w), ['setnet:asl'], 'no tune before the network answers');
@@ -87,6 +108,27 @@ for (const k of ['ptt', 'micWait']) { w = world(); w.set(k, true); w.sheet(bend)
 w = world(); w.set('ws', 3); w.sheet(bend); w.tap(0); assert.deepEqual(cmds(w), [], 'not connected: nothing sent');
 w = world({ nets: ['tgif'], net: 'tgif' }); w.sheet(bend); w.tap(0); assert.deepEqual(cmds(w), [], 'a network the account lacks is refused');
 w = world({ arm: 1 }); w.sheet(bend); w.tap(0); assert.deepEqual(cmds(w), [], 'choosing a quick button does not tune'); assert.deepEqual(w.assigned, { net: 'asl', tg: 48369 });
+
+/* ---- a second tap while a network switch still waits for the server's answer. The server has already moved, so a bare tune would land on the NEW network ---- */
+w = world({ net: 'tgif' }); w.chanGo('bm', 3113); w.chanGo('tgif', 9990); assert.deepEqual(cmds(w), ['setnet:bm'], 'nothing goes out before the answer'); assert.match(w.toasts.at(-1), /^Still switching to bm\. Wait/);
+w.net('bm', 3100); assert.deepEqual(cmds(w), ['setnet:bm', 'tune:3113'], 'then exactly one tune, the one that was tapped first');
+w = world(); w.chanGo('asl', 48369); w.chanGo('holden', 33611); w.chanGo('holden', 773786); w.doTune(773786); w.tgChoose(9990); w.setNet('tgif'); w.setNet('holden'); w.chatTuneTo('holden', 9990); w.chatTuneTo('bm', 91); assert.deepEqual(cmds(w), ['setnet:asl'], 'favourites, arrows, lists, network buttons and chat all wait too');
+w.net('tgif', 33611); w.doTune(9990); assert.deepEqual(cmds(w), ['setnet:asl'], "another device's switch is not our answer"); w.net('asl', 0); assert.deepEqual(cmds(w), ['setnet:asl', 'tune:48369']);
+w = world(); w.setNet('bm'); w.doTune(33611); assert.deepEqual(cmds(w), ['setnet:bm'], 'a network button, then a favourite'); w.net('bm', 3100); w.doTune(91); assert.deepEqual(cmds(w), ['setnet:bm', 'tune:91']);
+w = world(); w.setNet('bm'); w.neterror('bm'); w.doTune(9990); assert.deepEqual(cmds(w), ['setnet:bm', 'tune:9990'], 'a refused switch ends the wait');
+w = world(); w.setNet('bm'); w.late(); w.doTune(9990); assert.deepEqual(cmds(w), ['setnet:bm', 'tune:9990'], 'no answer in 15 s ends the wait');
+w = world(); w.chatTuneTo('bm', 91); assert.deepEqual(cmds(w), ['setnet:bm']); w.net('bm', 3100); assert.deepEqual(cmds(w), ['setnet:bm', 'tune:91'], 'chat: switch, answer, one tune');
+w = world(); w.sheet(bend); w.set('stale', false); w.setNet('bm'); w.tap(0); assert.deepEqual(cmds(w), ['setnet:bm']); w.net('bm', 3100); w.tap(0); assert.deepEqual(cmds(w), ['setnet:bm', 'setnet:asl'], 'the sheet stays open, so the tap can be repeated');
+
+/* ---- the connection drops during a switch: say so, tune nothing, and send no startup tune to a network we can't be sure of ---- */
+w = world({ last: { dmrptt_last_asl: '47178' } }); w.chanGo('asl', 48369); w.set('ws', 3); w.reopen('asl', 0); assert.deepEqual(cmds(w), ['setnet:asl'], 'no startup tune, no relink'); assert.match(w.toasts.at(-1), /^The connection dropped\. Tap asl 48369 again\./);
+w.chanGo('asl', 48369); assert.deepEqual(cmds(w), ['setnet:asl', 'tune:48369'], 'the next tap works');
+w = world(); w.set('ws', 3); w.reopen('holden', 33611); assert.deepEqual(w.sent, [{ cmd: 'tune', tg: 33611, startup: true }], 'an ordinary reconnect sends its startup tune as before'); assert.equal(w.toasts.length, 0);
+
+/* ---- the sheet button does what it says ---- */
+w = world({ net: 'bm', tg: 3113 }); w.sheet([{ net: 'bm', tg: 3113 }]); w.moved(3100); w.tap(0); assert.deepEqual(cmds(w), [], '"Back to Talk" never tunes'); assert.equal(w.redrawn, 1); assert.match(w.toasts[0], /Your channel just changed/);
+w = world({ net: 'asl', tg: 48369 }); w.linked(false); w.sheet(bend); w.tap(0); assert.deepEqual(cmds(w), [], 'still linking: no second tune'); assert.equal(w.redrawn, 0);
+assert.ok(WEB.includes("here==='on'?'You’re on it. Back to Talk':here==='link'?'Still linking. Back to Talk':here?'Try again'"));
 
 /* the Find code itself: one chanGo, no direct tune, network change or key-up anywhere */
 const blk = WEB.slice(WEB.indexOf('/* ==== FIND-BEGIN'), WEB.indexOf('/* ==== FIND-END')).replace(/\/\*[\s\S]*?\*\//g, '');

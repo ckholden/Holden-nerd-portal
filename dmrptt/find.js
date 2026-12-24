@@ -21,30 +21,35 @@
     if (m) { kind = { repeater: 'rep', link: 'link', hub: 'hub', conference: 'conf' }[m[1].toLowerCase()] || 'test'; note = m[2].trim(); s = s.slice(0, m.index); }
     if (/\bparrot\b|\becho ?test\b|\baudio test\b/i.test(label)) kind = 'test';
     if (!kind) kind = net === 'ysf' ? 'room' : net === 'asl' || net === 'el' ? 'node' : 'tg';
-    var off = /often offline/i.test(note); note = note.replace(/,?\s*often offline/i, '').replace(/^on the air$/i, '').trim();
+    var off = /often offline/i.test(note), air = /\bon the air\b/i.test(note); note = note.replace(/,?\s*often offline/i, '').replace(/^on the air$/i, '').trim();
     if (kind !== 'tg' && (i = s.search(/[:;,] /)) > 0 && !/\([^)]*$/.test(s.slice(0, i))) { detail = s.slice(i + 2); s = s.slice(0, i); }
     if (kind === 'rep' || kind === 'link') {
       if ((m = new RegExp('^(' + CALL + ') (\\d{2,3}\\.\\d{2,3}) (.+)$').exec(s))) s = m[3] + ' ' + m[2] + ' · ' + m[1];
       else if ((m = new RegExp('^(' + CALL + ') ([A-Z].+)$').exec(s))) s = m[2] + ' · ' + m[1];
     }
     if (note) detail = detail ? detail + ' (' + note + ')' : note;
-    return { name: s, detail: detail, kind: kind, off: off };
+    var p = { name: s, detail: detail, kind: kind, off: off }; if (air) p.air = true; return p;   // air: our own list says this hub is tied to repeaters
   }
+  /* Is this row in Oregon? The rows rarely say so, but people type "Bend, Oregon". Our repeater and link rows are all Oregon
+     ones unless the row names another state; a hub counts when its heading says Oregon. Talkgroups say it in their name. */
+  function inOregon(net, p, label, head) { return (net === 'asl' || net === 'el' || net === 'ysf') && !/\b(washington|idaho|california|nevada|montana)\b/i.test(label) && !/\b(WA|ID|CA|NV|MT)\b/.test(label) &&
+    (p.kind === 'rep' || p.kind === 'link' || !!p.air || /\boregon\b/i.test(head || '')); }
   function id(net, tg) { return net + ':' + Number(tg); }
   function hay(e, extra) {
     return (' ' + [e.name, e.detail, KIND[e.kind], e.kind === 'link' ? 'link' : '', extra].concat(e.ways.map(function (w) {
-      return NETS[w.net] + ' ' + w.net + ' ' + w.tg + ' ' + (ALIAS[id(w.net, w.tg)] || ''); })).join(' ') + ' ').toLowerCase();
+      return NETS[w.net] + ' ' + w.net + ' ' + w.tg + (w.net === 'ysf' ? ' reflector ' : ' ') + (ALIAS[id(w.net, w.tg)] || ''); })).join(' ') + ' ').toLowerCase();
   }
-  function entry(net, tg, label) {
+  function entry(net, tg, label, head) {
     var p = parse(net, label), e = { id: id(net, tg), ways: [{ net: net, tg: Number(tg) }], name: p.name, detail: p.detail, kind: p.kind, off: p.off };
-    e.hay = hay(e, String(label).split(' · ').slice(1).join(' ')); return e;
+    if (p.air) e.air = true;
+    e.hay = hay(e, String(label).split(' · ').slice(1).join(' ') + (inOregon(net, p, String(label), head) ? ' oregon or' : '')); return e;
   }
   /* Every channel of the networks this account has. nets = the account's own list; a network not in it is never built. */
   function build(catalogs, nets) {
     var out = [], by = {};
-    nets.forEach(function (net) { (catalogs[net] || []).forEach(function (r) {
-      var tg = r[1]; if (tg === '#' || !(tg > 0) || tg === 4000 || by[id(net, tg)]) return;   // headings, Disconnect, Leave TG
-      out.push(by[id(net, tg)] = entry(net, tg, r[0])); }); });
+    nets.forEach(function (net) { var head = ''; (catalogs[net] || []).forEach(function (r) {
+      var tg = r[1]; if (tg === '#') head = r[0]; if (tg === '#' || !(tg > 0) || tg === 4000 || by[id(net, tg)]) return;   // headings, Disconnect, Leave TG
+      out.push(by[id(net, tg)] = entry(net, tg, r[0], head)); }); });
     TWIN.forEach(function (t) { var a = by[t[0]], b = by[t[1]]; if (!a || !b) return;
       a.ways = a.ways.concat(b.ways); a.off = a.off && b.off; a.hay += b.hay; out.splice(out.indexOf(b), 1); });
     return out;
@@ -70,9 +75,20 @@
     .sort(function (a, b) { return a.s - b.s || a.i - b.i; }).map(function (x) { return x.e; }); }
 
   /* ---- search ---- */
-  function words(q) { return String(q || '').toLowerCase().split(/[\s,]+/).map(function (w) {
-    w = w.replace(/^[^a-z0-9*]+|[^a-z0-9*]+$/g, '');
-    return w === 'mhz' ? '' : w.replace(/^(\d{2,3}\.\d\d)0+$/, '$1'); }).filter(Boolean); }     // 145.410 = 145.41
+  /* What was typed -> what to look for. The app itself writes "TG 91" and "Node 27339", so those work here too: "tg" and
+     "node" only say which networks to look on (nets) and are not looked for in the text. "bend repeaters" = "bend repeater".
+     dir = the words for the big AllStar list, which writes the state either way and seldom writes "repeater" (or / rep). */
+  var DMR = ['holden', 'tgif', 'bm', 'pnw', 'bctrbo'], HINT = { tg: DMR, talkgroup: DMR, node: ['asl', 'el'] };
+  var ONE = { tgs: 'tg', talkgroups: 'talkgroup', nodes: 'node', repeaters: 'repeater', hubs: 'hub', reflectors: 'reflector', rooms: 'room', links: 'link' };
+  function isOr(w) { return w === 'or' || w === 'oregon'; }
+  function ask(q) { var a = { words: [], nets: null, dir: '', or: false, rep: false }, core;
+    String(q || '').toLowerCase().replace(/\b(tg|talkgroup|node)#?(?=\d+(?![\da-z]))/g, '$1 ').split(/[\s,]+/).forEach(function (w) {
+      w = w.replace(/^[^a-z0-9*]+|[^a-z0-9*]+$/g, ''); w = ONE.hasOwnProperty(w) ? ONE[w] : w.replace(/^(\d{2,3}\.\d\d)0+$/, '$1');     // 145.410 = 145.41
+      if (HINT.hasOwnProperty(w)) a.nets = HINT[w]; else if (w && w !== 'mhz') a.words.push(w); });
+    core = a.words.filter(function (w) { return !isOr(w) && w !== 'repeater'; });
+    if (core.length) { a.or = a.words.some(isOr); a.rep = a.words.indexOf('repeater') >= 0; }
+    else { core = a.words.filter(isOr).slice(0, 1); a.rep = core.length > 0 && a.words.indexOf('repeater') >= 0; if (!core.length) core = a.words; }
+    a.dir = core.join(' '); return a; }
   /* 3 = a whole word, 2 = the start of a word, 1 = inside a word (3+ letters only, so "or" is not "north"), 0 = no */
   function hit(text, w) { var best = 0, i = -1;
     while ((i = text.indexOf(w, i + 1)) >= 0) {
@@ -81,10 +97,11 @@
     return best; }
   function score(e, ws, opt) {
     var s = 0, name = ' ' + e.name.toLowerCase() + ' ', i, h;
-    for (i = 0; i < ws.length; i++) { h = hit(e.hay, ws[i]); if (!h) return -1; s += h * 10;
+    for (i = 0; i < ws.length; i++) { h = hit(e.hay, ws[i]); if (isOr(ws[i])) h = Math.max(h, hit(e.hay, 'oregon'), hit(e.hay, 'or') === 3 ? 3 : 0);   // "OR ARES" is Oregon too
+      if (!h) return -1; s += h * 10;
       if (hit(name, ws[i])) s += 6;
       if (/^\d+$/.test(ws[i]) && e.ways.some(function (w) { return String(w.tg) === ws[i]; })) s += 20; }
-    s = s / ws.length;
+    s = s / (ws.length || 1);
     if (down(e, opt.ok)) s -= 8; else if (opt.fav && opt.fav(e)) s += 8;
     if (inGroup(e, GROUPS[0])) s += 3;
     if (e.kind === 'rep') s += 1;
@@ -92,8 +109,8 @@
     return s + 1000;
   }
   function keep(e, f) { return !f || f === 'all' || (f === 'rep' ? e.kind === 'rep' || e.kind === 'link' || !!e.rf : f === 'tg' ? e.kind === 'tg' : ['hub', 'conf', 'room', 'test', 'node'].indexOf(e.kind) >= 0 && !e.rf); }
-  function search(list, q, opt) { var ws = words(q); opt = opt || {}; if (!ws.length) return [];
-    return list.map(function (e, i) { return { e: e, i: i, s: score(e, ws, opt) }; }).filter(function (x) { return x.s >= 0; })
+  function search(list, q, opt) { var a = ask(q), ws = a.words; opt = opt || {}; if (!ws.length && !a.nets) return [];
+    return list.filter(function (e) { return !a.nets || e.ways.some(function (w) { return a.nets.indexOf(w.net) >= 0; }); }).map(function (e, i) { return { e: e, i: i, s: score(e, ws, opt) }; }).filter(function (x) { return x.s >= 0; })
       .sort(function (a, b) { return b.s - a.s || a.i - b.i; }).map(function (x) { return x.e; }); }
 
   /* ---- rows that come from a directory, not from our own list ---- */
@@ -103,7 +120,9 @@
   function fromEl(r) { var c = String(r.call || ''), k = /-R$/i.test(c) ? 'rep' : /-L$/i.test(c) ? 'link' : /^\*/.test(c) ? 'conf' : 'node';
     return { id: id('el', r.node), ways: [{ net: 'el', tg: Number(r.node) }], kind: k, dir: true, off: false, detail: String(r.desc || ''), name: c, hay: '' }; }
   /* A bare number that is not in our lists: only the networks that link by number (never a DMR talkgroup). */
-  function dial(q, nets) { q = String(q || '').trim(); if (!/^\d{1,7}$/.test(q) || !(+q > 0)) return [];
+  var NAMED = { allstar: 'asl', asl: 'asl', echolink: 'el', el: 'el', ysf: 'ysf', reflector: 'ysf' };
+  function dial(q, nets) { var a = ask(q), only = a.nets; a.words = a.words.filter(function (w) { if (!NAMED.hasOwnProperty(w)) return true; only = [NAMED[w]]; return false; });   // "node 41234", "echolink 41234"
+    if (only) nets = nets.filter(function (n) { return only.indexOf(n) >= 0; }); q = a.words.length === 1 ? a.words[0] : ''; if (!/^\d{1,7}$/.test(q) || !(+q > 0)) return [];
     return [['asl', 4, 7, 'AllStar node '], ['el', 1, 6, 'EchoLink node '], ['ysf', 5, 5, 'YSF reflector ']].filter(function (x) {
       return nets.indexOf(x[0]) >= 0 && q.length >= x[1] && q.length <= x[2]; }).map(function (x) {
       return { id: id(x[0], q), ways: [{ net: x[0], tg: +q }], kind: 'node', dir: true, dial: true, off: false, detail: '', name: x[3] + (+q), hay: '' }; }); }
@@ -117,11 +136,12 @@
     if (e.dial) return ['Not in our list.', 'If it is a repeater, it transmits when you talk.'];
     if (e.kind === 'rep') return ['Goes out on the air.', 'When you talk, this repeater transmits, and so does anything linked to it.'];
     if (isRf(e)) return ['Goes out on the air.', 'It is listed with a radio, so it likely transmits when you talk. So does anything linked to it.'];
+    if (e.air) return ['Goes out on the air.', 'This hub is linked to repeaters, and they transmit when you talk.'];
     if (e.kind === 'test') return ['Only you.', 'It records you and plays it back.'];
     if (e.kind === 'tg') return ['A talkgroup.', 'Radios and hotspots listening to it hear you.'];
     if (e.kind === 'node') return ['Could be a radio or a room.', 'Everyone connected to it hears you, and it may go out on the air.'];
     return ['A linked room.', 'Everyone connected to it hears you, and some of them may be repeaters.'];
   }
   root.HoldenFind = { NETS: NETS, DOWN: DOWN, id: id, parse: parse, entry: entry, build: build, has: has, groups: groups, group: group, order: order, down: down,
-    words: words, search: search, keep: keep, fromAsl: fromAsl, fromEl: fromEl, dial: dial, wayText: wayText, typeText: typeText, isRf: isRf, who: who };
+    ask: ask, search: search, keep: keep, fromAsl: fromAsl, fromEl: fromEl, dial: dial, wayText: wayText, typeText: typeText, isRf: isRf, who: who };
 })(typeof window !== 'undefined' ? window : globalThis);
