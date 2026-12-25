@@ -78,7 +78,7 @@
     /* nodes it is linked to that the directory has no record for (private or non-AllStar): still count them */
     String(D.nodes || '').split(',').forEach(function (s) { var m = /^([A-Z]?)(\d{3,7})$/.exec(s.trim()); if (!m) return;
       if (!by[m[2]]) by[m[2]] = { node: +m[2], call: '', freq: '', city: '', two: false };
-      by[m[2]].two = !m[1] || m[1] === 'T'; });
+      by[m[2]].two = !m[1] || m[1] === 'T'; if (m[1] === 'R') by[m[2]].rx = true; });   // rx: this node only listens on that link
     return { ok: true, links: Object.keys(by).map(function (k) { return by[k]; }) };
   }
   /* Everything reachable from node: follow each link in turn, up to MAX_REQ requests. partial = there may be more.
