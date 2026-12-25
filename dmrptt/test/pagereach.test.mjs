@@ -290,7 +290,7 @@ ok(/<div id="pagereachsr" class="sronly" role="status" aria-live="polite"><\/div
 ok(!/id="chatlog"[^>]*aria-live/.test(DESK), 'desktop Command Line is not a live region (no double announcement)');
 ok(count(DESK, '.warn{color:var(--rxon-fg)') === 1 && /'it pr-' \+ x\.cls/.test(DESK), 'desktop avoids the global red .warn class');
 ok(/#chatlog \.it\.pr-mutwarn\{/.test(DESK) && /#pagereach \.pr\.mutwarn\{/.test(WEB) && /#chatlog \.it\.sys\.mutwarn\{/.test(WEB), 'muted-warning styles exist');
-ok(count(WEB, 'build hd2.26 &middot; 2026-12-24') === 2 && count(WEB, "ver:'hd2.26'") === 1 && !/hd2\.25 &middot;/.test(WEB), 'PWA build tag hd2.26');
+ok(count(WEB, 'build hd2.27 &middot; 2026-12-25') === 2 && count(WEB, "ver:'hd2.27'") === 1 && !/hd2\.26 &middot;/.test(WEB), 'PWA build tag hd2.27');
 
 console.log((fail ? 'FAILED ' : 'OK ') + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
