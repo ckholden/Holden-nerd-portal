@@ -184,6 +184,7 @@ pre.setup{background:#030405;border:1px solid var(--bdim);padding:10px;font-size
   <button class="tab" role="tab" id="tabbtn-status" aria-controls="tab-status" aria-selected="true" data-act="tab" data-arg="status">Status</button>
   <button class="tab" role="tab" id="tabbtn-manage" aria-controls="tab-manage" aria-selected="false" data-act="tab" data-arg="manage">Manage <span class="cnt" id="tabCnt"></span></button>
   <button class="tab" role="tab" id="tabbtn-rec" aria-controls="tab-rec" aria-selected="false" data-act="tab" data-arg="recordings">Recordings</button>
+  <button class="tab" role="tab" id="tabbtn-mem" aria-controls="tab-mem" aria-selected="false" data-act="tab" data-arg="members">Members <span class="cnt" id="memCnt"></span></button>
 </nav>
 
 <section id="tab-status" role="tabpanel" aria-labelledby="tabbtn-status">
@@ -385,6 +386,9 @@ pre.setup{background:#030405;border:1px solid var(--bdim);padding:10px;font-size
 
 <!-- Recordings (2026-10-17): built by recordings.js from hdmr-archive on .151; see that file's header. -->
 <section id="tab-rec" role="tabpanel" aria-labelledby="tabbtn-rec" hidden></section>
+
+<!-- Members (2026-12-24): drawn by members.js from the feed's members.* ops; see that file's header. -->
+<section id="tab-mem" role="tabpanel" aria-labelledby="tabbtn-mem" hidden><div class="banner unknown">The Members part of this page didn't load. Reload the page.</div></section>
 
 <div class="foot" id="foot"></div>
 
@@ -2454,16 +2458,19 @@ document.addEventListener('input', e => {
 
 /* ---------- tabs + scheduling */
 function showTab(name){
-  TAB = name === 'manage' ? 'manage' : name === 'recordings' ? 'recordings' : 'status';
+  TAB = name === 'manage' ? 'manage' : name === 'recordings' ? 'recordings' : name === 'members' ? 'members' : 'status';
   el('tab-status').hidden = TAB !== 'status';
   el('tab-manage').hidden = TAB !== 'manage';
   el('tab-rec').hidden = TAB !== 'recordings';
+  el('tab-mem').hidden = TAB !== 'members';
   el('tabbtn-status').setAttribute('aria-selected', String(TAB === 'status'));
   el('tabbtn-manage').setAttribute('aria-selected', String(TAB === 'manage'));
   el('tabbtn-rec').setAttribute('aria-selected', String(TAB === 'recordings'));
+  el('tabbtn-mem').setAttribute('aria-selected', String(TAB === 'members'));
   const want = TAB === 'status' ? '' : '#' + TAB;
   if((location.hash || '') !== want){ try{ history.replaceState(null, '', location.pathname + location.search + want); }catch(e){} }
   if(window.HdmrRec){ if(TAB === 'recordings') HdmrRec.show(); else HdmrRec.hide(); }
+  if(window.HMM && TAB === 'members') HMM.show();
   if(TAB === 'manage' && mg.started){
     if(mg.status !== 'off' && Date.now() - mg.regTriedAt > 15000) loadRegistry();
     if(mg.status === 'ok' && !mg.audit.loaded) loadAudit();
@@ -2523,5 +2530,6 @@ firebase.auth().onAuthStateChanged(function(u){
 </script>
 <script src="hm-features.js"></script>
 <script src="recordings.js"></script>
+<script src="members.js"></script>
 <script>if('serviceWorker' in navigator){addEventListener('load',function(){navigator.serviceWorker.register('/svr/holden/sw.js',{scope:'/svr/holden/'}).catch(function(){});});}</script>
 </body></html>
