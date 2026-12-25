@@ -139,5 +139,5 @@ const iosShort = new Function(fn('iosShort') + '\nreturn iosShort;')();
 assert.ok(iosShort(874, 402, 812, 62)); assert.ok(iosShort(852, 393, 793, 59)); assert.ok(!iosShort(874, 402, 874, 62), 'full height'); assert.ok(!iosShort(874, 402, 812, 0), 'an opaque status bar is not the fault');
 assert.ok(!iosShort(874, 874, 402, 62), 'sideways'); assert.ok(!iosShort(667, 375, 647, 0));
 assert.equal(WEB.split('env(safe-area-inset-bottom').length - 1, 1, 'the bottom inset is read in one place (--sab)');
-assert.ok(WEB.includes('find.js?v=hd2.24') && WEB.includes('asldir.js?v=hd2.26'));
+assert.ok(WEB.includes('find.js?v=hd2.24') && WEB.includes('asldir.js?v=hd2.28'));
 console.log('find: all checks passed (' + L.length + ' rows from ' + want.length + ' channels)');
