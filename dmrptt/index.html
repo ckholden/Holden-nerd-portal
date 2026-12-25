@@ -1092,10 +1092,10 @@ function iosShort(screenH,innerW,innerH,insetTop){ var gap=screenH-innerH; retur
 function askConfirm(msg, okLabel, onYes, opts){ var t=String(msg).split(String.fromCharCode(10)).join(' ').replace(/ +/g,' '); if(window.confirm(t)){ onYes(); } return true; }</script>
 <script src="holdencmd.js?v=hd2.15.6"></script>
 <script src="find.js?v=hd2.24"></script>   <!-- hd2.24: names, merging and ranking for the Find screen -->
-<script src="asldir.js?v=hd2.26"></script>   <!-- hd2.21: AllStar node search + "linked to" (shared with the PC app) -->
+<script src="asldir.js?v=hd2.26g"></script>   <!-- hd2.21: AllStar node search + "linked to" (shared with the PC app) -->
 <script src="neardata.js?v=hd2.26"></script>   <!-- hd2.26: Near me: the repeater list (public AllStarLink facts only) -->
 <script src="nearme.js?v=hd2.26"></script>   <!-- hd2.26: Near me, inside Find: closest AllStar repeaters and how to dial them -->
-<script src="grizlink.js?v=griz1"></script>   <!-- 12-25 offline build: Grizzly and Corbett, inside Find: linked or not, and the phone codes (KJ7DTS only) -->
+<script src="grizlink.js?v=griz2"></script>   <!-- 12-25 offline build: Link repeaters, inside Find: Grizzly + Corbett and his own link hub (KJ7DTS only) -->
 <script src="faceid.js?v=fid1"></script>   <!-- faceid 12-14: Face ID lock on KJ7DTS (gw decides; this only shows the lock screen) -->   <!-- hd2.6: the desktop's chat parser + family layer, copied word for word (test/holdencmd_parity.mjs) -->
 <script>
 const FBCFG={apiKey:"AIzaSyArDL_Cd-xDlmA_92xiaDKXXrSLHPbFUNU",authDomain:"holden-portal.firebaseapp.com",projectId:"holden-portal",storageBucket:"holden-portal.firebasestorage.app",messagingSenderId:"659387054117",appId:"1:659387054117:web:cf420bfd3a348e5aa6a7cc"};
@@ -3273,7 +3273,7 @@ function findHome(box){ var nets=findNets(), seen={}, favl=[], rec=[], own=[], d
   favl=own.concat(def);   // the lists this person made first, then the usual ones
   recentList().forEach(function(c){ if(nets.indexOf(c.net)<0)return; var e=findEntry(c.net,c.tg); if(!seen[e.id]){ seen[e.id]=1; rec.push(e); } });
   if(quickArm<0&&window.HoldenNear)HoldenNear.button(box);   // hd2.26 Near me
-  if(quickArm<0&&window.HoldenGriz)HoldenGriz.button(box,myCall);   // Grizzly and Corbett: KJ7DTS only
+  if(quickArm<0&&window.HoldenGriz)HoldenGriz.button(box,myCall,function(f){ return user.getIdToken(!!f); });   // Link repeaters: KJ7DTS only; asks for the sign-in token only while its screen is open
   box.appendChild(fdEl('h3','','Favorites')); if(!favl.length)box.appendChild(fdEl('p','','Tap ☆ on any channel to keep it here.'));
   if(FD.favAll)findRows(box,favl,999,''); else { findRows(box,favl.slice(0,4),4,''); if(favl.length>4)box.appendChild(findMore('Show all '+favl.length+' favorites','favs')); }
   box.appendChild(fdEl('h3','','Browse')); var g=fdEl('div','fdtiles');

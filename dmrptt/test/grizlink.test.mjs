@@ -7,11 +7,13 @@ const SRC = read('dmrptt/grizlink.js'), WEB = read('dmrptt/index.html');
 (0, eval)(read('dmrptt/asldir.js')); (0, eval)(SRC);
 const Z = globalThis.HoldenGriz, A = globalThis.HoldenASL;
 const code = SRC.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/ .*/g, '');
-assert.ok(!/innerHTML|localStorage|sessionStorage|WebSocket|XMLHttpRequest|fetch\(|sendBeacon|chanGo|doTune|txOn|cmd:|location\.(href|assign|replace)|window\.open|\.click\(\)/.test(code), 'sends nothing of its own, starts no call by itself');
+assert.ok(!/innerHTML|localStorage|sessionStorage|WebSocket|XMLHttpRequest|sendBeacon|chanGo|doTune|txOn|cmd:|location\.(href|assign|replace)|window\.open|\.click\(\)/.test(code), 'keeps nothing, tunes nothing, starts no call by itself');
+assert.equal(code.split('fetch(').length - 1, 2, 'one place asks the hub, one hands it the browser\u2019s fetch'); assert.deepEqual([...new Set(code.match(/https?:\/\/[^'\s]+/g))], ['https://kj7dts-server.tail34c6a5.ts.net/aslhub'], 'one address of its own');
+assert.equal(code.split('tok }').length - 1, 1, 'the token goes in one place'); assert.ok(code.includes("headers: { Authorization: 'Bearer ' + tok }") && !/console\./.test(code));
 assert.equal(code.split('tel:').length - 1, 1); assert.ok(/LINE = '\+17632300000'/.test(code), 'the phone link is the bare public number: no *, #, comma or PIN');
-assert.ok(!/<input|'input'/.test(code), 'there is nowhere to type a PIN'); assert.ok(code.includes("var PHONE = '';"), 'the Holden Phone button stays off until VOIP has built its half');
+assert.ok(!/type = 'password'|'textarea'|prompt\(/.test(code) && code.split("'input'").length - 1 === 2, 'the only boxes are the time choice and the node search: nowhere to type a PIN'); assert.ok(code.includes("var PHONE = '';"), 'the Holden Phone button stays off until VOIP has built its half');
 assert.ok(!/\*71|\*76|\*73/.test(code), 'no disconnect-all');
-assert.ok(WEB.indexOf('asldir.js?v=') < WEB.indexOf('grizlink.js?v=') && WEB.includes('HoldenGriz.button(box,myCall)') && WEB.includes('if(window.HoldenGriz)HoldenGriz.close();'));
+assert.ok(WEB.indexOf('asldir.js?v=') < WEB.indexOf('grizlink.js?v=') && WEB.includes('HoldenGriz.button(box,myCall,function(f){ return user.getIdToken(!!f); })') && WEB.includes('if(window.HoldenGriz)HoldenGriz.close();'));
 assert.ok(Z.allowed('KJ7DTS') && Z.allowed('kj7dts')); for (const c of ['KK7ION', 'KK7RBQ', '', null, undefined, 'KJ7DTSX']) assert.ok(!Z.allowed(c));
 
 /* a small world: node -> 'T551584,R123' the way the API writes it. null = publishes nothing, 'x' = no answer */

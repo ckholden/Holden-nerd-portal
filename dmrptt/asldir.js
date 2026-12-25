@@ -9,7 +9,7 @@
 (function (root) {
   'use strict';
   var API = 'https://stats.allstarlink.org/api/stats/';
-  var MINE = { 697840: 1, 697841: 1 };       // our own two nodes: never listed, never followed
+  var HUB = 697846, MINE = { 697840: 1, 697841: 1, 697846: 1 };       // our own nodes (697846 = the link hub): never listed, never followed
   var MAX_REQ = 6, MAX_MIN = 12, SETTLE_MS = 1500, MAX_FOLLOW = 10, KEEP_MS = 45000, STALE_S = 900, MAX_ROWS = 25;
   var PNW = /\b(oregon|or|washington|wa|idaho|id)\b/i;
   /* West Coast = Oregon, Washington, California. The city field is free text, so this goes by the words in it. VK (Western
@@ -82,10 +82,11 @@
     return { ok: true, links: Object.keys(by).map(function (k) { return by[k]; }) };
   }
   /* Everything reachable from node: follow each link in turn, up to MAX_REQ requests. partial = there may be more.
-     mine = a link to one of our own nodes was left out (hd2.26: nearme.js must not read the answer as complete). */
+     mine = a link to one of our own nodes was left out (hd2.26: nearme.js must not read the answer as complete).
+     hub = one of those is a two-way link to our link hub (grizlink.js says "linked by your node"). */
   function reach(node, gone) {      // gone(): true = nobody wants this answer any more, stop asking
-    node = Number(node); var seen = {}, ears = {}, out = [], queue = [], used = 1, partial = false, mine = false; seen[node] = 1;
-    function take(r) { r.links.forEach(function (l) { if (MINE[l.node]) mine = true; if (seen[l.node] || MINE[l.node]) return; if (!l.two) { if (!ears[l.node]) ears[l.node] = l; return; } seen[l.node] = 1; out.push(l); queue.push(l); }); }
+    node = Number(node); var seen = {}, ears = {}, out = [], queue = [], used = 1, partial = false, mine = false, hub = false; seen[node] = 1;
+    function take(r) { r.links.forEach(function (l) { if (MINE[l.node]) mine = true; if (l.node === HUB && l.two) hub = true; if (seen[l.node] || MINE[l.node]) return; if (!l.two) { if (!ears[l.node]) ears[l.node] = l; return; } seen[l.node] = 1; out.push(l); queue.push(l); }); }
     return one(node).then(function (r) {
       if (!r.ok) return { ok: false, links: [], ears: [], partial: true };
       take(r);
@@ -96,7 +97,7 @@
         return one(l.node).then(function (x) { if (x.ok) take(x); else partial = true; }, function () { partial = true; }).then(next);
       }
       return next().then(function () {
-        return { ok: true, links: out, partial: partial, mine: mine, ears: Object.keys(ears).filter(function (k) { return !seen[k]; }).map(function (k) { return ears[k]; }) }; });
+        return { ok: true, links: out, partial: partial, mine: mine, hub: hub, ears: Object.keys(ears).filter(function (k) { return !seen[k]; }).map(function (k) { return ears[k]; }) }; });
     });
   }
   function short(l) {
@@ -132,7 +133,7 @@
         if (!got.length) { note(f.total ? 'Nothing more in the ' + (westOnly ? 'West Coast' : 'AllStar') + ' node list.' : westOnly && f.away ? 'No West Coast match.' : 'No AllStar repeater or hub matches. Try a callsign, a city or a frequency, or type the node number.'); more(); return; }
         note((westOnly ? 'West Coast AllStar nodes' : 'AllStar node list') + (f.total > f.rows.length ? ': first ' + f.rows.length + ' of ' + f.total + ', add a word to narrow it' : ''));
         got.forEach(function (r) { box.appendChild(opt.row(r, label(r))); });
-        more(); note('A listing is not a sign the node is on the air. Connecting does not transmit.');
+        more(); note(opt.end || 'A listing is not a sign the node is on the air. Connecting does not transmit.');
       }).catch(function () { if (my === askN && box.isConnected) { box.textContent = ''; note('The AllStar node list would not load. Node numbers still work.'); } });
     }
     askT = setTimeout(function () { draw(true); }, 250);
