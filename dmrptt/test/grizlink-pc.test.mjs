@@ -60,6 +60,7 @@ async function run([width, height], mode) {
     if (u.startsWith(HUB + '/')) { if (q.method === 'OPTIONS') { reply(id, 204, ''); return; }
       const r = W.hub.handle(q.method, u.slice(HUB.length), q.headers, q.postData); if (W.delay) await sleep(W.delay);
       if (r) reply(id, r.code, r.body, { 'content-type': 'application/json' }); else cdp('Fetch.failRequest', { requestId: id, errorReason: 'ConnectionReset' }).catch(() => 0); return; }
+    if (/\/hdmrarchive\//.test(u)) { cdp('Fetch.fulfillRequest', { requestId: id, responseCode: 401, responseHeaders: [{ name: 'access-control-allow-origin', value: '*' }], body: '' }).catch(() => 0); return; }      // the call log asks for the recordings: this account may not listen
     outside.push(u); cdp('Fetch.failRequest', { requestId: id, errorReason: 'BlockedByClient' }).catch(() => 0);
   });
   const js = async e => { const r = await cdp('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(e.slice(0, 90) + ': ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text)); return r.result.value; };
