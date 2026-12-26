@@ -639,6 +639,8 @@ body.ph #quick{display:flex;gap:8px;margin-top:6px;flex:none}
 /* hd2.24 (2026-12-23) FIND: one search over every network this account has. Phone only (body.ph); a computer never shows it.
    The Find button sits at the start of the network row, so it costs the talk button no height. Colours: the app's own. */
 .netrow{display:contents}#findbtn{display:none}
+body.lisonly #ptt{display:none}
+#lisnote{margin:8px 0;padding:12px;border:1px solid var(--bd2);border-radius:12px;font-size:16px;text-align:center}
 body.ph .netrow{display:block;margin:0 0 8px}   /* hd2.29 (Christian: "Find is blocking"): Find on a line of its own, then every network at once, four in a row, nothing to slide */
 body.ph .netrow>#nettoggle[class]{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0;padding:0;overflow:visible}body.ph .netrow>#nettoggle.n2{grid-template-columns:1fr 1fr}body.ph .netrow>#nettoggle.n3{grid-template-columns:repeat(3,minmax(0,1fr))}
 body.ph .netrow>#nettoggle[class]>.fav{min-width:0;min-height:44px;padding:0 2px;font-size:clamp(14px,4.1vw,16px)}
@@ -789,6 +791,7 @@ function iosShort(screenH,innerW,innerH,insetTop){ var gap=screenH-innerH; retur
   <button type="button" id="netstrip" onclick="openNets()" hidden aria-label="Upcoming nets"></button>
   <div id="patchbanner" role="status" aria-live="polite" style="display:none"></div>
   <div id="bridgewarn" role="status" style="display:none">&#9888; Bridge offline &mdash; reconnecting to the network. Talking is off until it's back.</div>
+  <div id="lisnote" role="status" hidden>This account can listen, not talk.</div>
   <div id="bmlock" style="display:none">
     &#128274; BrandMeister isn't enabled for your account yet. Create a free <a class="tapl" href="https://brandmeister.network" target="_blank" rel="noopener">BrandMeister SelfCare</a> account + set a <b>Hotspot Security</b> password, then enable it here.
     <div class="row"><button type="button" class="b go" onclick="openSelfcareSettings()">Set up BrandMeister</button> <button type="button" class="b" onclick="$('bmlock').style.display='none'">Not now</button></div>
@@ -1257,6 +1260,7 @@ let preToned=0;                    // pressId whose permit tone startPress alrea
 function isAndroidPtt(){ var u=navigator.userAgent; return /android/i.test(u)||(/Linux/.test(u)&&!/CrOS/.test(u)&&(navigator.maxTouchPoints||0)>0); }   // + Chrome "desktop site" on a big tablet (Linux UA, touch)
 const LINKNET={el:1,ysf:1,asl:1};   // hd2.15: networks you link (EchoLink node / YSF reflector / hd2.16 AllStar node) - see paintLink()
 let linkAuto='',linkT=null,linkStale=false,linkFor='';
+const TX_STUCK=64000;   // 4 s of voice waiting in this device: nobody is hearing it
 let aslOn=0,lostAt=0;   // hd2.29 (Christian): opening the app or the AllStar tab connects to no node by itself. aslOn = the node this page was on; only a dropped connection of under 5 minutes goes back to it
 let netUp=true;   // see setBridge()/applyNet() - gates txOn() so a keyup during the BM/PNW exclusive-lock handoff can't vanish silently
 let ctx,ws,ptt=false,txAudioGate=false,txGateT=null,playBuf=[],rxTimer=null,customTone=null,ratio=6,cp=0,rp=0,idToken=null,user=null,curTalker=null,lastHeard='';
@@ -1393,6 +1397,7 @@ async function ensureAudio(){
         out.push(v<0?v*32768:v*32767);
       }
       cp-=inp.length; if(out.length)ws.send(new Int16Array(out).buffer);
+      if(ws.bufferedAmount>TX_STUCK){ var bad=ws; setTimeout(function(){ if(ptt&&txWs===bad){ log('audio not leaving this device - unkey'); txOff(); toast('Your connection stopped. You are no longer talking.',6000); } },0); }
     } else cp=0;
     let o=e.outputBuffer.getChannelData(0);
     for(let i=0;i<o.length;i++){ if(playBuf.length>1){o[i]=(playBuf[0]+(playBuf[1]-playBuf[0])*rp)*gain;rp+=1/ratio;while(rp>=1&&playBuf.length>1){playBuf.shift();rp-=1;}} else o[i]=0; }   // no hard clip; the downstream limiter handles peaks cleanly
@@ -1475,7 +1480,8 @@ async function connect(){
   if(connecting||(ws&&ws.readyState<2))return;   // collapse wake/online/visibility reconnect bursts into one socket
   connecting=true;
   try{ if(!idToken||Date.now()-tokenAt>50*60*1000){ idToken=await user.getIdToken(true); tokenAt=Date.now(); } }catch(e){ log('token '+e); }
-  if(!idToken){log('no token');connecting=false;return;}
+  if(fidLocked||!wantConnect){connecting=false;return;}   // stopped while the sign-in was being refreshed
+  if(!idToken){ log('no token'); connecting=false; setStatus('warn','Reconnecting…'); clearTimeout(reconnectT); backoff=Math.min(Math.round(backoff*1.7),30000); reconnectT=setTimeout(connect,backoff+Math.random()*800); return; }
   const sock=ws=new WebSocket(WSS+'?token='+encodeURIComponent(idToken)+HoldenFaceID.param()); ws.binaryType='arraybuffer';
   ws.onopen=()=>{ lostAt=lastRx; connecting=false; backoff=2000; everConnected=true; linkAuto=''; setStatus('ok','Connected'); $('connect').style.display='none'; $('install').style.display=$('install').dataset.show?'inline-block':'none'; $('app').style.display=''; buildFavs(); filterTGs(); netOpened(); requestWake(); registerToken(); startHeartbeat(); netsReq(); badgeSeen();
     if(('Notification'in window)&&Notification.permission!=='granted'&&!sessionStorage.getItem('alertdismiss'))$('alertprompt').style.display='block';
@@ -1492,20 +1498,22 @@ async function connect(){
     if(typeof ev.data!=='string'){let a=new Int16Array(ev.data);for(let i=0;i<a.length;i++)playBuf.push(a[i]/32768);rxShow(curTalker?('● RX  '+curTalker):'● RX  receiving…');}
     else{let m=JSON.parse(ev.data);
       if(m.ev==='eldir'){ elDirShow(m); findElShow(m); return; }   // hd2.16
-      if(m.ev==='locked'){ fidLocked=true; dropTx('locked'); $('ptt').disabled=true; HoldenFaceID.onLocked(fidTok, fidUnlocked, m); return; }   // faceid
+      if(m.ev==='locked'){ fidLocked=true; txOff(); $('ptt').disabled=true; HoldenFaceID.onLocked(fidTok, fidUnlocked, m); return; }   // faceid
       if(m.ev==='dialauth'){ HoldenFaceID.onDialAuth(fidTok, m.pending); return; }   // faceid: Radio held a call made from this app
-      if(m.ev==='hello'){ netAnswer(); if(m.approved===false){ showRequest(m); } else { myCall=m.call; myDmrid=m.dmrid; linkPc(); $('me').textContent=m.name+' · '+m.call; $('ptt').disabled=false; if(m.admin)$('adminlink').style.display=''; $('fidpair').style.display=HoldenFaceID.session()?'':'none'; if(m.monitor!==undefined)$('monitorchk').checked=m.monitor; if(m.nets)myNets=m.nets; elDirOn=!!m.eldir; canPage=!!m.can_page; pageTg=m.page_tg||33611; pageTargets=m.page_targets||[]; buildPageBtns(); setHoldenCatalog(m.holden_tgs); setPatches(m.patches,false); applyNet(m.net||'tgif', m.tg); setBridge(m.net_up!==false); chanGoCut(); pushRefresh(); updateSelfcare(); runPendingListen(); renderChrome(); maybeTour(); kaHello(m.ka); if(HCF){ HoldenCmd.setMe(m); HCF.famHello(m); } } }   /* hd2.6: roster / radiostate / rc_inflight (no roster = an old gw: no panel) */
+      if(m.ev==='hello'){ netAnswer(); if(m.approved===false){ showRequest(m); } else { myCall=m.call; myDmrid=m.dmrid; myListen=m.listen_only===true; document.body.classList.toggle('lisonly',myListen); $('lisnote').hidden=!myListen; linkPc(); $('me').textContent=m.name+' · '+m.call; $('ptt').disabled=false; if(m.admin)$('adminlink').style.display=''; $('fidpair').style.display=HoldenFaceID.session()?'':'none'; if(m.monitor!==undefined)$('monitorchk').checked=m.monitor; if(m.nets)myNets=m.nets; elDirOn=!!m.eldir; canPage=!!m.can_page; pageTg=m.page_tg||33611; pageTargets=m.page_targets||[]; buildPageBtns(); setHoldenCatalog(m.holden_tgs); setPatches(m.patches,false); applyNet(m.net||'tgif', m.tg); setBridge(m.net_up!==false); chanGoCut(); pushRefresh(); updateSelfcare(); runPendingListen(); renderChrome(); maybeTour(); kaHello(m.ka); if(HCF){ HoldenCmd.setMe(m); HCF.famHello(m); } } }   /* hd2.6: roster / radiostate / rc_inflight (no roster = an old gw: no panel) */
       else if(m.ev==='monitor'){ $('monitorchk').checked=m.on; }
       else if(m.ev==='talker'&&m.who&&!holdenCross(m)){curTalkerObj=m;heardAdd(m);let d=m.who+(m.name?(' · '+m.name):'')+(m.qth?(' · '+m.qth):'');curTalker=d;lastHeard=d;showLast(d);rxShow('● RX  '+d);}
       else if(m.ev==='nets'){ netsGot(m); }
       else if(m.ev==='scan'){ scanAck(m); }
-      else if(m.ev==='tuned'){var prevTG=curTG;curTG=m.tg;recentNote(curNet,m.tg);refreshTGUI();paintLink();if(pendingListen&&curNet===pendingListen.net&&Number(m.tg)===pendingListen.bm)finishListen(); else if(curNet==='bm'&&prevTG!=null&&Number(prevTG)!==Number(m.tg))bmTuneHint(m.tg);}
+      else if(m.ev==='tuned'){ if((ptt||micWait)&&Number(m.tg)!==Number(curTG)&&!(tuneAsk.tg===Number(m.tg)&&Date.now()-tuneAsk.t<15000)){ log('channel changed while keyed - unkey'); txOff(); toast('Another device changed the channel. You are no longer talking.',5000); }
+        var prevTG=curTG;curTG=m.tg;recentNote(curNet,m.tg);refreshTGUI();paintLink();if(pendingListen&&curNet===pendingListen.net&&Number(m.tg)===pendingListen.bm)finishListen(); else if(curNet==='bm'&&prevTG!=null&&Number(prevTG)!==Number(m.tg))bmTuneHint(m.tg);}
       else if(m.ev==='net'){ if(m.net!==curNet&&(ptt||micWait)){ log('network changed while keyed - unkey'); txOff(); } netAnswer(m.net); applyNet(m.net,m.tg,m.net_up); runPendingListen(); kaGoRun(); chanGoRun(); }   // hd2 r2: the gateway already force-unkeyed this device on the switch; this only stops the client showing TALKING into nothing
       else if(m.ev==='netstatus'){ setBridge(m.up); }
       else if(m.ev==='patch'){ setPatches(m.patches,true); renderPatch(); }
       else if(m.ev==='holden_tgs'){ setHoldenCatalog(m.holden_tgs); if(curNet==='holden')refreshTGUI(); }
-      else if(m.ev==='neterror'){ netAnswer(m.net); if(chanGoS&&(!m.net||m.net===chanGoS.net)){ chanGoS=null; clearTimeout(chanGoTO); } showBmLocked(); updateNetToggle(); if(pendingListen){pendingListen.blocked=true;renderListenBanner();} }
-      else if(m.ev==='tgdenied'){ log('TG '+m.tg+' denied'); refreshTGUI(); }
+      else if(m.ev==='neterror'){ netAnswer(m.net); if(chanGoS&&(!m.net||m.net===chanGoS.net)){ chanGoS=null; clearTimeout(chanGoTO); } if(!m.net||m.net==='bm')showBmLocked(); else toast(m.reason||netLabel(m.net)+" isn't set up for your account.",5000); updateNetToggle(); renderPtt(); if(pendingListen){pendingListen.blocked=true;renderListenBanner();} }
+      else if(m.ev==='tgdenied'){ var _on=ptt||micWait; log('TG '+m.tg+' denied: '+(m.reason||'')); if(_on)txOff(); refreshTGUI();   // the gateway threw the over away: never leave TALKING up
+        if(_on||Date.now()-startTuneAt>5000)toast((_on?'Not sent. ':'')+(m.reason||'The radio refused channel '+m.tg+'.'),6000); }
       else if(m.ev==='tot'){ if(ptt)txOff(); $('onair').textContent='● TIMED OUT'; setTimeout(()=>{if(!ptt)$('onair').textContent='';},2500); }
       else if(m.ev==='selfcare'){ if(m.nets)myNets=m.nets; updateNetToggle(); var sm=$('scmsg'); if(sm){sm.textContent=m.msg||(m.ok?'Done.':'Failed');sm.style.color=m.ok?'var(--green)':'var(--red)';} var sb=$('scbtn'); if(sb)sb.disabled=false; if(m.ok&&$('scpw'))$('scpw').value=''; updateSelfcare(); if(pendingListen&&pendingListen.blocked&&myNets.indexOf(pendingListen.net)>=0){pendingListen.blocked=false;pendingListen.netSent=false;pendingListen.tuneSent=false;renderListenBanner();runPendingListen();} }
       else if(m.ev==='presence'){renderPresence(m.users);}
@@ -1619,6 +1627,7 @@ function keyedRefuse(what){ if(ptt||micWait){ toast('Let go of talk before chang
 /* hd2.24: a network switch waits here for the server's answer. The server moves first and answers after, so until 'net'
    lands a bare tune would go to the NEW network while the page still shows the old one. netPend={net,t}: net='' = the socket
    just opened and hello has not said which network we are on. Nothing is sent meanwhile; 15 s with no answer ends the wait. */
+var tuneAsk={tg:-1,t:0}, startTuneAt=0;   // the last channel THIS page asked for, so its own answer never ends an over
 var netPend=null, tuneGate='';   // tuneGate (hd2.28): an AllStar tune is waiting for the link hub ('look'), for him ('ask') or for the unlink ('drop'). No talking meanwhile: it would go out on the OLD channel
 function netWait(){ return !!netPend&&Date.now()-netPend.t<15000; }
 function netHold(){ if(!netWait())return false; toast(netPend.net?'Still switching to '+netLabel(netPend.net)+'. Wait a moment.':'Still connecting. Wait a moment.',3000); return true; }
@@ -1626,13 +1635,14 @@ function netAnswer(net){ if(netPend&&(!net||net===netPend.net))netPend=null; }  
 function doTune(t,startup,how){ if(keyedRefuse('channel'))return; if(!startup&&netHold())return;   // how: 'sure' = he was asked, 'auto' = the app itself. true comes back = the link hub is being asked first (hd2.28)
   if(!startup&&how!=='sure'&&window.HoldenGriz&&HoldenGriz.before(curNet==='asl'?+t:0,function(){ if(curNet==='asl')doTune(t,false,'sure'); },how==='auto'))return true;
   if(!startup&&+t===0&&LINKNET[curNet]){ linkAuto=curNet; aslOn=0; try{localStorage.removeItem('dmrptt_last_'+curNet);}catch(e){} }   // hd2.15: Unlink means stay unlinked
-  if(ws&&ws.readyState===1){ws.send(JSON.stringify(startup?{cmd:'tune',tg:t,startup:true}:{cmd:'tune',tg:t}));log('tune '+t+(startup?' (startup)':''));} }   // startup: gw applies it only when no other device of ours is on the bridge (2026-10-22)
+  if(ws&&ws.readyState===1){ tuneAsk={tg:Number(t),t:Date.now()}; if(startup)startTuneAt=Date.now(); ws.send(JSON.stringify(startup?{cmd:'tune',tg:t,startup:true}:{cmd:'tune',tg:t}));log('tune '+t+(startup?' (startup)':''));} }   // startup: gw applies it only when no other device of ours is on the bridge (2026-10-22)
 function setNet(net){ if(net===curNet&&!netWait())return; if(keyedRefuse('network')||netHold())return; if(window.HoldenGriz)HoldenGriz.before(0);   // a newer tap: an AllStar tune still waiting for the hub is dropped
   if(!myNets.includes(net)){ showBmLocked(); return; } if(ws&&ws.readyState===1){ if(curNet==='asl'&&curTG&&net!=='asl'&&window.HoldenGriz&&HoldenGriz.holding&&HoldenGriz.holding())gateTune(0);   // hd2.28: his node links others: say he left this one, or Unlink and the time limit would spare it
-    ws.send(JSON.stringify({cmd:'setnet',net:net})); netPend={net:net,t:Date.now()}; } }
+    ws.send(JSON.stringify({cmd:'setnet',net:net})); netPend={net:net,t:Date.now()}; renderPtt(); setTimeout(renderPtt,15100); } }
 /* A new socket. If a switch was cut off, the page can't know which network the server is on, so the usual startup tune
    (this page's channel) could land on the wrong one: leave it out. hello follows and says where we are. */
-function netOpened(){ var cut=netPend&&netPend.net; if(!pendingListen&&!cut)doTune(curTG,true); netPend={net:cut||'',t:Date.now()}; }
+function netOpened(){ var cut=netPend&&netPend.net, old=curNet==='asl'&&curTG>0&&Date.now()-lostAt>=300000;   // off for 5 minutes: this tune would link the node again by itself
+  if(!pendingListen&&!cut&&!old)doTune(curTG,true); netPend={net:cut||'',t:Date.now()}; }
 function applyNet(net,tg,netUpVal){ if(net!==curNet)linkAuto=''; if(net!=='asl')aslOn=0; curNet=net; TGS=CATALOGS[net]||[]; loadFavs(); if(tg!==undefined&&tg!==null){ curTG=tg; recentNote(net,tg); } localStorage.setItem('dmrptt_net',net); setTimeout(scanSend,0); var _sb=$('scanbtn'); if(_sb)_sb.style.display=LINKNET[net]?'none':'';
   /* TGIF's primary bridge never stops, so it's always immediately usable. BM/PNW go through
      the exclusive-lock handoff (stop the hotspot's leg, start the app's bridge, wait for it
@@ -1660,7 +1670,7 @@ function showBmLocked(){ let p=$('bmlock'); if(p)p.style.display=''; }
 function toggleStar(){ if(favs.includes(curTG))favs=favs.filter(x=>x!==curTG); else favs.push(curTG); localStorage.setItem('dmrptt_favs_'+curNet,JSON.stringify(favs)); buildFavs(); paintStar(); }
 function favTG(t){ if(favs.includes(t))favs=favs.filter(x=>x!==t); else favs.push(t); localStorage.setItem('dmrptt_favs_'+curNet,JSON.stringify(favs)); buildFavs(); filterTGs(); if(t===curTG)paintStar(); }
 function paintStar(){ var s=$('starbtn'); if(!s)return; var on=favs.includes(curTG); s.innerHTML=on?'&#9733;':'&#9734;'; s.classList.toggle('on',on); s.setAttribute('aria-pressed',on?'true':'false'); s.setAttribute('aria-label',on?'Remove this channel from favourites':'Add this channel to favourites'); }
-let connecting=false, myCall='', myDmrid='';
+let connecting=false, myCall='', myDmrid='', myListen=false;   // myListen: an account that may only listen gets no talk button here
 let fidLocked=false;   /* faceid: gw said this login needs Face ID; no reconnects until the lock screen unlocks */
 function fidTok(){ return user.getIdToken(); }
 function fidUnlocked(){ fidLocked=false; wantConnect=true; clearTimeout(reconnectT); backoff=2000; connect(); }
@@ -2165,7 +2175,7 @@ try{ localStorage.removeItem('hd2_drive'); }catch(e){}
 /* hd2.10 talker card: tap the RX card (or a Heard row) for who it is, a QRZ link, text their radio, and for a family
    radio a radio check. Nothing here transmits on its own: Text opens the composer, Radio check runs the chat rc
    command, which asks first. */
-function openTalker(o){ o=o||(rxLive?curTalkerObj:lastHeardObj); var sh=$('tsheet'); if(!sh)return;
+function openTalker(o){ if(sheetRefuse())return; o=o||(rxLive?curTalkerObj:lastHeardObj); var sh=$('tsheet'); if(!sh)return;
   if(!o||!o.who){ toast('Nobody heard yet.',2500); return; }
   var call=String(o.who).trim().split(/[\s·]+/)[0].toUpperCase(), isCall=/^[A-Z0-9]{1,3}[0-9][A-Z0-9]{1,4}$/.test(call)&&/[A-Z]/.test(call);
   var me=(window.HoldenCmd&&HoldenCmd.getMe)?HoldenCmd.getMe():{};
@@ -2213,9 +2223,11 @@ function renderNetList(){ var box=$('netlist'); if(!box)return; box.innerHTML=''
       r.appendChild(bl); }
     box.appendChild(r); });
   $('netfoot').textContent=rem?'Tap a bell for a push '+((netsData&&netsData.lead_min)||15)+' min before that net, every time it meets. Times are in this device\u2019s time zone. From Radio\u2019s net list.':'Times are in this device\u2019s time zone. From Radio\u2019s net list.'; }
-function openNets(){ var sh=$('netsheet'); if(!sh)return; renderNetList(); sh.hidden=false; netsReq(); try{ sh.querySelector('button').focus(); }catch(e){} }
+function openNets(){ if(sheetRefuse())return; var sh=$('netsheet'); if(!sh)return; renderNetList(); sh.hidden=false; netsReq(); try{ sh.querySelector('button').focus(); }catch(e){} }
 function closeNets(){ var sh=$('netsheet'); if(sh&&!sh.hidden){ sh.hidden=true; try{ $('netstrip').focus(); }catch(e){} } }
 document.addEventListener('keydown',function(e){ if(e.key==='Escape')closeNets(); });
+/* in tap-to-toggle mode a sheet can be opened while on the air, and would cover the button that stops it */
+function sheetRefuse(){ if(!(ptt||micWait))return false; toast($('pttmode').value==='toggle'?'Tap the talk button to stop first.':'Let go of talk first.',2500); return true; }
 /* hd2.12 scan (2026-11-14, Christian approved "Scan mode"). Up to 6 favourites per network; gw also plays their
    audio when it already reaches the bridge (statics, HOLDEN routes). RX only: nothing is tuned, nothing transmits,
    PTT stays on the tuned TG. A scan talker arrives with scan:true and shows in amber. */
@@ -2236,7 +2248,7 @@ function renderScan(){ var box=$('scanlist'); if(!box)return; box.innerHTML=''; 
     if(t===curTG){ var c=document.createElement('span'); c.className='cur'; c.textContent='(your channel)'; lab.appendChild(c); }
     box.appendChild(lab); });
   $('scanfoot').textContent='On '+netLabel(curNet)+'. Each network keeps its own scan list on this device.'; }
-function openScan(){ var sh=$('scansheet'); if(!sh)return; renderScan(); sh.hidden=false; try{ sh.querySelector('input,button').focus(); }catch(e){} }
+function openScan(){ if(sheetRefuse())return; var sh=$('scansheet'); if(!sh)return; renderScan(); sh.hidden=false; try{ sh.querySelector('input,button').focus(); }catch(e){} }
 function closeScan(){ var sh=$('scansheet'); if(sh&&!sh.hidden){ sh.hidden=true; try{ var f=$('scanbtn'); if(!f||!f.offsetParent)f=$('chanpick'); f.focus(); }catch(e){} } }   // hd2.18: on a phone Scan is in the (closed) picker
 document.addEventListener('keydown',function(e){ if(e.key==='Escape')closeScan(); });
 function closeTalker(){ var sh=$('tsheet'); if(sh&&!sh.hidden){ sh.hidden=true; try{ $('rx').focus(); }catch(e){} } }
@@ -2259,7 +2271,7 @@ function updateSelfcare(){ var sc=$('selfcare'); if(!sc)return; sc.style.display
 function openSelfcareSettings(){ $('bmlock').style.display='none'; showTab('set'); updateSelfcare(); var sc=$('selfcare'); if(sc)sc.scrollIntoView({behavior:reduceMotion()?'auto':'smooth',block:'center'}); var i=$('scpw'); if(i)i.focus(); }
 function selfcareBM(){ var pw=($('scpw').value||'').trim(); if(!pw){$('scmsg').style.color='var(--red)';$('scmsg').textContent='Enter your BrandMeister Hotspot Security password first';return;} $('scbtn').disabled=true; $('scmsg').style.color='var(--mut)'; $('scmsg').textContent='Enabling BrandMeister… (this provisions your bridge — give it a few seconds)'; if(ws&&ws.readyState===1)ws.send(JSON.stringify({cmd:'selfcare_bm',bmpass:pw})); }
 
-function txOn(){ if(ptt||tuneGate)return;
+function txOn(){ if(ptt||tuneGate||netWait()||myListen)return;
   /* ⚠ Do not remove: keying up during the BM/PNW handoff window (bridge process started,
      not yet logged into the real network) used to capture+send audio that silently
      vanished - button shows transmitting, nothing on the network ever hears it, no error
@@ -2509,14 +2521,17 @@ function acquireMic(){ if(!micP){ var p=micP=ensureMic().then(function(ok){retur
 function pttBlockReason(){ var open=!!(ws&&ws.readyState===1);
   if(!wantConnect)return 'Talking is paused';
   if(!open)return 'Reconnecting…';
-  if(tuneGate)return 'Switching…';
+  if(myListen)return 'Listen only';
+  if(tuneGate||(netWait()&&netPend.net))return 'Switching…';
+  if(netWait())return 'Reconnecting…';
   if(!netUp)return LINKNET[curNet]?(!curTG?'Pick a '+linkWord()+' first':(linkStale&&!pcMode)||linkHeld()?'Not linked':'Linking…'):'Network still connecting';
   if($('ptt').disabled)return 'Reconnecting…';   // socket open but no hello yet
   return ''; }
 async function startPress(){
   if(!ctx)return;
   var why=pttBlockReason();
-  if(tuneGate){ toast(tuneGate==='ask'?'Answer the question on the screen first.':'Switching channel. Wait a moment, then talk.',2500); renderPtt(); return; }
+  if(myListen)return;
+  if(tuneGate||(netWait()&&netPend.net)){ toast(tuneGate==='ask'?'Answer the question on the screen first.':'Switching channel. Wait a moment, then talk.',2500); renderPtt(); return; }
   if(why&&!pcMode&&wantConnect&&ws&&ws.readyState===1&&!netUp&&LINKNET[curNet]){ toast(curTG?linkHeld()||(linkStale?linkName()+" isn't answering. Tap Find to pick another.":'Still linking to '+linkName()+'. Wait a moment.'):'Pick a '+linkWord()+' first'); renderPtt(); return; }   // hd2.24: it said "Talking is paused" here
   if(why){ toast(why==='Network still connecting'?'Network still connecting - wait a moment and try again':(why==='Reconnecting…'?"Reconnecting… you can't talk until this clears":'Talking is paused — tap Resume monitoring first')); renderPtt(); return; }
   /* T4: someone is on the air (the RX window is live) -> don't key; a second press within 5 s talks over them. Fail-open:
@@ -2695,7 +2710,10 @@ function hd2Visible(){ maybeUpdNotice(); if(textsVisible())textsViewed(); paintR
   document.addEventListener('focusout',function(){ setTimeout(function(){ var a=document.activeElement; if(!(a&&a.matches&&a.matches(sel)))document.body.classList.remove('kbd'); },60); }); })();
 
 setInterval(function(){ if(!rxLive)paintRx(); if(curTab==='heard'&&document.visibilityState==='visible')renderHeard(); },30000);   // keep "n min ago" honest
-$('pttmode').addEventListener('change',function(){ renderPtt(); });   // HOLD TO TALK <-> TAP TO TALK wording follows the setting at once
+/* both are remembered on this device; time-out Off is not, so a forgotten toggle can never stay keyed for days */
+try{ if(localStorage.getItem('hd2_pttmode')==='toggle')$('pttmode').value='toggle'; if(localStorage.getItem('hd2_tot')==='60')$('totsel').value='60'; }catch(e){}
+$('totsel').addEventListener('change',function(){ try{ localStorage.setItem('hd2_tot',this.value==='60'?'60':'120'); }catch(e){} });
+$('pttmode').addEventListener('change',function(){ try{ localStorage.setItem('hd2_pttmode',this.value); }catch(e){} renderPtt(); });   // HOLD TO TALK <-> TAP TO TALK wording follows the setting at once
 /* ===================== hd2.4 Key-up alerts (2026-11-10) =====================
    Wire contract FROZEN v1 (keyup2 DESIGN 2.3). The server is the only truth: the card renders from hello.ka and 'ka'
    frames; a change goes out as kaset (debounced, at most 1/s) and "Saving..." shows until the server's 'ka' comes back.
@@ -3207,7 +3225,7 @@ function talkPaint(){ if(!talkReady)return;
 
 /* ---------- the channel picker (bottom sheet; backdrop tap or Esc closes; focus stays inside) ---------- */
 var pickBack=null, quickArm=-1;
-function openPicker(){ if(FD.open)return; if(pcMode){ var s=$('tgsection'); if(s&&s.style.display==='none')toggleTGs(); return; }
+function openPicker(){ if(FD.open||sheetRefuse())return; if(pcMode){ var s=$('tgsection'); if(s&&s.style.display==='none')toggleTGs(); return; }
   var sh=$('picker'); if(!sh||!sh.hidden)return; volPopClose(true);
   pickBack=document.activeElement; quickArm=-1; filterTGs();
   $('pkback').hidden=false; sh.hidden=false; pickerPaint(); sh.scrollTop=0;
