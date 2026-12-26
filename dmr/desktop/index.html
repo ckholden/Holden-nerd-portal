@@ -389,6 +389,7 @@ try{(function(){var z=window.dmrZoomFor(localStorage.getItem('dmr_textsize')||'a
         <div class="mi" data-a="net-ysf" id="miYsf" style="display:none"><span><span class="tick" id="tickYsf"></span>YSF</span></div>
         <div class="mi" data-a="net-asl" id="miAsl" style="display:none"><span><span class="tick" id="tickAsl"></span>AllStar</span></div>
         <div class="mi" data-a="griz" id="miGriz" style="display:none">Link repeaters...</div>
+        <div class="mi" data-a="phone" id="miPhone" style="display:none">Phone (holds the radio)</div>
         <div class="sep"></div>
         <div class="mi" data-a="tg-33611">HOLDEN 2 (TGIF family)<span class="k">33611</span></div>
         <div class="mi" data-a="parrot">Parrot echo test<span class="k" id="parrotTg">9990</span></div>
@@ -507,6 +508,7 @@ try{(function(){var z=window.dmrZoomFor(localStorage.getItem('dmr_textsize')||'a
         <div class="rowf" style="margin-top:5px">
           <button id="disconnectBtn" style="flex:1;min-width:0">Disconnect (TG 4000)</button>
           <button id="netBtn" style="flex:1;min-width:0">Switch network</button>
+          <button id="phoneBack" type="button" style="flex:1;min-width:0;font-weight:bold" hidden>Back to radio</button>
         </div>
         <div id="ptthint"><b>Hold SPACEBAR to talk</b> &mdash; or hold the button. Release to stop.</div>
       </fieldset>
@@ -756,7 +758,7 @@ try{(function(){var z=window.dmrZoomFor(localStorage.getItem('dmr_textsize')||'a
 <script src="/dmrptt/asldir.js?v=hd2.35"></script>   <!-- hd2.21: AllStar node search + "linked to" (shared with the phone app) -->
 <script src="/dmrptt/grizlink.js?v=hd2.35"></script>   <!-- 12-25: Link repeaters, the phone app's own card (KJ7DTS and KK7ION only) -->
 <script src="/dmrptt/faceid.js?v=fid1"></script>   <!-- faceid 12-14: Face ID lock on KJ7DTS (shared with the phone app) -->
-<script src="/dmr/desktop/console.js?v=c4"></script>   <!-- 12-25: the upgraded console look (View > Classic console goes back). Must stay before the module -->
+<script src="/dmr/desktop/console.js?v=c5"></script>   <!-- 12-25: the upgraded console look (View > Classic console goes back). Must stay before the module -->
 <script type="module">
 /* ============================================================================
    Holden DMR desktop renderer.
@@ -1118,7 +1120,7 @@ async function ensureCtx() {
   await applySink2();
   return ctx;
 }
-function applyVolume() { if (outGain) outGain.gain.value = (+$('volume').value) / 100; }
+function applyVolume() { if (outGain) outGain.gain.value = onPhone() ? 0 : (+$('volume').value) / 100; }        // silent while he is on the phone
 /* ⚠ NEVER FAIL SILENTLY HERE. The first version only console.log'd a setSinkId
    error, so picking a speaker that failed to apply looked EXACTLY like a
    successful switch - audio kept playing on whatever device was already active,
@@ -1559,7 +1561,60 @@ function linkHeld() { return !netUp && curNet === 'asl' && curTG && window.Holde
 let tunePend = 0, linkOld = 0;
 function switching() { const n = Date.now(); return n < tunePend || n < linkOld; }
 function talkWait(what, ms) { const t = ms ? Date.now() + ms : 0; if (what === 'link') linkOld = t; else tunePend = t; if (ms) setTimeout(paintHold, ms + 30); paintHold(); }
-function holdMsg() { return tuneGate === 'ask' ? 'Answer the question on the screen first.' : (tuneGate || switching()) ? 'Switching channel. Wait a moment, then talk.' : linkHeld(); }
+function holdMsg() { return onPhone() ? 'On the phone. Talk and radio sound are off until you click Back to radio.' : tuneGate === 'ask' ? 'Answer the question on the screen first.' : (tuneGate || switching()) ? 'Switching channel. Wait a moment, then talk.' : linkHeld(); }
+/* ---- PHONE (12-26, Christian: a button for Holden Phone, and the pedal must not put a phone call on the air) ----
+   The radio is held (no talking by any key, pedal or button, and no radio sound) while one of these is true:
+   phoneHeld: he pressed PHONE. Ends with Back to radio, when a call that followed (5 s or more, so not a microphone test) is over,
+   or when the Holden Phone window is closed or never came.
+   phoneCall: the app (0.1.10) sees the Holden Phone window open while its browser uses the microphone, so also for a call he only
+   answered. Back to radio overrides it until that call is over or the next one rings (phoneSkip): a wrong reading must never keep
+   him off the radio.
+   "Yes, a call" counts at once. "No" counts only after 2.5 s of it: a headset that drops out for a moment is not the end of a call. */
+let phoneHeld = false, phoneCall = false, phoneSkip = false, phoneHas = false;
+let phoneRing = false, phoneSeen = false, phoneCallAt = 0, phoneNoCallAt = 0, phoneNoWinAt = 0, phoneOffAt = 0;
+const PHONE_SURE_MS = 2500, PHONE_REAL_MS = 5000, PHONE_START_MS = 30000;
+function onPhone() { return phoneHeld || (phoneCall && !phoneSkip); }
+function setPhoneHeld(on) { phoneHeld = on; try { if (on) sessionStorage.setItem('dmr_phone', '1'); else sessionStorage.removeItem('dmr_phone'); } catch (e) {} }
+let phoneShown = false;
+function paintPhone() {
+  const on = onPhone();
+  if (on && (keyed || pttSource)) txOff('ui');
+  $('miPhone').style.display = phoneHas ? '' : 'none';
+  if (on === phoneShown) return;
+  phoneShown = on; if (!on) phoneOffAt = Date.now();
+  $('phoneBack').hidden = !on; $('netBtn').hidden = on;
+  document.documentElement.classList.toggle('onphone', on);
+  applyVolume(); paintHold();
+  const what = me.listen_only ? 'radio sound is' : 'talk and radio sound are';
+  addChat('', on ? 'On the phone: ' + what + ' off.' : 'Back to radio: ' + what + ' on again.', 0, true);
+}
+/* a click on either button while a call seems to be ending: that call is over, and must not decide about the next one */
+function phoneEnded() { if (phoneNoCallAt) { phoneCall = false; phoneNoCallAt = 0; } }
+function goPhone() { if (!phoneHas) return; phoneEnded(); phoneSkip = phoneSeen = false; phoneNoWinAt = 0; setPhoneHeld(true); paintPhone(); DESK.openPhone(); }
+function backToRadio() { phoneEnded(); setPhoneHeld(false); phoneSkip = phoneCall; paintPhone(); }
+function phoneState(st) {
+  if (!st) return;
+  const now = Date.now(), ring = !!st.ring;
+  if (ring && !phoneRing) phoneSkip = false;          // a new call: an earlier Back to radio was not about this one
+  phoneRing = ring;
+  if (st.call) { phoneNoCallAt = 0; if (!phoneCall) { phoneCall = true; phoneCallAt = now; } }
+  else if (phoneCall) {
+    if (!phoneNoCallAt) phoneNoCallAt = now;
+    if (now - phoneNoCallAt >= (phoneSkip ? 1000 : PHONE_SURE_MS)) { phoneCall = phoneSkip = false; if (phoneNoCallAt - phoneCallAt >= PHONE_REAL_MS) setPhoneHeld(false); }
+  }
+  if (st.open) { phoneSeen = true; phoneNoWinAt = 0; }
+  else if (phoneHeld) { if (!phoneNoWinAt) phoneNoWinAt = now; if (now - phoneNoWinAt >= (phoneSeen ? PHONE_SURE_MS : PHONE_START_MS)) setPhoneHeld(false); }
+  paintPhone();
+}
+$('phoneBack').onclick = () => { $('phoneBack').blur(); backToRadio(); };
+if (DESK && typeof DESK.onPhone === 'function' && typeof DESK.phoneReady === 'function') {
+  DESK.onPhone(phoneState);
+  Promise.resolve().then(() => DESK.phoneReady()).then(v => {
+    phoneHas = v === true;
+    try { if (phoneHas && sessionStorage.getItem('dmr_phone') === '1') phoneHeld = phoneSeen = true; } catch (e) {}          // a reload of the page is not the end of the call
+  }).catch(() => {}).then(paintPhone);
+}
+window.dmrPhone = { has: () => phoneHas, on: onPhone, go: goPhone };          // for console.js
 let holdShown = '';
 function paintHold() {
   const t = holdMsg(); if (t === holdShown) return; holdShown = t; tilesSoon();
@@ -1842,7 +1897,7 @@ function handle(m) {
     setPatches(m.patches, false);
     renderTGs();
     addChat('', 'Signed on as ' + (m.call || '?') + '.', 0, true);
-    if (m.listen_only) $('ptthint').textContent = 'Listen-only account - receive and chat, no transmit';
+    if (m.listen_only) updatePttHint();
     paintNet(); paintTg(); renderPatch(); paintNetStatus();
     /* 2026-11-14 (Christian): every app START opens on HOLDEN DMR, not wherever he was last
        (an EchoLink/AllStar/YSF link used to relink on launch). Only the first hello after launch:
@@ -2176,6 +2231,7 @@ function paintNet() {
    identical for every one of them. */
 async function txOn(src) {
   if (keyed || $('ptt').disabled) return;
+  if (onPhone()) { busyTone(); return; }          // the screen already says why; the tone is only heard while no call is up
   /* link down (it reconnects by itself): refuse, rather than show TRANSMITTING while nothing can go out */
   if (!ws || ws.readyState !== 1) { busyTone(); toast('Not connected - wait for it to reconnect'); return; }
   /* ⚠ Do not remove: without this, keying up during the ~8-20s BM/PNW exclusive-lock
@@ -2402,6 +2458,8 @@ document.addEventListener('keyup', (e) => {
 /* PTT-KEYS-END */
 
 function updatePttHint() {
+  if (holdShown) return;                 // the reason he can't talk right now stays up
+  if (me.listen_only) { $('ptthint').textContent = 'Listen-only account - receive and chat, no transmit'; return; }
   const key = cfg.pttKey || 'Space';
   let label = key === 'Space' ? 'SPACEBAR' : keyName(key);
   if (key === 'Space' && cfg.spacePtt === false) label = 'your foot pedal (F24)';
@@ -2947,6 +3005,7 @@ function menuAction(a) {
   if (a === 'net-ysf') return switchNet('ysf');
   if (a === 'net-asl') return switchNet('asl');
   if (a === 'griz') return openGriz();
+  if (a === 'phone') return goPhone();
   if (a === 'parrot') return tuneParrot();
   if (a === 'tg-4000') return goQuiet(false);
   if (a && a.indexOf('tg-') === 0) return LINKNET[curNet] || a === 'tg-33611' ? selectConsoleChannel('tgif', parseInt(a.slice(3), 10)) : tuneTo(parseInt(a.slice(3), 10));
@@ -3217,6 +3276,7 @@ $('disconnectBtn').onclick = () => {      // the label changes under the mouse: 
 };
 const NET_CYCLE = ['tgif', 'bm', 'pnw', 'bctrbo', 'holden', 'el', 'ysf', 'asl'];
 $('netBtn').onclick = () => {
+  if (Date.now() - phoneOffAt < 1000) return;          // Back to radio was in this spot a moment ago: that click was not for this button
   const av = NET_CYCLE.filter(hasNet);   // from BM it used to always pick PNW - refused, so it never reached HOLDEN
   const i = av.indexOf(curNet);
   switchNet(av[(i + 1) % av.length]);
@@ -5131,7 +5191,7 @@ function permitTone() {
    half-heard. Always plays regardless of cfg.tone - this is a hard "no", not the
    optional courtesy tone. */
 function busyTone() {
-  if (!ctx) return;
+  if (!ctx || (phoneCall && onPhone())) return;          // never into a phone call
   try {
     const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
     o.type = 'square'; o.frequency.value = 340;
@@ -5875,7 +5935,7 @@ function paintTiles() {
       if (!online) say = 'Not online'; else if (keyed) { say = 'Talking'; st = 'tx'; } else if (netUp && on) { say = 'Receiving'; st = 'rx'; }
       else if (switching() || netPending() || tuneGate) { say = 'Switching'; st = 'wait'; }
       else if (!netUp) { say = linkHeld() ? 'Not linked' : link && linkStale ? 'Not answering' : link && !tg ? 'Not connected' : 'Connecting'; st = 'wait'; }
-      else say = listen ? 'Listening' : link ? 'Linked' : 'Ready';
+      else say = onPhone() ? 'On the phone' : listen ? 'Listening' : link ? 'Linked' : 'Ready';
     } else say = fresh ? 'Heard ' + clockHM(fresh.t) : link ? 'Not connected' : 'Not watched';
     const talk = sel && online && netUp && !listen && !holdMsg() && !netPending();
     t.classList.toggle('sel', sel); t.classList.toggle('linkt', link); t.dataset.st = st;

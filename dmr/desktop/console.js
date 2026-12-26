@@ -52,13 +52,13 @@
     '.con2 .lamp{display:inline-block;flex:0 0 auto;width:13px;height:13px;margin-right:6px;border:1px solid #000;border-radius:50%;background:#3b3b3b;vertical-align:-2px}.con2 .on.am>.lamp{background:#ffb020;box-shadow:0 0 7px #ffb020}.con2 .statusbar{align-items:stretch}.con2 .statusbar .vu{width:120px;height:auto;margin:0!important;flex:0 0 auto}.con2 .vu::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 8px,#000 8px 10px)}',
     /* a wide window shows the messages beside the log; a small one is one column, with the people in a tab */
     '.con2.conwide #conTabs [data-c=cmd]{display:none}.con2.conwide #conMsg{display:flex!important}.con2:not(.consmall) #conTabs [data-c=people]{display:none}.con2.consmall .window .body{grid-template-columns:minmax(0,1fr)}.con2.consmall #conBar,.con2.consmall #conLcd{grid-column:1}.con2.consmall #conRight{display:none}.con2.consmall #consoleGrid{grid-template-columns:repeat(3,minmax(0,1fr))!important}',
-    '.con2.continy #consoleGrid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.con2.continy #conBar .opt,.con2.continy #conClock div,.con2.continy #conSay{display:none}.con2.continy #conClock b{font-size:18px}.con2.continy #conLcd .acts{width:164px}.con2.continy #conLcd #rx.on{font-size:15px}.con2.conlow .window .body{gap:4px 8px;padding:4px 8px 2px}.con2.conlow #conLcd{height:72px}.con2.conlow #conLcd #aslLinks{max-height:17px}.con2.conlow #conCh{padding:4px;max-height:148px}.con2.conlow #consoleGrid{gap:4px!important}.con2.conlow #conPages{padding:5px}'
+    '.con2.continy #consoleGrid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.con2.continy #conBar .opt,.con2.continy #conClock div,.con2.continy #conSay{display:none}.con2.continy #conClock b{font-size:18px}.con2.continy.hasphone #conClock{display:none}.con2 #phoneBack{background:#ffb020;color:#000}.con2 .acts [hidden]{display:none}.onphone #spkRow button{opacity:.5}.con2.continy #conLcd .acts{width:164px}.con2.continy #conLcd #rx.on{font-size:15px}.con2.conlow .window .body{gap:4px 8px;padding:4px 8px 2px}.con2.conlow #conLcd{height:72px}.con2.conlow #conLcd #aslLinks{max-height:17px}.con2.conlow #conCh{padding:4px;max-height:148px}.con2.conlow #consoleGrid{gap:4px!important}.con2.conlow #conPages{padding:5px}'
   ].join('\n'); document.head.appendChild(css);
 
   /* ---- move the panels ---- */
   var body = document.querySelector('.window .body'), oldL = body.querySelector('.left'), oldR = body.querySelector('.right'), hid = el('div'); hid.hidden = true;
   ['grizBtn', 'netHolden', 'leftStack', 'chatBox', 'tgsearch'].forEach($);      // found now: they move before the new boxes are in the page
-  var I = { home: 'M12 2 1 12h3v10h6v-7h4v7h6V12h3z', link: 'M9 7H6a5 5 0 0 0 0 10h3v-3H6a2 2 0 0 1 0-4h3zm6 0h3a5 5 0 0 1 0 10h-3v-3h3a2 2 0 0 0 0-4h-3zM8 10.5h8v3H8z', find: 'M10 2a8 8 0 1 0 4.9 14.3L20.6 22 22 20.6l-5.7-5.7A8 8 0 0 0 10 2zm0 3a5 5 0 1 1 0 10 5 5 0 0 1 0-10z', map: 'M9 3 2 6v15l7-3 6 3 7-3V3l-7 3zm1 3.2 4 2v9.6l-4-2z' };
+  var I = { home: 'M12 2 1 12h3v10h6v-7h4v7h6V12h3z', link: 'M9 7H6a5 5 0 0 0 0 10h3v-3H6a2 2 0 0 1 0-4h3zm6 0h3a5 5 0 0 1 0 10h-3v-3h3a2 2 0 0 0 0-4h-3zM8 10.5h8v3H8z', find: 'M10 2a8 8 0 1 0 4.9 14.3L20.6 22 22 20.6l-5.7-5.7A8 8 0 0 0 10 2zm0 3a5 5 0 1 1 0 10 5 5 0 0 1 0-10z', map: 'M9 3 2 6v15l7-3 6 3 7-3V3l-7 3zm1 3.2 4 2v9.6l-4-2z', phone: 'M6.6 2 3 4.2c-.8 5 1.6 9.600 4.800 12.800S15.600 21.800 20.600 21l2-3.700-5-3.300-2.700 2.200c-2.700-1.200-5-3.500-6.200-6.200l2.200-2.700z' };
   function tool(k, text, tip, f, cls) { var b = el('button', 'tool' + (cls || '')); b.type = 'button'; b.title = tip; b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + I[k] + '"/></svg>'; b.appendChild(el('span', '', text)); b.onclick = function () { this.blur(); f(); }; return b; }
 
   var bar = el('div'); bar.id = 'conBar'; bar.appendChild($('ptt'));                  // the page's own talk button, moved: there is only one
@@ -66,12 +66,13 @@
   var links = tool('link', 'Links', 'Link repeaters', function () { $('grizBtn').click(); }); links.id = 'conGriz'; bar.appendChild(links);
   bar.appendChild(tool('find', 'Find', 'Find a channel or node', function () { show('find', true); $('tgsearch').focus(); }));
   bar.appendChild(tool('map', 'Heard', 'Last heard and the map, in their own window', function () { document.querySelector('.mi[data-a=monitor]').click(); }, ' opt'));
+  var phone = tool('phone', 'Phone', 'Open Holden Phone. The radio holds until you are back.', function () { dmrPhone.go(); }); phone.id = 'conPhone'; phone.style.display = 'none'; bar.appendChild(phone);
   $('spkRow').style.marginTop = ''; bar.appendChild($('spkRow'));
   var clk = el('div'), clkT = el('b'), clkD = el('div'); clk.id = 'conClock'; clk.appendChild(clkT); clk.appendChild(clkD); bar.appendChild(clk);
 
   var lcd = el('div'), lm = el('div', 'main'), r1 = el('div', 'r1'), name = el('span'), out = el('div'), say = el('div'), acts = el('div', 'acts'); lcd.id = 'conLcd'; name.id = 'conName'; out.id = 'conOut'; say.id = 'conSay'; out.setAttribute('role', 'status');
   r1.appendChild(name); r1.appendChild($('rx')); lm.appendChild(r1); lm.appendChild(out); lm.appendChild($('ptthint')); lm.appendChild($('aslLinks')); lm.appendChild($('patchBanner'));
-  $('disconnectBtn').style.cssText = $('netBtn').style.cssText = ''; acts.appendChild($('disconnectBtn')); acts.appendChild($('netBtn')); lcd.appendChild(lm); lcd.appendChild(say); lcd.appendChild(acts);
+  $('disconnectBtn').style.cssText = $('netBtn').style.cssText = ''; acts.appendChild($('disconnectBtn')); acts.appendChild($('netBtn')); $('phoneBack').style.cssText = ''; acts.appendChild($('phoneBack')); lcd.appendChild(lm); lcd.appendChild(say); lcd.appendChild(acts);
 
   var ch = el('div'), cfg = $('consoleGrid').nextElementSibling; ch.id = 'conCh'; ch.appendChild($('consoleGrid')); hid.appendChild(cfg);
 
@@ -107,12 +108,14 @@
   function now() { try { return dmrNow(); } catch (e) { return { name: '', heard: null, say: '' }; } }      // the page's module isn't there yet on the first call
   function short() { return now().name || $('curTgName').textContent; }
   function paint() {
-    var num = $('sTg').textContent, net = $('sNet').textContent, up = /\bok\b/.test($('cdot').className), node = /^(Node|Reflector) \d/.test(num), none = /^(Not |TG -|-)/.test(num) || num === 'TG 4000' || num === 'TG 0', asl = /^AllStar/i.test(net), n = now(), dis = $('ptt').disabled, tx = $('ptt').classList.contains('tx'), rx = $('rx').classList.contains('on'), h = n.heard;
+    var num = $('sTg').textContent, net = $('sNet').textContent, up = /\bok\b/.test($('cdot').className), node = /^(Node|Reflector) \d/.test(num), none = /^(Not |TG -|-)/.test(num) || num === 'TG 4000' || num === 'TG 0', asl = /^AllStar/i.test(net), n = now(), dis = $('ptt').disabled, ph = false, has = false, tx = $('ptt').classList.contains('tx'), rx = $('rx').classList.contains('on'), h = n.heard;
+    try { ph = dmrPhone.on(); has = dmrPhone.has(); } catch (e) {}
+    phone.style.display = has ? '' : 'none'; phone.classList.toggle('am', ph); root.classList.toggle('hasphone', has);
     set(name, none ? 'No channel' : short()); name.title = $('curTgName').textContent;
     var o = !up ? 'Not online' : none ? 'Pick a channel' : (dis ? 'Listen only, on ' : asl ? 'Your voice goes to this node and all it is linked to: ' : 'Your voice goes to ') + (node ? (asl ? '' : (/^R/.test(num) ? 'this reflector: ' : 'this node: ')) + num : net + ' ' + num);
     set(out, o); lcd.classList.toggle('held', $('ptthint').classList.contains('held')); out.classList.toggle('am', up && node);
     $('rx').classList.toggle('idle', !rx); var last = h ? 'Last: ' + h.w + (h.n ? ' ' + h.n : '') + ', ' + clock(new Date(h.t)) : ''; if ($('rx').dataset.last !== last) $('rx').dataset.last = last;
-    set(say, tx ? 'TALKING' : rx ? 'RECEIVING' : !up ? 'NOT READY' : none ? '' : lcd.classList.contains('held') ? 'WAIT' : dis ? 'LISTENING' : 'READY'); lcd.classList.toggle('tx', tx); lcd.classList.toggle('rx', rx && !tx); lcd.classList.toggle('warn', !tx && !rx && (!up || lcd.classList.contains('held')));
+    set(say, tx ? 'TALKING' : ph ? 'ON THE PHONE' : rx ? 'RECEIVING' : !up ? 'NOT READY' : none ? '' : lcd.classList.contains('held') ? 'WAIT' : dis ? 'LISTENING' : 'READY'); lcd.classList.toggle('tx', tx); lcd.classList.toggle('rx', rx && !tx && !ph); lcd.classList.toggle('warn', !tx && (!rx || ph) && (!up || lcd.classList.contains('held')));
     home.style.display = $('netHolden').style.display; home.disabled = /^HOLDEN/i.test(net) && num === 'TG 33611';
     var g = $('grizBtn').style.display === 'none'; links.style.display = g ? 'none' : ''; link.style.display = g ? 'none' : ''; var held = false; try { held = !!(window.HoldenGriz && HoldenGriz.linked && HoldenGriz.linked()); } catch (e) {}
     /* closing the link card gives the keyboard back to the button he can see */
@@ -120,7 +123,7 @@
     links.classList.toggle('am', held); links.title = held ? 'Repeaters are linked. Click to see or unlink them.' : 'Link repeaters'; var al = $('aslLinks').textContent; if ($('aslLinks').title !== al) $('aslLinks').title = al;
     lt.className = held ? 'on am' : ''; if (lt.lastChild.data !== (held ? 'Repeaters linked' : 'Open to check')) lt.lastChild.data = held ? 'Repeaters linked' : 'Open to check';
   }
-  ['curTgName', 'sTg', 'sNet', 'cdot', 'ptt', 'netHolden', 'grizBtn'].forEach(function (i) { see($(i), paint); }); see($('ptthint'), paint); setInterval(paint, 5000);
+  ['curTgName', 'sTg', 'sNet', 'cdot', 'ptt', 'netHolden', 'grizBtn', 'miPhone', 'phoneBack'].forEach(function (i) { see($(i), paint); }); see($('ptthint'), paint); setInterval(paint, 5000);
   function tick() { var d = new Date(); set(clkT, d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit' }).replace(/ [AP]M$/i, '')); set(clkD, d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).replace(/,/g, '') + '   ' + d.toISOString().slice(11, 16) + ' UTC'); }
   tick(); setInterval(tick, 1000);
 
