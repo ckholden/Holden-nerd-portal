@@ -1609,13 +1609,17 @@ function keyedRefuse(what){ if(ptt||micWait){ toast('Let go of talk before chang
 /* hd2.24: a network switch waits here for the server's answer. The server moves first and answers after, so until 'net'
    lands a bare tune would go to the NEW network while the page still shows the old one. netPend={net,t}: net='' = the socket
    just opened and hello has not said which network we are on. Nothing is sent meanwhile; 15 s with no answer ends the wait. */
-var netPend=null;
+var netPend=null, tuneGate='';   // tuneGate (hd2.28): an AllStar tune is waiting for the link hub ('look'), for him ('ask') or for the unlink ('drop'). No talking meanwhile: it would go out on the OLD channel
 function netWait(){ return !!netPend&&Date.now()-netPend.t<15000; }
 function netHold(){ if(!netWait())return false; toast(netPend.net?'Still switching to '+netLabel(netPend.net)+'. Wait a moment.':'Still connecting. Wait a moment.',3000); return true; }
 function netAnswer(net){ if(netPend&&(!net||net===netPend.net))netPend=null; }   // another device's switch is not our answer
-function doTune(t,startup){ if(keyedRefuse('channel'))return; if(!startup&&netHold())return; if(!startup&&+t===0&&LINKNET[curNet]){ linkAuto=curNet; try{localStorage.removeItem('dmrptt_last_'+curNet);}catch(e){} }   // hd2.15: Unlink means stay unlinked
+function doTune(t,startup,how){ if(keyedRefuse('channel'))return; if(!startup&&netHold())return;   // how: 'sure' = he was asked, 'auto' = the app itself. true comes back = the link hub is being asked first (hd2.28)
+  if(!startup&&how!=='sure'&&window.HoldenGriz&&HoldenGriz.before(curNet==='asl'?+t:0,function(){ if(curNet==='asl')doTune(t,false,'sure'); },how==='auto'))return true;
+  if(!startup&&+t===0&&LINKNET[curNet]){ linkAuto=curNet; try{localStorage.removeItem('dmrptt_last_'+curNet);}catch(e){} }   // hd2.15: Unlink means stay unlinked
   if(ws&&ws.readyState===1){ws.send(JSON.stringify(startup?{cmd:'tune',tg:t,startup:true}:{cmd:'tune',tg:t}));log('tune '+t+(startup?' (startup)':''));} }   // startup: gw applies it only when no other device of ours is on the bridge (2026-10-22)
-function setNet(net){ if(net===curNet&&!netWait())return; if(keyedRefuse('network')||netHold())return; if(!myNets.includes(net)){ showBmLocked(); return; } if(ws&&ws.readyState===1){ ws.send(JSON.stringify({cmd:'setnet',net:net})); netPend={net:net,t:Date.now()}; } }
+function setNet(net){ if(net===curNet&&!netWait())return; if(keyedRefuse('network')||netHold())return; if(window.HoldenGriz)HoldenGriz.before(0);   // a newer tap: an AllStar tune still waiting for the hub is dropped
+  if(!myNets.includes(net)){ showBmLocked(); return; } if(ws&&ws.readyState===1){ if(curNet==='asl'&&curTG&&net!=='asl'&&window.HoldenGriz&&HoldenGriz.holding&&HoldenGriz.holding())gateTune(0);   // hd2.28: his node links others: say he left this one, or Unlink and the time limit would spare it
+    ws.send(JSON.stringify({cmd:'setnet',net:net})); netPend={net:net,t:Date.now()}; } }
 /* A new socket. If a switch was cut off, the page can't know which network the server is on, so the usual startup tune
    (this page's channel) could land on the wrong one: leave it out. hello follows and says where we are. */
 function netOpened(){ var cut=netPend&&netPend.net; if(!pendingListen&&!cut)doTune(curTG,true); netPend={net:cut||'',t:Date.now()}; }
@@ -1800,7 +1804,7 @@ function chatTuneTo(net,tg){ var say=function(t){ addChat('',t,0,true); };
   if(net!==curNet&&myNets.indexOf(net)<0){ say("This account doesn't have "+netLabel(net)+'.'); return; }
   var row=(CATALOGS[net]||[]).filter(function(r){ return r[1]!=='#'; }).find(function(r){ return r[1]===tg; });
   var switching=net!==curNet;
-  if(switching)chanGo(net,tg); else doTune(tg);   // hd2.24: the tune waits for the switch (it used to be sent right behind it)
+  if(switching?chanGo(net,tg):doTune(tg)){ say('Going to '+netLabel(net)+' '+tg+'. If your node is linking others, the app asks first.'); return; }   // hd2.24: the tune waits for the switch (it used to be sent right behind it)
   say('Tuned '+netLabel(net)+' '+tg+(row?' ('+row[0]+')':' - not in your list')+(switching?' - network still connecting, wait before keying.':'')); }
 function handleChatCommand(raw){
   var H=HoldenCmd, F=HCF, me=H.getMe();
@@ -2100,19 +2104,21 @@ function paintLink(){ var b=$('bridgewarn'); if(!b)return; var t='', key=curNet+
   if(netUp||!LINKNET[curNet]||!curTG){ clearTimeout(linkT); linkT=null; linkStale=false; linkFor=''; }
   else if(linkFor!==key){ clearTimeout(linkT); linkStale=false; linkFor=key;
     linkT=setTimeout(function(){ linkT=null; if(!netUp&&linkFor===key){ linkStale=true; linkSeen(curNet,Number(curTG),false); paintLink(); renderPtt(); findPaint(); } }, curNet==='ysf'?15000:25000); }
-  if(!netUp){
-    if(LINKNET[curNet]) t=!curTG ? '⛓ Not linked. Pick a '+linkWord()+' below to listen and talk. Linking never transmits.'
+  if(!netUp){ var held=linkHeld();
+    if(held) t='⚠ '+held;
+    else if(LINKNET[curNet]) t=!curTG ? '⛓ Not linked. Pick a '+linkWord()+' below to listen and talk. Linking never transmits.'
       : linkStale&&!pcMode ? '⚠ '+linkName()+" isn't answering."+(linkAlt()?' It works on EchoLink: tap Find.':' Tap Find to try again or pick another.')
       : linkStale ? '⚠ '+cleanName(curName())+" isn't answering. Pick it again or try another "+linkWord()+'.'
       : '… Linking to '+cleanName(curName())+'…';
     else t="⚠ Bridge offline — reconnecting to the network. Talking is off until it's back."; }
   if(b.textContent!==t)b.textContent=t; b.style.display=t?'':'none'; document.body.classList.toggle('linkdown',!netUp&&!!LINKNET[curNet]); }   // hd2.24: only written when it changes, so it is read out once
+function linkHeld(){ return curNet==='asl'&&curTG&&window.HoldenGriz&&HoldenGriz.why?HoldenGriz.why(Number(curTG)):''; }   // hd2.28: his own node links others, so this node was refused. '' = no, or not known
 function linkName(){ return window.HoldenFind?HoldenFind.parse(curNet,curName()).name:cleanName(curName()); }
 function linkAlt(){ var a=window.HoldenFind&&HoldenFind.DOWN[curNet+':'+curTG]; return !!a&&myNets.indexOf(a.split(':')[0])>=0; }
 function linkAutoMaybe(){ if(netWait()||(kaGo&&Date.now()-kaGo.t<20000))return; if(chanGoS&&chanGoS.net===curNet&&Date.now()-chanGoS.t<20000)return;   // hd2.24: chanGoRun is about to tune the channel that was tapped; relinking the last one first would be a second tune
   if(!LINKNET[curNet]||curTG>0||linkAuto===curNet||!(ws&&ws.readyState===1))return; linkAuto=curNet;
   var last=0; try{ last=+(localStorage.getItem('dmrptt_last_'+curNet)||0); }catch(e){}
-  if(last>0){ log('relink '+curNet+' '+last); doTune(last); }
+  if(last>0){ log('relink '+curNet+' '+last); doTune(last,false,'auto'); }
   else if(!pcMode){ openPicker(); } else { var s=$('tgsection'); if(s&&s.style.display==='none')toggleTGs(); } }   // hd2.18: on a phone the list is in the picker
 function showLast(d){ lastHeardObj=curTalkerObj||{who:d}; lastHeardAt=Date.now(); paintRx(); }   // hd2: feeds the RX card's LAST HEARD (was the '▌ LAST' text line)
 function curName(){ if(LINKNET[curNet]&&!curTG)return curNet==='ysf'?'Not linked':'Not connected';   // hd2.15: not the catalog's "Unlink" row
@@ -2235,7 +2241,7 @@ function updateSelfcare(){ var sc=$('selfcare'); if(!sc)return; sc.style.display
 function openSelfcareSettings(){ $('bmlock').style.display='none'; showTab('set'); updateSelfcare(); var sc=$('selfcare'); if(sc)sc.scrollIntoView({behavior:reduceMotion()?'auto':'smooth',block:'center'}); var i=$('scpw'); if(i)i.focus(); }
 function selfcareBM(){ var pw=($('scpw').value||'').trim(); if(!pw){$('scmsg').style.color='var(--red)';$('scmsg').textContent='Enter your BrandMeister Hotspot Security password first';return;} $('scbtn').disabled=true; $('scmsg').style.color='var(--mut)'; $('scmsg').textContent='Enabling BrandMeister… (this provisions your bridge — give it a few seconds)'; if(ws&&ws.readyState===1)ws.send(JSON.stringify({cmd:'selfcare_bm',bmpass:pw})); }
 
-function txOn(){ if(ptt)return;
+function txOn(){ if(ptt||tuneGate)return;
   /* ⚠ Do not remove: keying up during the BM/PNW handoff window (bridge process started,
      not yet logged into the real network) used to capture+send audio that silently
      vanished - button shows transmitting, nothing on the network ever hears it, no error
@@ -2485,13 +2491,15 @@ function acquireMic(){ if(!micP){ var p=micP=ensureMic().then(function(ok){retur
 function pttBlockReason(){ var open=!!(ws&&ws.readyState===1);
   if(!wantConnect)return 'Talking is paused';
   if(!open)return 'Reconnecting…';
-  if(!netUp)return LINKNET[curNet]?(!curTG?'Pick a '+linkWord()+' first':linkStale&&!pcMode?'Not linked':'Linking…'):'Network still connecting';
+  if(tuneGate)return 'Switching…';
+  if(!netUp)return LINKNET[curNet]?(!curTG?'Pick a '+linkWord()+' first':(linkStale&&!pcMode)||linkHeld()?'Not linked':'Linking…'):'Network still connecting';
   if($('ptt').disabled)return 'Reconnecting…';   // socket open but no hello yet
   return ''; }
 async function startPress(){
   if(!ctx)return;
   var why=pttBlockReason();
-  if(why&&!pcMode&&wantConnect&&ws&&ws.readyState===1&&!netUp&&LINKNET[curNet]){ toast(curTG?(linkStale?linkName()+" isn't answering. Tap Find to pick another.":'Still linking to '+linkName()+'. Wait a moment.'):'Pick a '+linkWord()+' first'); renderPtt(); return; }   // hd2.24: it said "Talking is paused" here
+  if(tuneGate){ toast(tuneGate==='ask'?'Answer the question on the screen first.':'Switching channel. Wait a moment, then talk.',2500); renderPtt(); return; }
+  if(why&&!pcMode&&wantConnect&&ws&&ws.readyState===1&&!netUp&&LINKNET[curNet]){ toast(curTG?linkHeld()||(linkStale?linkName()+" isn't answering. Tap Find to pick another.":'Still linking to '+linkName()+'. Wait a moment.'):'Pick a '+linkWord()+' first'); renderPtt(); return; }   // hd2.24: it said "Talking is paused" here
   if(why){ toast(why==='Network still connecting'?'Network still connecting - wait a moment and try again':(why==='Reconnecting…'?"Reconnecting… you can't talk until this clears":'Talking is paused — tap Resume monitoring first')); renderPtt(); return; }
   /* T4: someone is on the air (the RX window is live) -> don't key; a second press within 5 s talks over them. Fail-open:
      never blocks when RX isn't live, and never blocks a release. */
@@ -2529,7 +2537,7 @@ function renderPtt(){ var b=$('ptt'); if(!b)return;
   if(ptt){ st='tx'; var s=(now-txStart)/1000, rem=txTot?txTot-s:0; big='TALKING · '; tm=fmtMS(s);
     sm=(tog?'TAP TO STOP':'Let go to listen')+(txTot?(rem<=10?(' · time-out in '+Math.max(0,Math.ceil(rem))+' s'):(' · time-out at '+fmtMS(txTot))):''); }
   else if(micWait){ st='opening'; big='OPENING MIC…'; sm=tog?'Tap again to cancel':'Keep holding'; }
-  else if(why){ st='off'; big=why; sm=why==='Talking is paused'?'Monitoring is off':why==='Not linked'?'Tap Find to pick another':"You can't talk until this clears"; }
+  else if(why){ st='off'; big=why; sm=why==='Talking is paused'?'Monitoring is off':why==='Switching…'?'Wait a moment, then talk':why==='Not linked'?'Tap Find to pick another':"You can't talk until this clears"; }
   else if(pttNote&&now<pttNote.until){ st='note'; big=pttNote.big; sm=pttNote.sm; }
   else if(rxLive&&curTalkerObj&&curTalkerObj.scan){ st='busy'; big='SCAN AUDIO'; sm=(busyArmAt&&now-busyArmAt<BUSY_OVERRIDE_MS)?((tog?'Tap':'Press')+' again to talk on '+cleanName(curName())):('From TG '+curTalkerObj.tg+'. Press twice to talk on your channel'); }
   else if(rxLive){ st='busy'; big='CHANNEL BUSY'; sm=(busyArmAt&&now-busyArmAt<BUSY_OVERRIDE_MS)?((tog?'Tap':'Press')+' again to talk over '+talkerFirst()):('Wait for '+talkerFirst()+', or press twice to talk over'); }
@@ -3143,17 +3151,18 @@ function netOpen(net){ return net==='tgif'||myNets.indexOf(net)>=0; }
 function quickTap(i){ var q=quickSlots()[i]; if(q)chanGo(q.net,q.tg); }
 /* switch network if needed (setNet), then tune once the 'net' answer lands (chanGoRun, from the socket handler) */
 var chanGoS=null, chanGoTO=null;
-function chanGo(net,tg){ tg=Number(tg);
+function chanGo(net,tg,sure){ tg=Number(tg);
   if(keyedRefuse(net===curNet?'channel':'network'))return;
   if(!(ws&&ws.readyState===1)){ toast('Not connected yet. Try again in a moment.',3000); return; }
   if(netHold())return;
-  if(net===curNet){ chanGoS=null; if(Number(curTG)!==tg)doTune(tg); else if(LINKNET[net]&&!netUp&&linkStale){ linkFor=''; doTune(tg); paintLink(); renderPtt(); } return; }   // hd2.24: tapping a node that did not answer tries it again
+  if(net===curNet){ chanGoS=null; if(Number(curTG)!==tg)return doTune(tg); else if(LINKNET[net]&&!netUp&&linkStale){ linkFor=''; doTune(tg); paintLink(); renderPtt(); } return; }   // hd2.24: tapping a node that did not answer tries it again
   if(!netOpen(net)){ if(net==='bm')showBmLocked(); else toast(netLabel(net)+' isn’t turned on for your account.',5000); return; }
-  chanGoS={net:net,tg:tg,t:Date.now()}; clearTimeout(chanGoTO);
+  if(net==='asl'&&!sure&&window.HoldenGriz&&HoldenGriz.before(tg,function(){ chanGo(net,tg,true); }))return true;   // hd2.28: ask before leaving the other network
+  chanGoS={net:net,tg:tg,t:Date.now(),how:sure?'sure':''}; clearTimeout(chanGoTO);
   chanGoTO=setTimeout(function(){ if(chanGoS&&curNet!==chanGoS.net){ chanGoS=null; toast('Couldn’t switch to '+netLabel(net)+'. Try again.',5000); } },15000);
   toast('Switching to '+netLabel(net)+'…',2500); setNet(net); }
 function chanGoRun(){ var g=chanGoS; if(!g||curNet!==g.net)return; chanGoS=null; clearTimeout(chanGoTO);
-  if(Date.now()-g.t>20000||ptt||micWait)return; if(Number(curTG)!==g.tg)doTune(g.tg); }
+  if(Date.now()-g.t>20000||ptt||micWait)return; if(Number(curTG)!==g.tg)doTune(g.tg,false,g.how); }
 /* hd2.24: hello while a tap was still waiting = the connection dropped on the way. Say so; only a new tap tunes. */
 function chanGoCut(){ var g=chanGoS; if(!g)return; chanGoS=null; clearTimeout(chanGoTO); if(curNet===g.net&&Number(curTG)===g.tg)return;
   var n=tgName(g.net,g.tg); toast('The connection dropped. Tap '+(window.HoldenFind?HoldenFind.parse(g.net,n).name:n)+' again.',7000); }
@@ -3367,6 +3376,7 @@ function findConnect(i){ var s=FD.sheet, w=s&&s.ways[i]; if(!w||Date.now()-FD.sh
   tapShield(); closeFind(true); showTab('talk'); try{ $('chanpick').focus({preventScroll:true}); }catch(e){}
   var same=w.net===curNet; chanGo(w.net,w.tg); if(same&&Number(curTG)!==w.tg)toast('Going to '+s.e.name+'…',2500); }
 function tapShield(){ var s=$('fdshield'); s.hidden=false; clearTimeout(s._t); s._t=setTimeout(function(){ s.hidden=true; },500); }
+['touchstart','touchend'].forEach(function(t){ $('fdshield').addEventListener(t,function(e){ e.preventDefault(); },{passive:false}); });   // hd2.28: a touch that outlasts the shield must not come back as a mouse press on what is behind it (the talk button)
 
 $('fdq').addEventListener('input',function(){ FD.lim=25; $('fdbody').scrollTop=0; findAsk(); findPaint(); });
 $('fdq').addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); this.blur(); } });   // the keyboard's Search key only puts the keyboard away
@@ -3389,6 +3399,15 @@ var WHATS_NEW='hd2.24';
 function whatsNewDone(){ try{ localStorage.setItem('hd2_new',WHATS_NEW); }catch(e){} $('whatsnew').hidden=true; }
 (function(){ try{ if(localStorage.getItem('hd2_tour_done')==='1'&&localStorage.getItem('hd2_new')!==WHATS_NEW)$('whatsnew').hidden=false; }catch(e){} })();
 /* ==== FIND-END ==== */
+/* hd2.28: what grizlink.js may use of this page. It asks before AllStar is tuned away from a link (doTune, chanGo); "Listen here" is the normal tune. */
+if(window.HoldenGriz)HoldenGriz.page={ call:function(){ return myCall; }, token:function(f){ return user.getIdToken(!!f); }, tuned:function(){ return curNet==='asl'?Number(curTG)||0:0; },
+  name:function(n){ var t=tgName('asl',n); return t==='TG '+n?'':HoldenFind.parse('asl',t).name; }, can:function(){ return !!(ws&&ws.readyState===1)&&!ptt&&!micWait&&!netWait(); }, note:function(t){ toast(t,6000); },
+  listen:function(n){ if(keyedRefuse('channel'))return; if(!(ws&&ws.readyState===1)){ toast('Not connected yet. Try again in a moment.',3000); return; } if(netHold())return; tapShield(); closeFind(true); showTab('talk'); chanGo('asl',n); },
+  shield:tapShield, hold:function(s){ tuneGate=s||''; renderPtt(); }, held:function(){ paintLink(); renderPtt(); if(window.HoldenASL&&HoldenASL.again)HoldenASL.again(); }, retune:gateTune,
+  left:function(on){ if(curNet==='asl'&&curTG&&on.indexOf(Number(curTG))<0)gateTune(0); } };   // "Leave it and link" is done: the app is on no node now, instead of waiting for the one he left
+/* the tune once more, after he was asked late (the first one was refused). 0 = on no node, but the last one is not forgotten: he didn't tap Unlink */
+function gateTune(n){ if(curNet!=='asl'){ if(n)chanGo('asl',n,true); return; } var k='dmrptt_last_asl', last=null; try{ last=localStorage.getItem(k); }catch(e){}
+  linkFor=''; doTune(n,false,'sure'); if(!n&&last){ try{ localStorage.setItem(k,last); }catch(e){} } paintLink(); renderPtt(); }
 
 
 talkReady=true;

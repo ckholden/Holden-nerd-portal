@@ -1,11 +1,17 @@
 /* grizlink.js (12-25, offline build, NOT live): "Link repeaters" inside Find, KJ7DTS only.
    Top:    are Grizzly and Corbett linked right now, directly, through the hubs or by his own node, and one tap to link them.
-   Below:  his own link hub (node 697846, a junction with no radio), through asl-hub on his server: what is on it, add, remove, time left.
+   Below:  his own link hub, through asl-hub on his server: what is on it, add, remove, time left. The hub is node 697840, the one the app
+           listens and talks through, so the app can be on one of the linked nodes or on none, and closing it keeps the link.
+   Asking: while his node links others, tuning AllStar to some other node would undo that. Gate (below) asks him first. index.html calls it
+           at every tune of AllStar. No answer from the hub in 3 s, or no hub at all: the tune goes ahead as if this file were not here.
+           An answer that comes later still counts: if the relay had to refuse that tune, he is asked then. No talking while a tune waits.
+   Saying: the line over the talk button names what his node links to the one the app is on (Held). For that the hub is asked at most once
+           a minute, only on an AllStar node with the app on the screen, and every 10 minutes when it doesn't answer.
    By phone: the codes for AllStar's phone line, folded away. "Call" is a plain phone link that he taps; it holds the public
            number only (an iPhone refuses * and # in a phone link). It never asks for, keeps or sends the AllStar PIN.
    Opening the screen links nothing. A tap sends one request, never repeated by itself; after a lost answer it asks /status again.
-   Asked:  AllStarLink's public stats API, node numbers only, through asldir.js and its shared 12-a-minute counter; and asl-hub,
-           only while this screen is open, with the sign-in token in the Authorization header.
+   Asked:  AllStarLink's public stats API, node numbers only, through asldir.js and its shared 12-a-minute counter; and asl-hub, only
+           while this screen is open, AllStar is being tuned or is on the Talk screen, with the sign-in token in the Authorization header.
    Rule:   a link button or link code shows only on PROOF that they are not joined: one side's whole network was read, every node
            in it reported, and the other repeater is not in it. Anything less is "can't tell", because a second path between them
            is an audio loop. The hub checks again itself before it links.
@@ -133,12 +139,12 @@
       o.say.push('So there is no link code here. Listen on both, or ask on the air.');
       o.label = 'Unlink, only if you made a link'; o.code = '*1' + CORB; o.act = 'unlink';
     }
-    if (v.ours) o.say.push('One of our own AllStar nodes is on Corbett now too.');
+    if (v.hub) o.say.push('AllStar shows your own node on both of them too.'); else if (v.ours) o.say.push('One of our own AllStar nodes is on Corbett now too.');
     return o;
   }
-  /* ==== the link hub: his own node 697846, through asl-hub on his server. Sends only while the screen is open, one request for one tap.
+  /* ==== the link hub: his own node 697840, through asl-hub on his server. Sends only while the screen is open, one request for one tap.
      After a lost answer it asks /status again and says what that says: it never assumes and never sends a tap twice. ==== */
-  var HUBAPI = 'https://kj7dts-server.tail34c6a5.ts.net/aslhub', FAST = 3000, SLOW = 20000, LATE = 10000, LAG = 300000, MOST = 4;      // LAG = how long AllStar's public page may still show the old links
+  var HUBAPI = 'https://kj7dts-server.tail34c6a5.ts.net/aslhub', FAST = 3000, SLOW = 20000, LATE = 10000, OLD = 45000, LAG = 300000, MOST = 4;      // OLD = an answer older than this is not "now": the phone was asleep. LAG = how long AllStar's public page may still show the old links
   function whole(n) { return typeof n === 'number' && isFinite(n) && Math.floor(n) === n && n > 0; }
   function canLink(n) { return whole(n) && n >= 2000 && n <= 2999999 && n !== 69784 && !(n >= 697840 && n <= 697849); }
   /* an answer this app does not fully understand is no answer */
@@ -150,10 +156,10 @@
     var j = d.job, l = d.last;
     return { now: d.now, ready: d.ready, why: word(d.why), ends: d.ends > 0 ? +d.ends : 0,
       links: d.links.map(function (x) { return { node: x.node, up: x.state === 'up', since: +x.since || 0 }; }),
-      job: j && has(['checking', 'linking', 'done', 'refused'], j.state) ? { rid: String(j.rid), state: j.state, code: word(j.code), nodes: nums(j.nodes), at: +j.at || 0 } : null,
+      job: j && has(['checking', 'linking', 'done', 'refused'], j.state) ? { rid: String(j.rid), state: j.state, code: word(j.code), nodes: nums(j.nodes), at: +j.at || 0, tuned: whole(j.tuned) ? j.tuned : 0 } : null,
       last: l && word(l.code) ? { code: l.code, nodes: nums(l.nodes), at: +l.at || 0 } : null };
   }
-  /* env: {fetch, token(again), now, set, clear, online, visible, change, rid} so the tests can run it with a fake server and a fake clock */
+  /* env: {fetch, token(again), now, set, clear, online, visible, change, rid, tuned() = the node the app is on, name(node)} so the tests can run it with a fake server and a fake clock */
   function Hub(env) {
     var h = { net: 'wait', st: null, at: 0, skew: 0, pend: null, note: null }, live = false, turn = 0, timer = 0, stop = null, asking = false, posts = 0;
     var line = Promise.resolve(), touched = 0, mine = null, gone = {}, spare = null;
@@ -186,9 +192,10 @@
     function on(n) { return h.st.links.some(function (l) { return l.node === n; }); }
     function took(st) {
       var p = h.pend, j = st.job;
-      h.net = 'ok'; h.st = st; h.at = env.now(); h.skew = st.now * 1000 - h.at;
+      h.net = 'ok'; h.st = st; h.at = env.now(); if (Math.abs(st.now * 1000 - h.at - h.skew) > 2000) h.skew = st.now * 1000 - h.at;      // whole seconds and a slow answer must not move the end time to and fro
       if (st.links.length || active()) touched = h.at;
       if (j && spare && j.rid === spare.rid) spare = null;
+      if (j && j.state === 'done' && mine && mine.leave && mine.rid === j.rid && !mine.told) { mine.told = true; if (env.left) env.left(st.links.map(function (l) { return l.node; })); }      // the hub took the app off its node, as he agreed
       if (!p || p.wait) return;
       if (p.kind === 'link') {
         h.pend = null;      // from here on the hub's own job is what counts
@@ -223,25 +230,26 @@
       close: function () { var j = h.st && h.st.job; if (j && !active()) gone[j.rid] = 1; live = false; env.clear(timer); drop(); h.pend = null; h.st = null; },
       look: function () { if (live && !asking && !posts) { env.clear(timer); poll(); } },
       wake: function () { if (live && (env.now() - h.at > FAST || !env.online())) this.look(); },
-      link: function (nodes, hours, force, where) {
+      link: function (nodes, hours, force, where, leave) {      // leave = he said yes to taking the app off its own node first
         nodes = nodes.filter(canLink); if (!nodes.length || nodes.length > MOST) return false;
-        var key = JSON.stringify([nodes, hours, !!force]), rid = spare && spare.key === key && env.now() - spare.at < 120000 ? spare.rid : env.rid();      // the hub may still get the lost one: the same id can't link twice
+        var key = JSON.stringify([nodes, hours, !!force, !!leave]), body, rid = spare && spare.key === key && env.now() - spare.at < 120000 ? spare.rid : env.rid();      // the hub may still get the lost one: the same id can't link twice
         if (h.st && h.st.job) gone[h.st.job.rid] = 1;
         delete gone[rid];
-        if (!act({ kind: 'link', nodes: nodes, hours: hours, rid: rid, key: key, where: where }, '/link', { rid: rid, nodes: nodes, hours: hours, force: !!force })) return false;
-        mine = { rid: rid, nodes: nodes, hours: hours, where: where }; return true;
+        body = { rid: rid, nodes: nodes, hours: hours, force: !!force }; if (leave) body.leave = true;
+        if (!act({ kind: 'link', nodes: nodes, hours: hours, rid: rid, key: key, where: where }, '/link', body)) return false;
+        mine = { rid: rid, nodes: nodes, hours: hours, where: where, force: !!force, leave: !!leave }; return true;
       },
       unlink: function (nodes, where) { if (h.st && h.st.job) gone[h.st.job.rid] = 1; if (mine) gone[mine.rid] = 1; return act({ kind: 'unlink', nodes: nodes || [], all: !nodes, where: where }, '/unlink', nodes ? { nodes: nodes } : { all: true }); },
       extend: function (hours) { return act({ kind: 'extend', nodes: [], hours: hours, where: 'hub' }, '/extend', { hours: hours }); },
       forget: function () { if (h.st && h.st.job) gone[h.st.job.rid] = 1; env.change(); },
       view: function () {
-        var s = h.st, j = s && s.job, now = env.now(), v = { net: h.net, at: h.at, now: now, touched: touched, ready: !!s && s.ready, why: s ? s.why : '', links: {}, list: s ? s.links.map(function (l) { return l.node; }) : [],
-          newest: s ? s.links.reduce(function (a, l) { return Math.max(a, l.since * 1000 - h.skew); }, 0) : 0, ends: s && s.ends ? s.ends * 1000 - h.skew : 0, last: s && s.last ? { code: s.last.code, nodes: s.last.nodes, at: s.last.at * 1000 - h.skew } : null, job: null, busy: active(), note: h.note, pend: null };
+        var s = h.st, j = s && s.job, now = env.now(), v = { net: h.net === 'ok' && now - h.at > OLD ? 'old' : h.net, at: h.at, now: now, touched: touched, ready: !!s && s.ready, why: s ? s.why : '', links: {}, list: s ? s.links.map(function (l) { return l.node; }) : [],
+          newest: s ? s.links.reduce(function (a, l) { return Math.max(a, l.since * 1000 - h.skew); }, 0) : 0, ends: s && s.ends ? s.ends * 1000 - h.skew : 0, last: s && s.last ? { code: s.last.code, nodes: s.last.nodes, at: s.last.at * 1000 - h.skew } : null, job: null, busy: active(), note: h.note, pend: null, tuned: env.tuned ? env.tuned() : 0 };
         if (s) s.links.forEach(function (l) { v.links[l.node] = { up: l.up, since: l.since * 1000 - h.skew }; });
         if (h.pend) v.pend = { kind: h.pend.kind, nodes: h.pend.nodes, all: !!h.pend.all, where: h.pend.where, lost: h.pend.lost, slow: now - h.pend.at > 5000 };
         if (j && (active() || (j.state === 'refused' && !gone[j.rid] && ((mine && mine.rid === j.rid) || s.now - j.at < 120)))) {
           var my = mine && mine.rid === j.rid ? mine : null;
-          v.job = { state: j.state, code: j.code, nodes: j.nodes, at: j.at * 1000 - h.skew, mine: !!my, hours: my ? my.hours : 0, where: my ? my.where : has(j.nodes, GRIZ) && has(j.nodes, CORB) ? 'pair' : 'hub' };
+          v.job = { state: j.state, code: j.code, nodes: j.nodes, at: j.at * 1000 - h.skew, mine: !!my, hours: my ? my.hours : 0, force: !!my && my.force, leave: !!my && my.leave, app: j.code === 'tuned' ? j.tuned || v.tuned : 0, who: j.code !== 'tuned' ? '' : (j.tuned || v.tuned) && env.name ? env.name(j.tuned || v.tuned) : 'another node', where: my ? my.where : has(j.nodes, GRIZ) && has(j.nodes, CORB) ? 'pair' : 'hub' };
         }
         return v;
       }
@@ -252,6 +260,7 @@
   var REFUSE = {
     joined: 'They are already joined another way. Linking again would make an audio loop, so nothing was linked.',
     unknown: 'Not every node could be read, so there may already be another way between them. Two ways make an echo that can lock up repeaters.',
+    tuned: 'Your node can\u2019t do both. Nothing was linked.',
     badnode: 'That node number can\u2019t be linked.', blocked: 'That node is on your do-not-link list.',
     full: 'Your hub holds ' + MOST + ' nodes at most. Remove one first.', cap: 'That is a lot of links in 10 minutes. Wait a few minutes, then try again.',
     off: 'Your hub is switched off. Nothing was linked.', asterisk: 'Your node isn\u2019t running. Nothing was linked.', unregistered: 'AllStar doesn\u2019t see your node right now. Nothing was linked.',
@@ -264,42 +273,47 @@
   };
   var DOWN = { off: ['Switched off', 'It is turned off on your server, so it links nothing.'], asterisk: ['Not running', 'Your node isn\u2019t running on your server.'],
     unregistered: ['AllStar doesn\u2019t see it', 'Your node isn\u2019t signed in to AllStar right now.'], starting: ['Starting up', 'Give it a minute.'], '': ['Not ready', 'It can\u2019t link anything right now.'] };
-  var AWAY = { wait: ['Asking your hub\u2026', ''], lost: ['Can\u2019t reach it', 'Your hub isn\u2019t answering. Any links it has end by themselves when their time is up.'],
+  var AWAY = { wait: ['Asking your hub\u2026', ''], old: ['Asking your hub again\u2026', ''], lost: ['Can\u2019t reach it', 'Your hub isn\u2019t answering. Any links it has end by themselves when their time is up.'],
     nosignal: ['No signal', 'This needs the internet.'], signin: ['Sign in again', 'Your sign-in has run out. Sign out of the app and in again.'], denied: ['Not allowed', 'This sign-in can\u2019t use the hub.'] };
   function clock(ms) { return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
   function left(ends, now) {
     var m = Math.ceil((ends - now) / 60000), h = Math.floor(m / 60);
-    if (m <= 0) return { t: 'Time is up. Your hub is dropping its links.', low: true };
-    return { t: 'Ends at ' + clock(ends) + ' (' + (h ? h + ' h ' : '') + (h && !(m % 60) ? '' : m % 60 + ' min ') + 'left).', low: m <= 15 };
+    if (m <= 0) return { t: 'Time is up. Your hub is dropping its links.', at: 'Time is up. Your hub is dropping its links.', low: true };
+    return { at: 'Ends at ' + clock(ends) + '.', t: 'Ends at ' + clock(ends) + ' (' + (h ? h + ' h ' : '') + (h && !(m % 60) ? '' : m % 60 + ' min ') + 'left).', low: m <= 15 };
   }
   function pairOn(H) { return !!(H.links[GRIZ] && H.links[CORB]); }
   function need(H) { return [GRIZ, CORB].filter(function (n) { return !H.links[n]; }); }
 
   /* The top card: v = what AllStar's public page proves (check), H = the hub's own answer (view), both or either may be missing.
-     btn: 'link' | 'unlink' | 'stop' | 'force' | ''. A phone link code (*3) comes out only when the hub is known not to be in the way. */
+     btn: 'link' | 'unlink' | 'stop' | 'force' | 'leave' | ''. listen: offer "Listen here". end: when it ends; the minutes left are not in the words, a screen reader would read them all again each minute. A phone link code (*3) comes out only when the hub is known not to be in the way. */
   function top(v, H) {
-    var ok = H.net === 'ok', w = v ? words(v) : null, p = H.pend, j = H.job, on = pairOn(H), soon = H.now - Math.max(H.touched, !H.list.length ? 0 : H.ends ? Math.min(H.ends, H.now) : H.now) < LAG, end = H.ends ? [left(H.ends, H.now).t] : [];
+    if (v && v.hub && v.s === 'free') v = { s: 'unknown', why: 'ours', hub: true, ours: v.ours, g: [], c: [], at: v.at };      // our own node on both sides is never "not linked"
+    var ok = H.net === 'ok', w = v ? words(v) : null, p = H.pend, j = H.job, on = pairOn(H), soon = H.now - Math.max(H.touched, !H.list.length ? 0 : H.ends ? Math.min(H.ends, H.now) : H.now) < LAG;
+    function till(c) { c.end = H.ends; return c; }
     function card(cls, head, say, btn) { return { cls: cls, head: head, say: say, btn: btn || '', label: '', code: '', act: '', v: false }; }
     function plain(btn) { var o = { v: true, btn: btn || '' }; Object.keys(w).forEach(function (k) { o[k] = w[k]; }); return o; }
     function bare(o) { o.code = o.label = o.act = ''; return o; }
     if (p && p.kind === 'unlink' && (p.where === 'pair' || (on && (p.all || p.nodes.some(function (n) { return n === GRIZ || n === CORB; }))))) {
-      return p.lost ? card('warn', 'Not sure it unlinked', ['The app lost contact with your hub. It is asking again.'].concat(end), 'unlink') : card('', 'Unlinking\u2026', p.slow ? ['Your hub is slow to answer. Still waiting.'] : []);
+      return p.lost ? till(card('warn', 'Not sure it unlinked', ['The app lost contact with your hub. It is asking again.'], 'unlink')) : card('', 'Unlinking\u2026', p.slow ? ['Your hub is slow to answer. Still waiting.'] : []);
     }
     if (p && p.kind === 'link' && p.where === 'pair' && p.lost) return card('warn', 'Not sure it linked', ['The app lost contact with your hub right after your tap. It is asking again.', 'Don\u2019t link them by phone until it answers.'], 'stop');
+    if (H.net === 'old' && !p && (on || (H.busy && j && j.where === 'pair'))) return card('', 'Checking\u2026', [(on ? 'Your node linked them when the app last looked, at ' + clock(H.at) + '. ' : '') + 'The app is asking your hub again.'], 'unlink');
     if (H.busy && j && j.where === 'pair') {
       if (!ok) return card('warn', 'Lost contact with your hub', ['It was still working on the link. The app is asking again.', 'Don\u2019t link them by phone until it answers.'], 'stop');
       return j.state === 'checking' ? card('', 'Checking for a loop\u2026', ['Your hub makes sure they aren\u2019t already joined another way.'], 'stop') : card('', 'Linking\u2026', ['This can take up to 30 seconds.'], 'stop');
     }
     if (p && p.kind === 'link' && p.where === 'pair') return card('', 'Asking your hub\u2026', p.slow ? ['Your hub is slow to answer. Still waiting.'] : [], 'stop');
     if (on && ok) {
-      if (!H.links[GRIZ].up || !H.links[CORB].up) return card('warn', 'Not linked yet', ['Your node is still trying to reach ' + join([GRIZ, CORB].filter(function (n) { return !H.links[n].up; }).map(function (n) { return n === GRIZ ? 'Grizzly' : 'Corbett'; })) + '.'].concat(end), 'unlink');
+      if (!H.links[GRIZ].up || !H.links[CORB].up) return till(card('warn', 'Not linked yet', ['Your node is still trying to reach ' + join([GRIZ, CORB].filter(function (n) { return !H.links[n].up; }).map(function (n) { return n === GRIZ ? 'Grizzly' : 'Corbett'; })) + '.'], 'unlink'));
       if (v && has(['direct', 'hubs', 'twice'], v.s)) return card('warn', 'Linked twice: audio loop', ['Your node links them, and they are linked ' + (v.s === 'hubs' ? 'through the hubs' : 'directly') + ' too. That can echo or lock up both repeaters.', 'Unlink your node now.'], 'unlink');
-      return card('ok', 'Linked by your node', ['Talk on either one and you are heard on both.', 'To listen or talk here, tune the app to Grizzly or Corbett.'].concat(end), 'unlink');
+      var here = H.links[H.tuned], c = till(card('ok', 'Linked by your node', ['Talk on either one and you are heard on both.' + (here ? ' The app is on ' + (H.tuned === GRIZ ? 'Grizzly' : H.tuned === CORB ? 'Corbett' : 'them') + ' now.' : ''), 'Leaving AllStar or closing the app keeps the link.'], 'unlink'));
+      c.listen = !here; return c;
     }
-    if (on && !(v && v.at > H.at + LAG) && !(H.ends && H.now > H.ends + 60000)) return card('warn', 'Linked by your node at ' + clock(H.at), ['The app can\u2019t reach your hub now, so this may have changed.'].concat(end), '');
-    if (!ok && v && v.hub) return card('warn', 'Linked by your node', ['AllStar shows your node on both. The app can\u2019t reach your hub, so it can\u2019t unlink them from here.', 'The link ends by itself when its time is up.'], '');
+    if (on && !(v && v.at > H.at + LAG) && !(H.ends && H.now > H.ends + 60000)) return till(card('warn', 'Linked by your node at ' + clock(H.at), ['The app can\u2019t reach your hub now, so this may have changed.'], ''));
+    if (!ok && v && v.hub && v.s === 'unknown') return card('warn', 'Can\u2019t tell if they are linked', ['AllStar shows your node on both, so they may be joined already. The app can\u2019t reach your hub to be sure.', 'Don\u2019t link them by phone.']);
     if (ok && j && j.state === 'refused' && j.where === 'pair') {
       if (j.code === 'unknown') { if (!v || v.s === 'free' || v.s === 'unknown') return card('warn', 'Can\u2019t tell if this would make a loop', [REFUSE.unknown], j.mine ? 'force' : ''); }
+      else if (j.code === 'tuned') { if (!v || v.s === 'free' || v.s === 'unknown') return card('warn', 'Your app is on ' + j.who, [REFUSE.tuned], j.mine ? 'leave' : ''); }
       else if (j.code === 'joined') { if (!v || v.at < j.at + 60000) return card('warn', 'Already joined another way', ['Your hub found that they reach each other already. Linking again would make an audio loop, so nothing was linked.']); }
       else { var o = v && v.s === 'free' ? plain(H.ready ? 'link' : '') : w ? plain() : card('', 'Not linked by your node', []); o.cls = 'warn'; o.say = [REFUSE[j.code] || 'Your hub said no. Nothing was linked.'].concat(o.say); return H.list.length > 1 ? bare(o) : o; }
     }
@@ -307,7 +321,7 @@
     if (v.s === 'free') {
       /* AllStar's page runs behind. While the hub has, or may have, a hand in it, an older "not linked" proves nothing */
       if (ok ? H.list.length > 1 && v.at < H.newest + LAG : soon || H.busy || p) return card('warn', 'Can\u2019t tell if they are linked', [ok ? 'Your hub just linked other nodes, and AllStar\u2019s page can be a few minutes behind.' : 'Your hub had links or was just used, and the app can\u2019t reach it now.', 'So the app won\u2019t help link them until it can tell.']);
-      if (!ok) return plain();
+      if (!ok) return H.net === 'old' ? bare(plain()) : plain();
       if (H.busy || p) return bare(plain());
       if (!H.ready) return H.list.length > 1 ? bare(plain()) : plain();
       if (H.list.length + need(H).length > MOST) { var f = plain(); f.say = f.say.concat(['Your hub is full. Remove a node below first.']); return f; }
@@ -317,11 +331,88 @@
       if (H.list.length > 1) return card('warn', 'Can\u2019t tell if they are linked', ['Your hub is in the middle, and its links can\u2019t be followed from here. See your link hub below.']);
       if (H.last && has(H.last.nodes, GRIZ) && has(H.last.nodes, CORB) && H.now - H.last.at < LAG) return card('', 'Your node let go of them', ['That was at ' + clock(H.last.at) + '. AllStar\u2019s page can be a few minutes behind. The app looks again by itself.']);
     }
+    if (ok && v.s === 'unknown' && v.hub) return card('warn', 'Can\u2019t tell if they are linked', ['AllStar shows your node on both, but your hub isn\u2019t linking them now. AllStar\u2019s page can be a few minutes behind. The app looks again by itself.']);
     return H.busy ? bare(plain()) : plain();
+  }
+  /* ==== the question before AllStar is tuned. His node is the app's node: while it links others, tuning it to some other node undoes that.
+     ask(node, go, auto): true = it has taken the tune over, and calls go() at most once, later; false = nothing to ask, tune now.
+     node 0 = he leaves AllStar or taps something on another network: never asked, and a tune still waiting is forgotten.
+     Never in the way: no answer in 3 s, no hub, an answer it can't read, no signal = go. With no hub it doesn't even ask for the next minute.
+     No answer in 3 s is only slow: the look runs on ('late'), and if the relay had to refuse the tune he is asked then.
+     auto = the app itself wants to go back to its last node. That is no reason to ask him or to undo a link: it is left out. ==== */
+  function linked(v) {      // what a tune would undo: everything the hub lists, also what it is just dropping (it has no end any more, but the relay still refuses to tune). The app's own link is never in that list
+    var a = v.net === 'ok' ? v.list.slice() : [];
+    if (v.net === 'ok' && v.busy && v.job && v.job.state === 'linking') v.job.nodes.forEach(function (n) { if (!has(a, n)) a.push(n); });
+    return a;
+  }
+  function Gate(env) {      // env as for Hub, and show(state | null), note(kind, state), can() = the app can tune now. If it has them: hold(state | '') = no talking meanwhile, retune(node), saw(view)
+    var q = null, miss = -1e15, e2 = {}, hub;
+    Object.keys(env).forEach(function (k) { e2[k] = env[k]; }); e2.change = step; hub = Hub(e2);
+    function hold() { if (env.hold) env.hold(q && q.at !== 'late' ? q.at : ''); }
+    function tune(x, node) { if (env.retune) env.retune(node); else if (node === x.node) x.go(); }
+    function end(go) { var x = q; q = null; env.clear(x.t); hub.close(); hold(); if (x.at === 'ask' || x.at === 'drop') env.show(null); if (go) { if (x.late) tune(x, x.node); else x.go(); } }
+    function late() { var x = q; q = null; hold(); x.go(); if (q) return; q = x; x.at = 'late'; x.late = true; x.sent = env.now(); }      // the tune goes out, the look goes on
+    function step() {
+      if (!q) return;
+      var v = hub.view(), on = linked(v), x = q;
+      if (env.saw && v.net === 'ok') env.saw(v);
+      if (q.at === 'look' || q.at === 'late') {
+        if (v.net === 'wait') return;
+        if (v.net !== 'ok') { miss = env.now(); end(!q.late); return; }
+        if (!on.length || has(on, q.node)) { end(!q.late); return; }
+        q.on = on; env.clear(q.t); if (q.auto) { end(false); if (x.late) tune(x, 0); env.note('auto', x); return; }
+        if (q.late && !env.can()) { if (env.now() - q.sent < 20000) q.t = env.set(step, 1000); else { end(false); env.note('refused', x); } return; }      // still changing network
+        q.at = 'ask'; hold();
+      } else {
+        if (on.length) q.on = on;
+        if (q.at === 'drop' && v.net === 'ok' && !on.length) { end(true); return; }
+        if (q.at === 'drop' && v.note) { q.at = 'ask'; q.bad = true; hold(); }
+      }
+      env.show({ at: q.at, node: q.node, on: q.on, bad: q.bad, lost: !!(v.pend && (v.pend.lost || v.pend.slow)) });
+    }
+    return {
+      ask: function (node, go, auto) {
+        if (q && q.at !== 'look' && q.at !== 'late') { if (auto) return true; if (!node) return false; }      // he is being asked right now
+        if (q) end(false);      // the newest tap counts
+        if (!node || !env.online() || env.now() - miss < 60000) return false;
+        q = { at: 'look', node: node, go: go, auto: !!auto, on: [], bad: false, late: false, was: env.tuned ? env.tuned() : 0 }; q.t = env.set(late, 3000);
+        hold(); hub.open(); return true;
+      },
+      yes: function () {
+        if (!q || q.at !== 'ask') return;
+        if (!env.can()) { env.note('cant', q); return; }      // never unlink for a switch that can't follow
+        var v = hub.view(); if (v.net === 'ok' && !linked(v).length) { end(true); return; }
+        q.at = 'drop'; q.bad = false; hold(); if (!hub.unlink(null, 'gate')) { q.at = 'ask'; q.bad = true; hold(); step(); }
+      },
+      no: function () {
+        if (!q) return; var x = q, back = has(x.on, x.was) ? x.was : 0; end(false);
+        if (x.late && x.at === 'ask') { tune(x, back); env.note(back ? 'back' : 'none', x); }      // asked late: the app had left its node already
+        else env.note(x.at === 'drop' ? 'left' : 'kept', x);
+      }
+    };
+  }
+  /* ==== what his node links, for the words on the Talk screen: where his voice goes, and why another node was refused. saw() takes every answer
+     the card or the question gets; ask(node) looks itself when the last one is old -> {nodes: the others, sure} or null = nothing, or nobody knows. ==== */
+  function Held(env) {      // env as for Hub, and held() = it changed
+    var last = null, off = -1e15, going = null, done = null, t = 0, e2 = {}, hub;
+    Object.keys(env).forEach(function (k) { e2[k] = env[k]; }); hub = Hub(e2);
+    e2.change = function () { var v = hub.view(); if (!done || v.net === 'wait') return; if (v.net === 'ok') me.saw(v); else off = env.now(); over(); };
+    function over() { var f = done; done = null; env.clear(t); hub.close(); if (f) f(); }
+    var me = {
+      saw: function (v) { var was = last && last.list.join(); off = -1e15; last = { list: linked(v), ends: v.ends, at: v.at }; if (was !== last.list.join() && env.held) env.held(); },
+      list: function () { return last && !(last.ends && env.now() > last.ends + 60000) ? last.list : []; },
+      ask: function (node) {
+        function out() { var l = me.list(), o = l.filter(function (n) { return n !== node; }); return has(l, node) && o.length ? { nodes: o, sure: env.now() - last.at <= OLD } : null; }
+        if ((last && env.now() - last.at <= OLD) || !env.online() || env.now() - off < (me.list().length ? 50000 : 600000)) return Promise.resolve(out());
+        if (!going) going = new Promise(function (ok) { done = ok; t = env.set(over, 3000); hub.open(); }).then(function () { going = null; });
+        return going.then(out);
+      }
+    };
+    return me;
   }
   function allowed(call) { return has(WHO, String(call || '').toUpperCase()); }
 
-  root.HoldenGriz = { check: check, look: look, words: words, allowed: allowed, hub: Hub, top: top, clean: clean, canLink: canLink, left: left, button: function () {}, close: function () {} };
+  root.HoldenGriz = { check: check, look: look, words: words, allowed: allowed, hub: Hub, top: top, clean: clean, canLink: canLink, left: left, gate: Gate, holds: Held, page: null, before: function () { return false; }, button: function () {}, close: function () {} };
   if (!root.document) return;
 
   /* ==== the screen ==== */
@@ -347,6 +438,8 @@
     '#gzq{display:block;box-sizing:border-box;width:100%;min-height:52px;margin:6px 0 0;padding:8px 12px;font-size:18px}.gzadd>label{display:block;font-size:18px;font-weight:700}.gzadd{margin-top:12px;padding-top:12px;border-top:1px solid var(--bd)}',
     '.gzd{margin:12px auto 0}.gzd summary{min-height:48px;display:flex;align-items:center;gap:8px;font-size:18px;font-weight:700;color:var(--sky);cursor:pointer;list-style:none}.gzd summary::-webkit-details-marker{display:none}.gzd summary:before{content:"\\203A";font-size:26px;width:16px}.gzd[open] summary:before{transform:rotate(90deg)}',
     '.gzs{margin:14px auto 0;padding:0;list-style:none;counter-reset:s}.gzs li{counter-increment:s;padding:10px 0 10px 34px;border-top:1px solid var(--bd);position:relative;font-size:18px;line-height:1.35}',
+    '#gzask{position:fixed;left:0;right:0;top:0;bottom:0;z-index:97;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:16px;overflow-y:auto}#gzask .gzc{width:100%;max-width:420px;margin:auto;box-sizing:border-box}',
+    '#gzask p{margin:10px 0 0;font-size:18px;line-height:1.35;overflow-wrap:anywhere}#gzask p.w{color:var(--amber);font-weight:700}#gzask .gzw{display:block;width:100%;min-height:60px;margin:14px 0 0;font-size:19px}#gzask .gzred{border:2px solid var(--red);color:var(--tx)}',
     '.gzs li:before{content:counter(s);position:absolute;left:4px;font-weight:800;color:var(--sky)}.gzs b{display:block;font-family:var(--mono);font-size:clamp(32px,10vw,44px);line-height:1.15}'].join('\n');
   function add(host, tag, cls, text) { var e = doc.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; if (tag === 'button') e.type = 'button'; if (host) host.appendChild(e); return e; }
   function btn(host, cls, text, go, key) { var b = add(host, 'button', 'b gzw' + (cls ? ' ' + cls : ''), text); b.onclick = go; if (key) b.dataset.k = key; return b; }
@@ -355,6 +448,8 @@
   function online() { return root.navigator.onLine !== false; }
   function spell(code) { return code.replace('*', 'star ').replace(/\d/g, '$& ').trim(); }
   function name(n) { return NAME[n] || 'Node ' + n; }
+  function plain(n) { return n === GRIZ ? 'Grizzly' : n === CORB ? 'Corbett' : NAME[n] || page('name', n) || 'node ' + n; }      // inside a sentence
+  function page(what, x) { var P = root.HoldenGriz.page; return P && P[what] ? P[what](x) : null; }      // what index.html lends us: {call, token, tuned, name, can, note, listen}
   function hrs(h) { return h + (h === 1 ? ' hour' : ' hours'); }
 
   function run() {
@@ -366,10 +461,11 @@
   function fresh() { return S.v && online() && Date.now() - S.at < HOLD; }      // an old answer must not leave a link code on the screen
   function step(u, text, code) { var l = add(u, 'li', '', text), b; if (code) { b = add(l, 'b', '', code); b.setAttribute('aria-hidden', 'true'); add(l, 'span', 'sr', spell(code)); } return l; }
 
-  /* how long: 1, 4 or 12 hours. go = the button whose words follow the choice */
+  /* how long: 1, 4 or 12 hours. go = the button whose words follow the choice. The hub never shortens the time it already has, so then the words say that time */
+  function longer(h) { return h.list.length && h.ends > h.now + S.hours * 3600000 ? clock(h.ends) : ''; }
   function hours(host, legend, go) {
-    var f = add(host, 'fieldset', 'gzhr'), d; add(f, 'legend', '', legend); d = add(f, 'div');
-    function mark() { Array.prototype.forEach.call(d.children, function (l) { l.className = l.firstChild.checked ? 'on' : ''; }); go().textContent = 'Link for ' + hrs(S.hours); }
+    var f = add(host, 'fieldset', 'gzhr'), d, more = add(host, 'p', 'gzm'); add(f, 'legend', '', legend); d = add(f, 'div'); more.setAttribute('role', 'status');
+    function mark() { Array.prototype.forEach.call(d.children, function (l) { l.className = l.firstChild.checked ? 'on' : ''; }); var t = longer(H.view()); go().textContent = t ? 'Link until ' + t : 'Link for ' + hrs(S.hours); put(more, t ? 'Your hub already runs until ' + t + ', and linking doesn\u2019t shorten that. To end sooner, change the time after linking.' : ''); more.hidden = !t; }
     [1, 4, 12].forEach(function (h) { var l = add(d, 'label'), i = add(l, 'input'); i.type = 'radio'; i.name = 'gzhours'; i.checked = S.hours === h; i.dataset.k = 'h' + h; l.appendChild(doc.createTextNode(hrs(h))); i.onchange = function () { S.hours = h; mark(); }; });
     return mark;
   }
@@ -383,14 +479,18 @@
   function paint() {
     if (!S) return;
     var now = Date.now(), wait = now - S.tried < AGAIN, h = H.view(), v = fresh() ? S.v : null, o = top(v, h), ready = h.net === 'ok' && h.ready;
+    if (h.net === 'ok') holds().saw(h);
     put(E.again, S.busy ? 'Checking\u2026' : wait ? 'Just checked' : 'Check again'); E.again.disabled = S.busy || !online() || wait;
     if (S.ask && !(o && o.btn === 'link')) S.ask = false;
     paintPair(o, h); paintPhone(o, h, ready); paintHub(h, ready); paintAdd(h, ready);
   }
   function paintPair(o, h) {
-    var key = JSON.stringify([o, o && o.v ? S.at : 0, S.busy && !o, online(), S.ask, h.note, S.ask && h.list]), c = E.card;
-    if (key === S.key) return;
-    S.key = key;
+    var l = o && o.end ? left(o.end, h.now) : null, c = E.card, key; if (o) delete o.end;
+    key = JSON.stringify([o, l && l.at, o && o.v ? S.at : 0, S.busy && !o, online(), S.ask, h.note, S.ask && [h.list, longer(h)]]);
+    if (key !== S.key) { S.key = key; drawPair(o, h, l, c); }
+    if (E.ends && l) { put(E.ends, l.t); E.ends.className = l.low ? 'w' : ''; }      // the minutes left, in place
+  }
+  function drawPair(o, h, l, c) {
     keep(c, function () {
       c.textContent = ''; c.className = 'gzc ' + (o ? o.cls : '');
       var t = o ? o.head : S.busy ? 'Checking\u2026' : online() ? 'Check again to see' : 'No signal', say = o ? o.say : [], b, mark;
@@ -400,7 +500,7 @@
         say = say.slice(); if (others.length) say.push('It also joins what is on your hub now: ' + join(others.map(name)) + '.');
       }
       add(c, 'h3', '', t).tabIndex = -1;
-      say.forEach(function (x) { add(c, 'p', '', x); });
+      say.forEach(function (x) { add(c, 'p', '', x); }); E.ends = l && !S.ask ? add(c, 'p') : null;
       if (h.note && h.note.where === 'pair') add(c, 'p', 'w', NOTE[h.note.k]);
       if (!o && !S.busy) add(c, 'p', '', online() ? 'The last check is too old to trust.' : 'This needs the internet.');
       if (S.ask) {
@@ -408,19 +508,20 @@
         b = btn(c, 'go gzbig', '', function () { S.ask = false; if (!H.link(need(H.view()), S.hours, false, 'pair')) paint(); }, 'go'); mark();
         btn(c, '', 'Cancel', function () { S.ask = false; paint(); }, 'no');
       } else if (o && o.btn === 'link') btn(c, 'go gzbig', 'Link', function () { S.ask = true; S.hours = 4; paint(); focus(E.card.querySelector('h3')); }, 'link');
-      else if (o && o.btn === 'unlink') btn(c, 'gzbig gzred', 'Unlink', function () { H.unlink([GRIZ, CORB], 'pair'); }, 'unlink');
+      else if (o && o.btn === 'unlink') { if (o.listen && root.HoldenGriz.page) btn(c, 'gzbig', 'Listen here', function () { page('listen', CORB); }, 'listen'); btn(c, 'gzbig gzred', 'Unlink', function () { H.unlink([GRIZ, CORB], 'pair'); }, 'unlink'); }
       else if (o && o.btn === 'stop') btn(c, 'gzred', 'Stop', function () { var x = h.busy && h.job ? h.job : h.pend; H.unlink(x ? x.nodes : [GRIZ, CORB], 'pair'); }, 'stop');      // only what this tap asked for: a node that was there before stays
-      else if (o && o.btn === 'force') force(c, h, 'pair');
+      else if (o && (o.btn === 'force' || o.btn === 'leave')) force(c, h, 'pair');
       if (o && o.v) add(c, 'p', 'm', 'Checked ' + clock(S.at) + '. AllStar\u2019s status can be a minute or two behind.');
-      put(E.sr, t + (say.length ? '. ' + say.join(' ') : '') + (h.note && h.note.where === 'pair' ? ' ' + NOTE[h.note.k] : ''));
+      put(E.sr, t + (say.length ? (/\u2026$/.test(t) ? ' ' : '. ') + say.join(' ') : '') + (l && !S.ask ? ' ' + l.at : '') + (h.note && h.note.where === 'pair' ? ' ' + NOTE[h.note.k] : ''));
     });
   }
   function force(c, h, where) {      // the second, plain question. The nodes and hours are the ones he asked for
-    var j = h.job; add(c, 'p', '', 'Link anyway?');
-    btn(c, 'gzred', 'Link anyway', function () { H.link(j.nodes, j.hours, true, where); }, 'force'); btn(c, '', 'Don\u2019t link', H.forget, 'no');
+    var j = h.job, off = j.code === 'tuned';      // a yes he gave before stays a yes: the hub may come back with the other question
+    add(c, 'p', '', off ? 'Leave it and link?' : 'Link anyway?');
+    btn(c, 'gzred', off ? 'Leave it and link' : 'Link anyway', function () { H.link(j.nodes, j.hours, j.force || !off, where, j.leave || off); }, 'force'); btn(c, '', 'Don\u2019t link', H.forget, 'no');
   }
   function paintPhone(w, h, ready) {
-    var key = w && w.code ? w.code + w.label : '', gone = !ready && h.net !== 'wait';
+    var key = w && w.code ? w.code + w.label : '', gone = !ready && h.net !== 'wait' && h.net !== 'old';
     if (gone !== S.gone) { S.gone = gone; E.how.open = gone; }      // by itself only when the hub can't do it
     E.how.hidden = !key;
     if (key === S.how) return;
@@ -439,14 +540,14 @@
   var LAST = { loop: 'A second way round showed up, so your hub dropped ', time: 'Time ran out, so your hub dropped ', off: 'Your hub was switched off and dropped ', restart: 'Your hub restarted and dropped ' };
   function paintHub(h, ready) {
     var c = E.hub, ok = h.net === 'ok', p = h.pend, j = h.job && h.job.where === 'hub' ? h.job : null, n = h.list.length, up = h.list.filter(function (x) { return h.links[x].up; }).length, t, say = [], cls = '', warn = '', l = h.ends && n ? left(h.ends, h.now) : null;
-    if (!ok) { t = AWAY[h.net]; cls = h.net === 'wait' ? '' : 'warn'; say = t[1] ? [t[1]] : []; t = t[0]; if (n) say.push('Last seen on it at ' + clock(h.at) + ': ' + join(h.list.map(name)) + '.'); }
+    if (!ok) { t = AWAY[h.net]; cls = h.net === 'wait' || h.net === 'old' ? '' : 'warn'; say = t[1] ? [t[1]] : []; t = t[0]; if (n) say.push('Last seen on it at ' + clock(h.at) + ': ' + join(h.list.map(name)) + '.'); }
     else if (!h.ready) { t = DOWN[h.why] || DOWN['']; cls = 'warn'; say = [t[1]]; t = t[0]; }
-    else { t = !n ? 'Ready. Nothing linked.' : up < n ? up + ' of ' + n + ' linked so far' : n + (n === 1 ? ' node linked' : ' nodes linked'); if (n === 1 && up) say.push('One node alone is joined to nothing. Add another.'); }
+    else { t = !n ? 'Ready. Nothing linked.' : up < n ? up + ' of ' + n + ' linked so far' : n + (n === 1 ? ' node linked' : ' nodes linked'); if (n === 1 && up) say.push('One node alone is joined to nothing. Add another.'); else if (n && !pairOn(h)) say.push('Leaving AllStar or closing the app keeps the link.'); }
     if (p && p.kind === 'link' && p.where === 'hub') { t = p.lost ? 'Not sure it linked' : 'Asking your hub\u2026'; say = p.lost ? ['The app lost contact right after your tap. It is asking again.'] : p.slow ? ['Your hub is slow to answer. Still waiting.'] : []; }
     else if (ok && h.busy && j) { t = j.state === 'checking' ? 'Checking for a loop\u2026' : 'Linking\u2026'; say = [join(j.nodes.map(name)) + (j.state === 'linking' ? '. This can take up to 30 seconds.' : '.')]; }
     else if (p && p.kind === 'unlink') { t = p.lost ? 'Not sure it unlinked' : 'Unlinking\u2026'; if (p.lost) say = ['The app lost contact with your hub. It is asking again.']; }
     if (h.note && h.note.where === 'hub') warn = NOTE[h.note.k];
-    else if (ok && j && j.state === 'refused') { warn = join(j.nodes.map(name)) + ': ' + (j.code === 'unknown' ? 'can\u2019t tell if this would make a loop.' : REFUSE[j.code] || 'Your hub said no. Nothing was linked.'); }
+    else if (ok && j && j.state === 'refused') { warn = join(j.nodes.map(name)) + ': ' + (j.code === 'unknown' ? 'can\u2019t tell if this would make a loop.' : j.code === 'tuned' ? 'your app is on ' + j.who + '.' : REFUSE[j.code] || 'Your hub said no. Nothing was linked.'); }
     else if (ok && h.last && LAST[h.last.code] && h.now - h.last.at < 43200000 && !h.busy && h.last.at > h.newest) warn = LAST[h.last.code] + (join(h.last.nodes.map(name)) || 'its links') + ' at ' + clock(h.last.at) + '.';
     var key = JSON.stringify([t, say, cls, warn, ok, h.busy, h.links, h.list.map(name), !!l, p && [p.kind, p.nodes, p.all, p.lost], j, S.more, h.net]);
     if (key !== S.hkey) {
@@ -454,7 +555,7 @@
       keep(c, function () {
         c.textContent = ''; c.className = 'gzc ' + cls; add(c, 'h3', '', t).tabIndex = -1;
         say.forEach(function (x) { add(c, 'p', '', x); }); if (warn) add(c, 'p', 'w', warn);
-        if (ok && j && j.state === 'refused' && j.code === 'unknown' && j.mine) { add(c, 'p', '', REFUSE.unknown); force(c, h, 'hub'); }
+        if (ok && j && j.state === 'refused' && (j.code === 'unknown' || j.code === 'tuned') && j.mine) { add(c, 'p', '', REFUSE[j.code]); force(c, h, 'hub'); }
         if (ok && h.busy && j) btn(c, 'gzred', 'Stop', function () { H.unlink(j.nodes, 'hub'); }, 'stop');
         var off = !!(p && p.kind === 'unlink' && !p.lost), u = n && ok ? add(c, 'ul', 'gzl') : null;
         if (u) h.list.forEach(function (x) {
@@ -465,8 +566,8 @@
         E.left = l ? add(c, 'p') : null;
         if (l && ok) {
           if (S.more) { var f = add(c, 'fieldset', 'gzhr'), d2; add(f, 'legend', '', 'From now, keep it linked for:'); d2 = add(f, 'div');
-            [1, 4, 12].forEach(function (x) { var b = add(d2, 'button', 'b', hrs(x)); b.dataset.k = 'x' + x; b.disabled = !!p; b.onclick = function () { S.more = false; H.extend(x); }; }); }
-          else btn(c, '', 'Extend or change the time', function () { S.more = true; paint(); focus(E.hub.querySelector('[data-k="x1"]')); }, 'more').disabled = !!p;
+            [1, 4, 12].forEach(function (x) { var b = add(d2, 'button', 'b', hrs(x)); b.dataset.k = 'x' + x; b.disabled = !!p; b.onclick = function () { if (Date.now() - S.moreAt < 350) return; S.more = false; H.extend(x); }; }); }      // a tap in the first 0.35 s was the second half of a double tap
+          else btn(c, '', 'Extend or change the time', function () { S.more = true; S.moreAt = Date.now(); paint(); focus(E.hub.querySelector('[data-k="x1"]')); }, 'more').disabled = !!p;
         }
         if (u) btn(c, 'gzred', 'Unlink all', function () { H.unlink(null, 'hub'); }, 'all').disabled = off;
         if (h.net === 'lost') btn(c, '', 'Try your hub again', function () { H.look(); }, 'try');
@@ -474,13 +575,14 @@
       });
     }
     if (E.left && l) { put(E.left, l.t); E.left.className = l.low ? 'w' : ''; }
-    if (ok && h.list.some(function (x) { return !NAME[x]; })) learn();
+    if (ok && known(h).some(function (x) { return !NAME[x]; })) learn();
   }
   function rowName(r) { return root.HoldenFind ? root.HoldenFind.fromAsl(r).name : [r.city, r.call].filter(Boolean).join(' '); }
   var LIST = 'asldir.txt?v=20261223';
-  function learn() {      // names for nodes that are on the hub already: our own copy of the public list, nothing is asked outside
+  function known(h) { return h.job && h.job.app ? h.list.concat(h.job.app) : h.list; }
+  function learn() {      // names for nodes that are on the hub already, or that the app is on: our own copy of the public list, nothing is asked outside
     if (S.names || !root.HoldenASL) return; S.names = true; var my = S;
-    root.HoldenASL.load(LIST).then(function (all) { if (S !== my) return; H.view().list.forEach(function (n) { if (!NAME[n]) all.forEach(function (r) { if (r.node === n) NAME[n] = rowName(r); }); }); paint(); }, function () { /* numbers do */ });
+    root.HoldenASL.load(LIST).then(function (all) { if (S !== my) return; known(H.view()).forEach(function (n) { if (!NAME[n]) all.forEach(function (r) { var x = rowName(r), c = String(r.city || '').split(',')[0]; if (r.node === n) NAME[n] = x.indexOf(c) < 0 ? x + ' ' + c : x; }); }); paint(); }, function () { /* numbers do */ });
   }
 
   /* ---- add a node. It keeps its own elements, so a new status never takes the words he is typing ---- */
@@ -488,7 +590,7 @@
     var can = ready && !h.busy && !h.pend && h.list.length < MOST;
     E.addb.hidden = !can || S.add; E.add.hidden = !can || !S.add;
     if (can && S.pick && h.links[S.pick.node]) { S.pick = null; S.add = false; E.q.value = ''; E.addb.hidden = false; E.add.hidden = true; }
-    var key = JSON.stringify([S.pick, h.list, S.add]); if (key === S.akey) return; S.akey = key;
+    var key = JSON.stringify([S.pick, h.list, S.add, S.pick && longer(h)]); if (key === S.akey) return; S.akey = key;
     keep(E.pick, function () {
       var x = S.pick, b, mark; E.pick.textContent = ''; E.find.hidden = !!x; if (!x) return;
       add(E.pick, 'h3', '', x.name).tabIndex = -1; add(E.pick, 'p', 'm', [x.name.indexOf(x.place) < 0 && x.place, 'Node ' + x.node].filter(Boolean).join(' \u00B7 ')); add(E.pick, 'p', '', x.say);
@@ -521,7 +623,7 @@
 
   function tick(e) { if (!S || doc.hidden) return; var back = e && e.type !== undefined, busy = S.v && S.v.why === 'busy'; if (back) H.wake(); if (Date.now() - S.tried > (back || busy ? AGAIN : EVERY)) run(); else paint(); }      // back from the call: look again
   function build() {
-    var t, s; add(doc.head, 'style', '', CSS);
+    var t, s; style();
     box = add(null, 'div'); box.id = 'griz'; box.hidden = true; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'gzh');
     t = add(add(box, 'div', 'fdtop'), 'div', 'fdhd'); t.style.marginBottom = '0';
     s = add(t, 'button', 'gzback', '\u2039'); s.setAttribute('aria-label', 'Back'); s.onclick = back;
@@ -541,14 +643,60 @@
     E.res = add(E.find, 'div'); btn(E.find, '', 'Close', function () { S.add = false; E.q.value = ''; search(); paint(); focus(E.addb); }); E.pick = add(E.add, 'div');
     add(s, 'p', 'm', 'Grizzly 147.040 / 440.550 (K7RPT). Corbett 145.410 (N7LF). Opening this screen links nothing and calls nobody.');
     doc.body.appendChild(box);
-    H = Hub({ fetch: function (u, o) { return root.fetch(u, o); }, token: function (f) { return token ? token(f) : null; }, now: function () { return Date.now(); }, set: function (f, ms) { return root.setTimeout(f, ms); }, clear: function (t) { root.clearTimeout(t); },
-      online: online, visible: function () { return !doc.hidden; }, change: paint, rid: rid });
+    H = Hub(real(function (f) { return token ? token(f) : null; }, paint));
     root.addEventListener('offline', tick); root.addEventListener('online', tick); doc.addEventListener('visibilitychange', tick);
   }
+  function real(tok, change) {
+    return { fetch: function (u, o) { return root.fetch(u, o); }, token: tok, now: function () { return Date.now(); }, set: function (f, ms) { return root.setTimeout(f, ms); }, clear: function (t) { root.clearTimeout(t); },
+      online: online, visible: function () { return !doc.hidden; }, change: change, rid: rid, tuned: function () { return page('tuned') || 0; }, name: plain, left: function (on) { page('left', on); } };
+  }
+  var styled = false; function style() { if (!styled) add(doc.head, 'style', '', CSS); styled = true; }
+
+  /* ---- the question before AllStar is tuned, over whatever is on the screen ---- */
+  var gate = null, qbox = null, qwas = null, qkey = '';
+  var SAID = { back: function (q) { return 'Link kept. The app is back on ' + plain(q.was) + '.'; }, none: function () { return 'Link kept. The app is on no AllStar node now.'; }, refused: refused,
+    kept: function () { return 'Link kept. The app stayed where it was.'; }, left: function () { return 'The app stayed where it was. To see if they are still linked: Find, Link repeaters.'; }, cant: function () { return 'The app can\u2019t switch right now, so nothing was unlinked. Try again in a moment.'; },
+    auto: function (q) { return 'Your node is linking ' + join(q.on.map(plain)) + ', so the app didn\u2019t go back to ' + plain(q.node) + '.'; } };
+  function ask(s) {
+    var key = s ? JSON.stringify(s) : '', c, t; if (key === qkey) return; qkey = key;
+    if (!s) { if (qbox) { page('shield'); qbox.remove(); qbox = null; if (qwas && qwas.isConnected) focus(qwas); qwas = null; } return; }
+    if (!qbox) {
+      style(); qwas = doc.activeElement; if (qwas && qwas.blur) qwas.blur();
+      qbox = add(doc.body, 'div'); qbox.id = 'gzask'; c = add(qbox, 'div', 'gzc warn'); c.setAttribute('role', 'alertdialog'); c.setAttribute('aria-modal', 'true'); c.setAttribute('aria-labelledby', 'gzat'); c.setAttribute('aria-describedby', 'gzap');
+    }
+    c = qbox.firstChild; c.textContent = ''; qbox.at = Date.now();
+    t = add(c, 'h3', '', s.at === 'drop' ? 'Unlinking\u2026' : 'Your node is linking ' + join(s.on.map(plain)) + '.'); t.id = 'gzat'; t.tabIndex = -1;
+    if (s.bad) add(c, 'p', 'w', 'Unlinking didn\u2019t go through. Still linked.');
+    add(c, 'p', '', s.at === 'drop' ? s.lost ? 'Your hub is slow to answer. Still waiting. The app switches only when they are unlinked.' : 'Then the app switches to ' + plain(s.node) + '.' : 'Switching to ' + plain(s.node) + ' unlinks ' + (s.on.length > 1 ? 'them.' : 'it.')).id = 'gzap';
+    if (s.at === 'ask') { btn(c, 'gzred', 'Unlink and switch', function () { if (Date.now() - qbox.at > 350) gate.yes(); }, 'yes'); btn(c, 'go', 'Keep the link', gate.no, 'keep'); }      // a tap in the first 0.35 s was meant for what was here before
+    else if (s.lost) btn(c, '', 'Stop waiting', gate.no, 'keep');
+    focus(t);      // the heading, not a button: a held Enter key must not unlink
+  }
+  function refused(q) { return 'Your node is linking ' + join(q.on.map(plain)) + ', so it can\u2019t go to ' + plain(q.node) + '.'; }
+  var held = null;
+  function holds() { if (!held) { var e = real(function (f) { return page('token', f); }, null); e.held = function () { page('held'); }; held = Held(e); } return held; }
+  root.HoldenGriz.held = function (node) { return allowed(page('call')) ? holds().ask(node).then(function (x) { return x && { names: join(x.nodes.map(plain)), many: x.nodes.length > 1, sure: x.sure }; }) : Promise.resolve(null); };
+  root.HoldenGriz.why = function (node) { var l = held && allowed(page('call')) ? held.list() : []; return l.length && !has(l, node) ? refused({ on: l, node: node }) + ' To hear them: Find, Link repeaters.' : ''; };
+  root.HoldenGriz.holding = function () { return !!(held && allowed(page('call')) && held.list().length); };      // as far as this page knows, his node links something
+  /* index.html calls this before every tune of AllStar. true = wait, go() comes later or never */
+  root.HoldenGriz.before = function (node, go, auto) {
+    if (!allowed(page('call'))) return false;
+    if (!gate) { var e = real(function (f) { return page('token', f); }, null); e.show = ask; e.can = function () { return !!page('can'); }; e.hold = function (x) { page('hold', x); }; e.retune = function (n) { page('retune', n); }; e.saw = function (v) { holds().saw(v); }; e.note = function (k, q) { page('note', SAID[k](q)); }; gate = Gate(e); }
+    return gate.ask(node, go, auto);
+  };
+
   function rid() { var a = new Uint8Array(12), s = 'app-'; root.crypto.getRandomValues(a); a.forEach(function (x) { s += ('0' + x.toString(16)).slice(-2); }); return s; }
-  function open() { S = { v: null, at: 0, tried: 0, busy: false, key: null, hkey: null, akey: null, how: null, gone: null, ask: false, hours: 4, more: false, add: false, pick: null, typed: 0, names: false }; E.q.value = ''; E.res.textContent = ''; box.hidden = false; focus(E.h); clearInterval(timer); timer = setInterval(tick, 5000); H.open(); run(); }
-  function close() { if (!S) return; S = null; H.close(); clearInterval(timer); box.hidden = true; [E.card, E.steps, E.hub, E.pick, E.res, E.sr, E.sr2].forEach(function (e) { e.textContent = ''; }); E.left = null; }
+  function open() { S = { v: null, at: 0, tried: 0, busy: false, key: null, hkey: null, akey: null, how: null, gone: null, ask: false, hours: 4, more: false, moreAt: 0, add: false, pick: null, typed: 0, names: false }; E.q.value = ''; E.res.textContent = ''; box.hidden = false; focus(E.h); clearInterval(timer); timer = setInterval(tick, 5000); H.open(); run(); }
+  function close() { if (!S) return; S = null; H.close(); clearInterval(timer); box.hidden = true; [E.card, E.steps, E.hub, E.pick, E.res, E.sr, E.sr2].forEach(function (e) { e.textContent = ''; }); E.left = E.ends = null; }
   function back() { close(); var g = doc.querySelector('[data-fk="griz"]'); if (g) focus(g); }
+  doc.addEventListener('keydown', function (e) {      // the question first of all: no key reaches the page behind it (the space bar talks there)
+    if (!qbox) return;
+    e.stopImmediatePropagation();
+    if (e.key === 'Escape') { e.preventDefault(); if (!e.repeat) gate.no(); return; }
+    var f = qbox.querySelectorAll('button'), c = doc.activeElement;
+    if (e.key === 'Tab') { e.preventDefault(); if (f.length) f[c === f[0] || (e.shiftKey && c !== f[f.length - 1]) ? f.length - 1 : 0].focus(); }
+    else if (!qbox.contains(c) || (e.repeat && c.tagName === 'BUTTON')) e.preventDefault();
+  }, true);
   doc.addEventListener('keydown', function (e) {      // our keys first: Find is still open underneath
     if (!S || (e.key !== 'Escape' && e.key !== 'Tab')) return;
     e.stopImmediatePropagation();
