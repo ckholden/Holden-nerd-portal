@@ -390,7 +390,7 @@ try{(function(){var z=window.dmrZoomFor(localStorage.getItem('dmr_textsize')||'a
         <div class="mi" data-a="net-asl" id="miAsl" style="display:none"><span><span class="tick" id="tickAsl"></span>AllStar</span></div>
         <div class="mi" data-a="griz" id="miGriz" style="display:none">Link repeaters...</div>
         <div class="sep"></div>
-        <div class="mi" data-a="tg-33611">HOLDEN1 (family)<span class="k">33611</span></div>
+        <div class="mi" data-a="tg-33611">HOLDEN 2 (TGIF family)<span class="k">33611</span></div>
         <div class="mi" data-a="parrot">Parrot echo test<span class="k" id="parrotTg">9990</span></div>
         <div class="mi" data-a="tg-4000">Disconnect / go quiet<span class="k">4000</span></div>
       </div></div>
@@ -673,7 +673,7 @@ try{(function(){var z=window.dmrZoomFor(localStorage.getItem('dmr_textsize')||'a
         <div id="netStatusList"></div>
         <div class="hint" style="margin-top:8px">
           <b>Passwords are not editable here.</b> TGIF bridges have no password to set &mdash; they
-          authenticate by DMR ID, and TGIF is the shared family bridge that carries HOLDEN1.
+          authenticate by DMR ID, and TGIF is the shared family bridge that carries HOLDEN 2.
           PNWDigital issues one password per DMR ID which is shared with the hotspot, so it is not a
           per-user setting. BrandMeister password changes are coming in a later update once the
           server-side handling is hardened.
@@ -684,38 +684,19 @@ try{(function(){var z=window.dmrZoomFor(localStorage.getItem('dmr_textsize')||'a
     <!-- ================= CONSOLE ================= -->
     <div class="tabpage" data-page="console">
       <fieldset class="grp">
-        <legend>Console Channels (2x2 Grid Favorites)</legend>
+        <legend>Channel boxes</legend>
         <table style="width:100%;font-size:11px;border-spacing:2px" id="consoleSettingsTable">
           <thead>
             <tr style="font-weight:bold;text-align:left">
               <td style="width:100px">Label</td>
               <td style="width:92px">Network</td>
-              <td>TG ID</td>
+              <td>TG or node</td>
+              <td></td>
             </tr>
           </thead>
-          <tbody>
-            <tr>
-              <td><input type="text" id="cLabel0" style="width:100%;padding:1px;font-family:var(--font);font-size:11px"></td>
-              <td><select id="cNet0" style="width:100%;padding:1px;font-family:var(--font);font-size:11px"><option value="tgif">TGIF</option><option value="bm">BM</option><option value="pnw">PNW</option><option value="bctrbo">BC-TRBO</option><option value="holden">HOLDEN</option><option value="el">ECHO</option><option value="ysf">YSF</option><option value="asl">ASL</option></select></td>
-              <td><input type="text" id="cTg0" style="width:100%;padding:1px;font-family:var(--font);font-size:11px"></td>
-            </tr>
-            <tr>
-              <td><input type="text" id="cLabel1" style="width:100%;padding:1px;font-family:var(--font);font-size:11px"></td>
-              <td><select id="cNet1" style="width:100%;padding:1px;font-family:var(--font);font-size:11px"><option value="tgif">TGIF</option><option value="bm">BM</option><option value="pnw">PNW</option><option value="bctrbo">BC-TRBO</option><option value="holden">HOLDEN</option><option value="el">ECHO</option><option value="ysf">YSF</option><option value="asl">ASL</option></select></td>
-              <td><input type="text" id="cTg1" style="width:100%;padding:1px;font-family:var(--font);font-size:11px"></td>
-            </tr>
-            <tr>
-              <td><input type="text" id="cLabel2" style="width:100%;padding:1px;font-family:var(--font);font-size:11px"></td>
-              <td><select id="cNet2" style="width:100%;padding:1px;font-family:var(--font);font-size:11px"><option value="tgif">TGIF</option><option value="bm">BM</option><option value="pnw">PNW</option><option value="bctrbo">BC-TRBO</option><option value="holden">HOLDEN</option><option value="el">ECHO</option><option value="ysf">YSF</option><option value="asl">ASL</option></select></td>
-              <td><input type="text" id="cTg2" style="width:100%;padding:1px;font-family:var(--font);font-size:11px"></td>
-            </tr>
-            <tr>
-              <td><input type="text" id="cLabel3" style="width:100%;padding:1px;font-family:var(--font);font-size:11px"></td>
-              <td><select id="cNet3" style="width:100%;padding:1px;font-family:var(--font);font-size:11px"><option value="tgif">TGIF</option><option value="bm">BM</option><option value="pnw">PNW</option><option value="bctrbo">BC-TRBO</option><option value="holden">HOLDEN</option><option value="el">ECHO</option><option value="ysf">YSF</option><option value="asl">ASL</option></select></td>
-              <td><input type="text" id="cTg3" style="width:100%;padding:1px;font-family:var(--font);font-size:11px"></td>
-            </tr>
-          </tbody>
+          <tbody id="cRows"></tbody>
         </table>
+        <div id="cBad" role="status" style="color:var(--rxon-fg);font-weight:bold"></div>
       </fieldset>
     </div><!-- /console -->
 
@@ -753,7 +734,7 @@ try{(function(){var z=window.dmrZoomFor(localStorage.getItem('dmr_textsize')||'a
       </div>
       <fieldset class="grp" id="kaAwayBox">
         <legend>Phone away alerts</legend>
-        <div class="rowf"><input type="checkbox" id="kaAway"><label for="kaAway" style="margin:0">Push my phone when I'm called and no device of mine is connected (TGIF HOLDEN1)</label></div>
+        <div class="rowf"><input type="checkbox" id="kaAway"><label for="kaAway" style="margin:0">Push my phone when I'm called and no device of mine is connected (HOLDEN 2, on TGIF)</label></div>
         <div class="hint">Separate from key-up alerts, which have their own switch at the top.</div>
       </fieldset>
       <fieldset class="grp">
@@ -772,10 +753,10 @@ try{(function(){var z=window.dmrZoomFor(localStorage.getItem('dmr_textsize')||'a
   </div>
 </div>
 
-<script src="/dmrptt/asldir.js?v=hd2.34"></script>   <!-- hd2.21: AllStar node search + "linked to" (shared with the phone app) -->
-<script src="/dmrptt/grizlink.js?v=hd2.34"></script>   <!-- 12-25: Link repeaters, the phone app's own card (KJ7DTS and KK7ION only) -->
+<script src="/dmrptt/asldir.js?v=hd2.35"></script>   <!-- hd2.21: AllStar node search + "linked to" (shared with the phone app) -->
+<script src="/dmrptt/grizlink.js?v=hd2.35"></script>   <!-- 12-25: Link repeaters, the phone app's own card (KJ7DTS and KK7ION only) -->
 <script src="/dmrptt/faceid.js?v=fid1"></script>   <!-- faceid 12-14: Face ID lock on KJ7DTS (shared with the phone app) -->
-<script src="/dmr/desktop/console.js?v=c3"></script>   <!-- 12-25: the upgraded console look (View > Classic console goes back). Must stay before the module -->
+<script src="/dmr/desktop/console.js?v=c4"></script>   <!-- 12-25: the upgraded console look (View > Classic console goes back). Must stay before the module -->
 <script type="module">
 /* ============================================================================
    Holden DMR desktop renderer.
@@ -1572,10 +1553,16 @@ function grizAsk(net, tg, go, auto) {              // true = it has the tune now
   return !!window.HoldenGriz && HoldenGriz.before(net === 'asl' ? +tg : 0, go, auto);
 }
 function linkHeld() { return !netUp && curNet === 'asl' && curTG && window.HoldenGriz && HoldenGriz.why ? HoldenGriz.why(Number(curTG)) : ''; }
-function holdMsg() { return tuneGate === 'ask' ? 'Answer the question on the screen first.' : tuneGate ? 'Switching channel. Wait a moment, then talk.' : linkHeld(); }
+/* 12-26: no talking until a channel change is done. The server answers a tune ('tuned'), so until then his voice could still go to the old
+   channel. From one linked node to another that answer comes first and the old node stays linked for up to about 4 s more: wait until the
+   server says the link is down (netUp takes over from there), or 6 s. */
+let tunePend = 0, linkOld = 0;
+function switching() { const n = Date.now(); return n < tunePend || n < linkOld; }
+function talkWait(what, ms) { const t = ms ? Date.now() + ms : 0; if (what === 'link') linkOld = t; else tunePend = t; if (ms) setTimeout(paintHold, ms + 30); paintHold(); }
+function holdMsg() { return tuneGate === 'ask' ? 'Answer the question on the screen first.' : (tuneGate || switching()) ? 'Switching channel. Wait a moment, then talk.' : linkHeld(); }
 let holdShown = '';
 function paintHold() {
-  const t = holdMsg(); if (t === holdShown) return; holdShown = t;
+  const t = holdMsg(); if (t === holdShown) return; holdShown = t; tilesSoon();
   $('ptt').classList.toggle('held', !!t); $('ptthint').classList.toggle('held', !!t);
   if (t) { $('ptt').setAttribute('aria-disabled', 'true'); $('ptthint').textContent = t; } else { $('ptt').removeAttribute('aria-disabled'); updatePttHint(); }
 }
@@ -1839,6 +1826,7 @@ async function connect() {
 }
 
 function handle(m) {
+  namesIn(m);
   if (m.ev === 'locked') { fidLocked = true; if (keyed) txOff('locked'); $('ptt').disabled = true; HoldenFaceID.onLocked(fidTok, fidUnlocked, m); return; }   // faceid
   if (m.ev === 'dialauth') { HoldenFaceID.onDialAuth(fidTok, m.pending); return; }   // faceid: Radio held a call made from this app
   if (m.ev === 'eldir') { elDirShowD(m); return; }   // hd2.16: EchoLink callsign search
@@ -1847,7 +1835,7 @@ function handle(m) {
     if (!m.approved) { setStatus('Not approved - open ' + location.origin + '/dmrptt to request access', 'bad'); return; }
     setStatus('Connected as ' + (m.call || '?'), 'ok');
     $('wtitle').textContent = 'HoldenRadio - ' + (m.call || '');
-    curTG = m.tg; curNet = m.net || 'tgif'; netPendAt = 0;
+    curTG = m.tg; curNet = m.net || 'tgif'; netPendAt = 0; talkWait('tune', 0); if (!LINKNET[curNet]) talkWait('link', 0);     // a short drop doesn't mean the old node is unlinked
     netUp = m.net_up !== false;
     $('ptt').disabled = !!m.listen_only;
     setHoldenCatalog(m.holden_tgs);      // the TGs the private master carries for this device (CONTRACT 8e)
@@ -1861,7 +1849,7 @@ function handle(m) {
        a dropped-and-restored link keeps the network he picked. */
     if (!startedHome && hasNet('holden') && curNet !== 'holden') {
       startedHome = true;
-      const home = function () { addChat('', 'Starting on HOLDEN DMR.', 0, true); switchNet('holden'); };
+      const home = function () { addChat('', 'Starting on HOLDEN 1.', 0, true); switchNet('holden'); };
       /* on an AllStar node: first hear (3 s at most) whether his node links others, so that switchNet can say he left this one */
       if (curNet === 'asl' && curTG && grizMine()) HoldenGriz.held(Number(curTG)).catch(function () {}).then(function () { if (curNet === 'asl' && curTG === m.tg && !netPending()) home(); });
       else home();
@@ -1887,9 +1875,9 @@ function handle(m) {
       $('last').textContent = m.who;
       bumpRxAlive();
     }
-    try { updateConsoleModule(m.net, m.tg, true, m.who); } catch (e) {}
+    try { noteHeard(m.net, m.tg, m.who, m.name); updateConsoleModule(m.net, m.tg, true, m.who); } catch (e) {}
   } else if (m.ev === 'presence') {
-    prestonPresence(m.users || [], m.lnotif);
+    (m.users || []).forEach(u => { if (u && u.net_label) u.net_label = holdenNames(u.net_label); }); prestonPresence(m.users || [], m.lnotif);
     kanePresence(m.users || [], m.lnotif);
     matthewPresence(m.users || [], m.lnotif);
     const l = $('presence'); l.innerHTML = '';
@@ -1903,13 +1891,15 @@ function handle(m) {
       l.appendChild(d);
     });
   } else if (m.ev === 'tuned') {
-    if ((keyed || pttSource) && +m.tg !== +curTG && !(tuneAsk.tg === +m.tg && Date.now() - tuneAsk.t < 15000)) { txOff('ui'); toast('Another device changed the channel - you are no longer transmitting'); }
-    curTG = m.tg; paintTg(); renderTGs(); renderPatch(); paintNetStatus();
+    if ((keyed || pttSource) && +m.tg !== +curTG) { txOff('ui'); toast('The channel changed - you are no longer transmitting'); }
+    if (LINKNET[curNet] && netUp && +curTG > 0 && +m.tg !== +curTG) talkWait('link', 6000);     // also on the way to no node at all
+    curTG = m.tg; if (tuneAsk.tg === +m.tg) talkWait('tune', 0); paintTg(); renderTGs(); renderPatch(); paintNetStatus();
     try { updateSelectedConsoleModule(); } catch (e) {}
     /* Audio device choice is a static app setting, not per-TG - re-assert it on every
        tune so nothing (a stale sink, a driver hiccup) can quietly drift it back. */
     applySink().catch(() => {});
   } else if (m.ev === 'tgdenied') {
+    if (tuneAsk.tg === +m.tg) talkWait('tune', 0);
     if (keyed || pttSource) { txOff('ui'); busyTone(); toast('Not sent: ' + (m.reason || 'the radio refused it')); }   // the gateway threw the over away
     setStatus(((curNet === 'el' || curNet === 'asl') ? 'Node ' : curNet === 'ysf' ? 'Reflector ' : 'TG ') + m.tg + ' refused: ' + (m.reason || ''), 'bad'); }
   else if (m.ev === 'neterror') {
@@ -1926,6 +1916,7 @@ function handle(m) {
   else if (m.ev === 'net') {
     if (m.net !== curNet) linkAuto = '';
     if (m.net !== curNet && (keyed || pttSource)) { txOff('ui'); toast('Another device changed the network - you are no longer transmitting'); }
+    if (m.net !== curNet) talkWait('link', 0);
     curNet = m.net; curTG = m.tg; netPendAt = 0; if (curNet !== 'asl') aslOn = 0;
     /* TGIF's primary bridge never stops, so it's always immediately usable. BM/PNW go
        through the exclusive-lock handoff (stop the hotspot's leg, start the app's bridge,
@@ -1949,7 +1940,7 @@ function handle(m) {
   else if (m.ev === 'smscleared') { onCleared(m); }
   else if (m.ev === 'netstatus') {
     if (!m.up && (keyed || pttSource)) { txOff('ui'); toast('Network dropped - you are no longer transmitting'); }   // on every network, as the phone app does
-    netUp = !!m.up;
+    netUp = !!m.up; if (!netUp) talkWait('link', 0);
     paintNetStatus();
   }
   else if (m.ev === 'tot') { txOff('tot'); toast('Timeout - transmission stopped'); }
@@ -2029,7 +2020,7 @@ function handle(m) {
 function bumpRxAlive() {
   $('rx').classList.add('on');
   clearTimeout(handle._t);
-  handle._t = setTimeout(() => { $('rx').classList.remove('on'); $('rx').textContent = 'Idle'; $('onair').textContent = '-'; }, 1600);
+  handle._t = setTimeout(() => { $('rx').classList.remove('on'); $('rx').textContent = 'Idle'; $('onair').textContent = '-'; tilesSoon(); }, 1600);
 }
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -2040,12 +2031,12 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&
 let patches = null, patchSeenActive = false;
 // C&M (2026-11-15, CONTRACT cm-drive-ptgrf 3.6): the registry says "C AND M" (no "&" allowed); gw sends "C&M" via
 // TG_DISPLAY_LABELS. Same label here as a fallback. Display only.
-const TG_SHOW = { 773788: 'C&M' };
+const TG_SHOW = { 773788: 'C&M', 33611: 'HOLDEN 1' };   // 12-26: his radios have called the private one HOLDEN 1 since 11-15; the server still says HOLDEN DMR
 function setHoldenCatalog(list) {
   const rows = (Array.isArray(list) ? list : []).filter(t => t && Number.isInteger(t.tg) && t.tg > 0 && t.tg < 1000000);
   CATALOGS.holden = [['─ HOLDEN private ─', '#']].concat(rows.length
     ? rows.map(t => [String(TG_SHOW[t.tg] || t.name || ('TG ' + t.tg)).replace(/[^\x20-\x7e]/g, '').slice(0, 24) + ' · ' + (7000000 + t.tg), t.tg])
-    : [['HOLDEN DMR · 7033611', 33611], ['HOLDEN PARROT · 7009990', 9990]]);   // server sent none: built-in fallback
+    : [['HOLDEN 1 · 7033611', 33611], ['HOLDEN PARROT · 7009990', 9990]]);   // server sent none: built-in fallback
   // PRESTON & KANE'S TG (was PRESTON'S TALK GROUP) is a default favourite for every account that carries it (Christian, 2026-10-23). Added ONCE
   // (flag), so un-starring it later sticks. Runs from the WS hello / holden_tgs handlers, i.e. after migrateFavs().
   if (rows.some(t => t.tg === 773786) && !LS.get('ptgfav_v1', false)) {
@@ -2064,6 +2055,10 @@ function setHoldenCatalog(list) {
     } catch (e) {}
   }
 }
+/* 12-26: the server still writes the old names. Changed only in text that is shown, never in anything sent back */
+const NAME_IN = { pageresult: ['net', 'reason'], pagealert: ['net', 'reason'], cwalert: ['title', 'label', 'body'], patchctl: ['text', 'reason'], tgdenied: ['reason'], chatrefused: ['text'] };
+function namesIn(m) { const k = m && NAME_IN[m.ev]; if (k) k.forEach(f => { if (typeof m[f] === 'string') m[f] = holdenNames(m[f]); }); return m; }
+function holdenNames(t) { return String(t == null ? '' : t).replace(/TGIF HOLDEN ?1\b/g, 'HOLDEN 2 (TGIF)').replace(/\bHOLDEN1\b/g, 'HOLDEN 2').replace(/HOLDEN DMR\b/g, 'HOLDEN 1'); }
 function holdenTgLabel(tg) {
   const r = (CATALOGS.holden || []).find(x => x[1] === tg);
   return r ? String(r[0]).split(' · ')[0] : ('TG ' + tg);
@@ -2071,7 +2066,7 @@ function holdenTgLabel(tg) {
 function patchHM(ep) { const d = new Date(ep * 1000); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
 function patchText(p) {
   return 'PATCHED: ' + holdenTgLabel(p.local_tg) + ' \u21c4 ' + String(p.remote || 'tgif').toUpperCase() + ' ' +
-    (p.remote_tg === 33611 ? 'HOLDEN1' : 'TG ' + p.remote_tg) + (p.auto_off_at ? ' \u00b7 ends ' + patchHM(p.auto_off_at) : '');
+    (p.remote_tg === 33611 ? 'HOLDEN 2' : 'TG ' + p.remote_tg) + (p.auto_off_at ? ' \u00b7 ends ' + patchHM(p.auto_off_at) : '');
 }
 function setPatches(v, live) {
   const before = (Array.isArray(patches) ? patches : []).filter(p => p && p.active).map(p => p.name).join(',');
@@ -2103,8 +2098,16 @@ function renderPatch() {
   }
 }
 
-let tuneAsk = { tg: -1, t: 0 };          // the last channel THIS app asked for, so its own answer never ends an over (a tile's PTT tunes and keys at once)
-function send(o) { if (ws && ws.readyState === 1) { if (o.cmd === 'tune') tuneAsk = { tg: +o.tg, t: Date.now() }; ws.send(JSON.stringify(o)); } }
+let tuneAsk = { tg: -1 };                // the last channel THIS app asked for: talking waits for the answer to that one (12-26)
+function send(o) {
+  if (!ws || ws.readyState !== 1) return;
+  if (o.cmd === 'tune') {
+    if (keyed || pttSource) txOff('ui');           // the over ends BEFORE the channel changes, never after
+    tuneAsk = { tg: +o.tg };
+    if (+o.tg !== +curTG || netPending()) talkWait('tune', 12000);
+  }
+  ws.send(JSON.stringify(o));
+}
 function paintTg() {
   if (window.HoldenASL && $('aslLinks')) HoldenASL.watch($('aslLinks'), curNet === 'asl' ? curTG : 0);   // hd2.21
   $('sTg').textContent = (curNet === 'el' || curNet === 'asl') ? (curTG ? 'Node ' + curTG : 'Not connected')
@@ -2182,6 +2185,7 @@ async function txOn(src) {
      down_pat fix + _mark_net_down (2026-08-14) for the server side of this fix. */
   if (holdMsg()) { busyTone(); toast(holdMsg()); return; }   // the link hub is being asked, or his node links others and this node was refused
   if (!netUp) { busyTone(); toast(netBlockedMsg()); return; }
+  if (LINKNET[curNet] && !+curTG) { busyTone(); toast('Not connected. Pick a node first.'); return; }
   /* Busy-channel lockout: #rx gets .on added/removed exactly when a talker event
      arrives/expires for the CURRENTLY TUNED TG (see handle()'s 'talker' branch and
      its 1.6s decay timeout below) - so this is already TG-correct, not a guess. */
@@ -2203,12 +2207,13 @@ async function txOn(src) {
   pttSource = src || 'ui';
   try { if (!micStream) await openMic(); } catch (e) { pttSource = null; toast('Microphone unavailable'); return; }
   if (mySeq !== txSeq) return;          // released (or superseded) while awaiting the mic
+  if (holdMsg() || !netUp) { pttSource = null; busyTone(); toast(holdMsg() || netBlockedMsg()); return; }   // the channel began to change meanwhile
   keyed = true;
   pttOnAt = Date.now();
   pttRejChatted = false;
   $('ptt').classList.add('tx');
   $('ptt').textContent = 'TRANSMITTING';
-  $('sTx').textContent = 'TX';
+  $('sTx').textContent = 'TX'; tilesSoon();
   if (DESK) DESK.setTx(true);
   send({ cmd: 'ptt', on: true, src: pttSource });
   clearTimeout(txGateT);
@@ -2276,7 +2281,7 @@ function txOff(reason) {
   txPending.length = 0;
   $('ptt').classList.remove('tx');
   $('ptt').textContent = 'PTT';
-  $('sTx').textContent = 'RX';
+  $('sTx').textContent = 'RX'; tilesSoon();
   if (DESK) DESK.setTx(false);
   send({ cmd: 'ptt', on: false, reason: reason });
   log('TX off (' + reason + ') after ' + held + 's');
@@ -2341,6 +2346,8 @@ $('setPttKeyBtn').onclick = () => {
 };
 
 /* PTT-KEYS-BEGIN (tests/test_client.mjs runs these two handlers) */
+/* 12-26: with Settings or a box's menu open, only the pedal keys (F24, any other F key, Ctrl) talk. Space presses, Right Shift types. */
+function keysOff(code) { return !/^(F\d+|Control(Left|Right))$/.test(code) && ($('audioScrim').classList.contains('on') || !!(document.querySelector && document.querySelector('.tilemenu'))); }
 document.addEventListener('keydown', (e) => {
   if (capturingPttKey) {
     e.preventDefault();
@@ -2362,7 +2369,7 @@ document.addEventListener('keydown', (e) => {
   if (!isPttKey || e.repeat) return;
   /* 2026-11-03 (Christian): Space doesn't key while Settings is open -- it presses the button there, as
      anywhere. The foot pedal and the PTT button still key. */
-  if (e.code === 'Space' && $('audioScrim').classList.contains('on')) return;
+  if (keysOff(e.code)) return;
   /* 2026-10-17 (Christian): while typing in a text field only the F24 foot pedal keys up. Space, Right-Shift,
      Right-Ctrl and a remapped key type normally there; F24 types nothing, so hold-pedal-and-type keeps working. */
   if (typingInField() && e.code !== 'F24') return;
@@ -2382,7 +2389,7 @@ document.addEventListener('keyup', (e) => {
      mid-over (the old key must still end the over it started). Review catches 2026-08-18. */
   const armed = keyed && pttSource === 'key:' + e.code;
   if (e.code === 'Space' && !armed && cfg.spacePtt === false) return;   // Space isn't a PTT key on this PC
-  if (e.code === 'Space' && !armed && $('audioScrim').classList.contains('on')) return;   // Settings open: Space presses its button
+  if (!armed && !capturingPttKey && keysOff(e.code)) return;   // Settings or a box's menu open: the key does its own job
   const isPttKey = armed || (e.code === targetCode || e.code === 'F24' || e.code === 'ControlRight' || e.code === 'ShiftRight');
   if (!isPttKey) return;
   /* The ARMED key always releases (stuck-TX rule). Any other PTT-key release while typing is just typing:
@@ -2411,6 +2418,8 @@ function markBad(el) {
   el.style.background = 'var(--rxon-bg)'; el.style.color = 'var(--rxon-fg)';
   el.addEventListener('input', () => { el.style.background = ''; el.style.color = ''; }, { once: true });
 }
+/* the messages can be behind a tab (console.js): bring them up first. Focus on a hidden box goes nowhere, and the next key would talk */
+function chatBoxUp() { try { if (window.conShow) conShow('cmd'); } catch (e) {} return $('chatin'); }
 function typingInField() {
   const el = document.activeElement;
   if (!el) return false;
@@ -2423,7 +2432,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'F1') {
     if (typingInField()) return;
     e.preventDefault();
-    const input = $('chatin');
+    const input = chatBoxUp();
     input.focus();
     input.value = '.help';
     sendChat();
@@ -2431,7 +2440,7 @@ document.addEventListener('keydown', (e) => {
 
   if (e.key === 'F3') {
     e.preventDefault();
-    $('chatin').focus();
+    chatBoxUp().focus();
   }
 
   if (e.key === 'F10') {
@@ -2476,12 +2485,12 @@ document.addEventListener('keydown', (e) => {
       } else if (e.key === 'F12') {
         /* Bare callsign, no '@' - so the next thing you type decides what happens to it:
            "!" to look it up, "lh" / "ping" / "map", or type a message around it. */
-        const input = $('chatin');
+        const input = chatBoxUp();
         input.focus();
         input.value = call + ' ';
         input.setSelectionRange(input.value.length, input.value.length);
       } else if (e.key === 'F11') {
-        const input = $('chatin');
+        const input = chatBoxUp();
         input.focus();
         input.value = '@' + call + ' ';
       }
@@ -2595,7 +2604,7 @@ function tgBuiltinName(net, n) {
 function paintNetChoices() {
   document.querySelectorAll('.tgnetbtn').forEach(b => { b.style.display = hasNet(b.dataset.net) ? '' : 'none'; });
   [...$('tgAddNet').options].forEach(o => { o.hidden = !hasNet(o.value); });
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; $('cNet' + i); i++) {
     const sel = $('cNet' + i);
     [...sel.options].forEach(o => { o.hidden = !hasNet(o.value) && o.value !== sel.value; });
   }
@@ -2940,7 +2949,7 @@ function menuAction(a) {
   if (a === 'griz') return openGriz();
   if (a === 'parrot') return tuneParrot();
   if (a === 'tg-4000') return goQuiet(false);
-  if (a && a.indexOf('tg-') === 0) return LINKNET[curNet] ? selectConsoleChannel('tgif', parseInt(a.slice(3), 10)) : tuneTo(parseInt(a.slice(3), 10));
+  if (a && a.indexOf('tg-') === 0) return LINKNET[curNet] || a === 'tg-33611' ? selectConsoleChannel('tgif', parseInt(a.slice(3), 10)) : tuneTo(parseInt(a.slice(3), 10));
   /* Plain browser: the same Monitor page the app shows (it used to open /svr/dmr/, a different monitor
      from the one the map commands open), in ONE reused tab (openMonitorTab), not a new tab per click. */
   if (a === 'monitor') return DESK && DESK.openMonitor ? DESK.openMonitor() : openMonitorTab();
@@ -3179,7 +3188,7 @@ function switchNet(net) {
   grizAsk('', 0);                        // a newer click: an AllStar tune still waiting for the link hub is dropped
   aimed = {};
   if (net !== curNet) {
-    if (keyed) txOff('ui');              // never carry a live key across a bridge swap
+    if (keyed || pttSource) txOff('ui');   // never carry a live key across a bridge swap
     /* his node links others: say he left this one, or Unlink and the time limit would spare it (as the phone app does) */
     if (curNet === 'asl' && curTG && !netPending() && window.HoldenGriz && HoldenGriz.holding && HoldenGriz.holding()) gateTune(0);
     netPendAt = Date.now();
@@ -3274,7 +3283,7 @@ function renderTGs() {
      `rows`, never into TGS, so a TGIF 33611 (HOLDEN1) label lookup can't pick it up. */
   if (!q && net !== 'holden' && hasNet('holden')) {
     const hi = rows.findIndex(function (r) { return r[1] === '#' && /HOLDEN \/ HOME/.test(String(r[0])); });
-    if (hi >= 0) rows.splice(hi + 1, 0, ['HOLDEN DMR (private) ⭐', 33611, 'xnet:holden']);
+    if (hi >= 0) rows.splice(hi + 1, 0, ['HOLDEN 1 (private) ⭐', 33611, 'xnet:holden']);
   }
 
   /* ⚠ FREE-DIAL REMOVED (Christian's call, 2026-08-15): typing a bare number used to offer
@@ -3528,7 +3537,7 @@ function helpAll() {
     ['radio', me.can_rollcall ? 'rollcall - radio check each family radio in turn (TRANSMITS; about a minute)' : null],
     ['radio', 'Family radios: ' + ros.map(function (e) { return e.call.toLowerCase() + ' / ' + e.id + (e.who ? ' (' + e.who + ')' : ''); }).join(', ') +
       ' - ping, rc and lh take the callsign, the DMR ID or me; sms takes the callsign or DMR ID; bc takes the callsign; never a first name'],
-    ['tune', 'patch - is HOLDEN DMR patched to TGIF HOLDEN1, and until when'],
+    ['tune', 'patch - is HOLDEN 1 patched to HOLDEN 2 (TGIF), and until when'],
     ['tune', me.admin ? 'patch on [30 | 2h] / patch off - start or end the patch (on: 15/30/60/120/240 min; 6 starts an hour, shared with Radio)' :
       (me.call === 'KK7ION' ? 'patch off - end the patch (only KJ7DTS can start it)' : null)],
     ['tune', myBc ? 'bc on [min] / bc off - wake or mute BC-TRBO on your hotspot (wake: 60 min max; keying another network ends it)' : null],
@@ -3537,7 +3546,7 @@ function helpAll() {
       ' - the same on ' + bcOthers.map(function (e) { return e.call.toUpperCase() + '\'s'; }).join(' / ') + ' hotspot (he gets a notice)' : null],
     ['tune', myPnw ? 'pnw on [min] / pnw off - turn PNW on or off on your hotspot (on: 60 min max, then back to the net schedule; off during a net = off until that net ends)' : null],
     ['tune', myPnw ? 'pnw kj7dts | kk7ion | kk7rbq on / off  (or pnw on kk7rbq) - the same on that family hotspot' : null],
-    ['tune', myPnw ? "patch preston (or patch kane, patch both) - link PRESTON & KANE'S TG with HOLDEN DMR now (plays the ON announcement)" : null],
+    ['tune', myPnw ? "patch preston (or patch kane, patch both) - link PRESTON & KANE'S TG with HOLDEN 1 now (plays the ON announcement)" : null],
     ['tune', myPnw ? "patch preston off (or patch kane off, patch off) - end the Preston & Kane patch    patch preston state - is it on" : null],
     ['other', me.listen_only ? '/cls (or .cls, .clear, clear) - clear this chat window (this computer only)' :
       '/cls (or .cls, .clear; clear asks first) - clear this chat window; stays cleared on reconnect (your view only)'],
@@ -3553,7 +3562,7 @@ function helpAll() {
     ['map', 'stoptrack/CALL  |  stoptrack/all  |  tracks/ - stop following one / stop all / list who you follow'],
     ['map', 'map/street | map/sat | map/topo | map/dark - base map    radar/on | radar/off - weather radar on the map'],
     ['map', 'aprs/15 | aprs/30 | aprs/60 | aprs/3h | aprs/6h | aprs/off - show every APRS station heard that recently (like aprs.fi)'],
-    ['page', me.can_page ? ("pg/<who> <message> - page one person: their phone + a Call Alert that rings their radio; pg/<who>! adds the page tones on the net. From HOLDEN1 or HOLDEN DMR (who: " + (targets || 'none') + ')') : null],
+    ['page', me.can_page ? ("pg/<who> <message> - page one person: their phone + a Call Alert that rings their radio; pg/<who>! adds the page tones on the net. From HOLDEN 1 or HOLDEN 2 (who: " + (targets || 'none') + ')') : null],
     ['page', me.can_page ? "pg/ <message>  (or pg/all <message>) - page EVERYONE with that message (push to all + the page tones on the net you're on)" : null],
     ['other', '@<callsign> text - highlight a message for that station'],
     ['other', KA ? 'Key-up alerts: File > Key-up alerts... (Settings > Alerts) - who, where and how often; shown here as a Windows notification' : null],
@@ -5224,7 +5233,7 @@ const CATALOGS={asl:[
 ["Disconnect",0]
 ],tgif:[
 ["─ HOLDEN / HOME ─","#"],
-["HOLDEN1 (family) ⭐",33611],["Parrot (echo test)",9990],["Disconnect / go quiet",4000],["TGIF & BM Manual",799],
+["HOLDEN 2 (TGIF family) ⭐",33611],["Parrot (echo test)",9990],["Disconnect / go quiet",4000],["TGIF & BM Manual",799],
 ["─ OREGON / PNW ─","#"],
 ["TGIF Oregon",3151],["TGIF OR State",3200],["OR Trail",2170],["OR ARES",209],["OR AUXCOMM",97302],["Washington",509],["WA Hams",1973],["N Idaho",208],["Idaho",27131],["PAC Comms",241],["PNW Overland",3777],["PNW Camp",98683],["Ham Link ARC",85000],["Jefferson State",31821],
 ["─ EMCOMM / SERVICE ─","#"],
@@ -5282,7 +5291,7 @@ const CATALOGS={asl:[
 ["Parrot (echo test)",9998],["TAC 310",310],["Disconnect / go quiet",4000]
 ],holden:[
 ["─ HOLDEN private ─","#"],
-["HOLDEN DMR · 7033611",33611],["HOLDEN PARROT · 7009990",9990]
+["HOLDEN 1 · 7033611",33611],["HOLDEN PARROT · 7009990",9990]
 ]};
 
 /* ---------- boot ---------- */
@@ -5373,13 +5382,18 @@ onAuthStateChanged(auth, async (u) => {
   cfg.consoleChannels = cfg.consoleChannels || shippedTiles();   // swapped for accounts without PNW on hello
   let tileFix = false;                                           // 12-26: tiles saved with the radio's HOLDEN number
   cfg.consoleChannels.forEach(c => { const n = tileTg(c.net, c.tg); if (n !== c.tg) { c.tg = n; tileFix = true; } });
-  if (tileFix) saveCfg();
-  fillConsoleEditor();
-  for (let i = 0; i < 4; i++) {
-    $('cLabel' + i).onchange = () => saveConsoleChannels();
-    $('cNet' + i).onchange = () => saveConsoleChannels();
-    $('cTg' + i).onchange = () => saveConsoleChannels();
+  /* 12-26 (Christian): the names his radios use since 11-15. HOLDEN 1 = the private family talkgroup, HOLDEN 2 = the TGIF one.
+     Only a box that still has the old built-in name is renamed. */
+  if (!cfg.holdenNames) {
+    cfg.consoleChannels.forEach(c => { if (+c.tg !== 33611) return;
+      if (c.net === 'tgif' && /^HOLDEN ?1$/i.test(c.label)) c.label = 'HOLDEN 2'; else if (c.net === 'holden' && /^HOLDEN( ?DMR)?$/i.test(c.label)) c.label = 'HOLDEN 1'; });
+    const own = cfg.tgNames && cfg.tgNames.tgif, mine = cfg.myTgs && cfg.myTgs.tgif;          // the same for a name he gave the TGIF one in Settings
+    if (own && /^HOLDEN ?1\b/i.test(own[33611] || '')) own[33611] = own[33611].replace(/^HOLDEN ?1\b/i, 'HOLDEN 2');
+    if (Array.isArray(mine)) mine.forEach(t => { if (t && +t.n === 33611 && /^HOLDEN ?1\b/i.test(t.name || '')) t.name = t.name.replace(/^HOLDEN ?1\b/i, 'HOLDEN 2'); });
+    cfg.holdenNames = 1; tileFix = true;
   }
+  if (tileFix) saveCfg();
+  buildConsoleEditor();
   renderConsoleGrid();
   await ensureCtx().catch(() => {});
   await listDevices();
@@ -5416,7 +5430,7 @@ function tileTg(net, tg) { return net === 'holden' && tg > 7000000 && tg < 80000
    set against this by VALUE, so changing it means a saved copy of the old list no longer migrates. */
 function shippedTiles() {
   return [
-    { label: 'HOLDEN1', net: 'tgif', tg: 33611 },
+    { label: 'HOLDEN 2', net: 'tgif', tg: 33611 },
     { label: 'OREGON 1', net: 'pnw', tg: 3141 },
     { label: 'PNW REG', net: 'pnw', tg: 31771 },
     { label: 'METRO 2', net: 'pnw', tg: 3166 }
@@ -5424,8 +5438,8 @@ function shippedTiles() {
 }
 /* Default tiles for an account WITHOUT PNW: only networks it has (labels max 10, see saveConsoleChannels). */
 function tilesWithoutPnw() {
-  const t = [{ label: 'HOLDEN1', net: 'tgif', tg: 33611 }];
-  if (hasNet('holden')) t.push({ label: 'HOLDEN DMR', net: 'holden', tg: 33611 });
+  const t = [{ label: 'HOLDEN 2', net: 'tgif', tg: 33611 }];
+  if (hasNet('holden')) t.unshift({ label: 'HOLDEN 1', net: 'holden', tg: 33611 });
   t.push({ label: 'TGIF OR', net: 'tgif', tg: 3151 }, { label: 'PARROT', net: 'tgif', tg: 9990 });
   if (t.length < 4) t.push({ label: 'OR STATE', net: 'tgif', tg: 3200 });
   return t;
@@ -5440,13 +5454,38 @@ function migrateShippedTiles() {
   saveCfg();
   fillConsoleEditor();
 }
+const MAXTILES = 12;
+function addConsoleRow(i) {
+  const st = 'width:100%;padding:1px;font-family:var(--font);font-size:11px', nets = { tgif: 'TGIF', bm: 'BM', pnw: 'PNW', bctrbo: 'BC-TRBO', holden: 'HOLDEN', el: 'ECHO', ysf: 'YSF', asl: 'ASL' }, tr = document.createElement('tr');
+  tr.innerHTML = '<td><input type="text" maxlength="16" id="cLabel' + i + '" style="' + st + '" placeholder="New box" aria-label="Box ' + (i + 1) + ' name"></td><td><select id="cNet' + i + '" style="' + st + '" aria-label="Box ' + (i + 1) + ' network">' +
+    Object.keys(nets).map(k => '<option value="' + k + '">' + nets[k] + '</option>').join('') + '</select></td><td><input type="text" inputmode="numeric" id="cTg' + i + '" style="' + st + '" aria-label="Box ' + (i + 1) + ' number"></td>' +
+    '<td style="width:30px"><button type="button" id="cDel' + i + '" style="min-width:0;padding:1px 7px" title="Remove this box" aria-label="Remove box ' + (i + 1) + '">&#10005;</button></td>';
+  $('cRows').appendChild(tr);
+  ['cLabel', 'cNet', 'cTg'].forEach(k => { $(k + i).onchange = () => saveConsoleChannels(); });
+  $('cDel' + i).onclick = () => { cfg.consoleChannels.splice(i, 1); tilesChanged(); };
+}
+const editorRows = () => Math.min(con2() ? MAXTILES : Math.max(4, cfg.consoleChannels.length), cfg.consoleChannels.length + 1);       // the classic look has room for four
+function buildConsoleEditor() {
+  $('cRows').innerHTML = ''; for (let i = 0; i < editorRows(); i++) addConsoleRow(i);
+  fillConsoleEditor();
+}
 function fillConsoleEditor() {
-  for (let i = 0; i < 4; i++) {
-    $('cLabel' + i).value = cfg.consoleChannels[i].label;
-    $('cNet' + i).value = cfg.consoleChannels[i].net;
-    $('cTg' + i).value = cfg.consoleChannels[i].tg;
-  }
+  if ($('cRows').children.length !== editorRows()) { buildConsoleEditor(); return; }
+  for (let i = 0; $('cDel' + i); i++) $('cDel' + i).style.visibility = i < cfg.consoleChannels.length ? '' : 'hidden';
+  cfg.consoleChannels.forEach((c, i) => { $('cLabel' + i).value = c.label; $('cNet' + i).value = c.net; $('cTg' + i).value = c.tg; });
   paintNetChoices();
+}
+function tilesChanged() { saveCfg(); buildConsoleEditor(); renderConsoleGrid(); }
+/* a channel onto a box: box i, or a new one */
+function putTile(i, c) {
+  if (i < 0 && cfg.consoleChannels.length >= MAXTILES) { toast('All 12 boxes are used'); return; }
+  c = { label: String(c.label).replace(/\s*⭐\s*/g, ' ').split(' · ')[0].trim().slice(0, 16) || 'CHANNEL', net: c.net, tg: +c.tg };
+  if (i < 0) cfg.consoleChannels.push(c); else cfg.consoleChannels[i] = c;
+  tilesChanged();
+}
+function chanName(net, tg) {
+  const own = ((cfg.myTgs && cfg.myTgs[net]) || []).find(t => t.n === tg), re = cfg.tgNames && cfg.tgNames[net] && cfg.tgNames[net][tg], hit = (CATALOGS[net] || []).find(r => r[1] === tg);
+  return String(own ? own.name : re || (hit ? hit[0] : (LINKNET[net] ? (net === 'ysf' ? 'Reflector ' : 'Node ') : 'TG ') + tg)).replace(/\s*⭐\s*/g, ' ').split(' · ')[0].trim();
 }
 
 function selectConsoleChannel(net, tg, how) {
@@ -5454,33 +5493,28 @@ function selectConsoleChannel(net, tg, how) {
   /* Never send the tune when the switch will be refused: gw.py would apply it to the network you are STILL on
      (TGIF/BM take any TG), quietly moving you off HOLDEN1. */
   if (!hasNet(net)) { toast(netLabel(net) + " isn't set up for your account - change this tile in Settings > Console"); return; }
+  if (curNet === net && +curTG === +tg && netUp && !switching() && !netPending() && !tuneGate) return;      // already there (while the link hub is asked, his newest click must still count)
   if (how !== 'sure' && grizAsk(net, tg, function () { selectConsoleChannel(net, tg, 'sure'); })) return true;   // asked before he leaves the other network
+  if (keyed || pttSource) txOff('ui');
   if (curNet !== net) { switchNet(net); if (tg && LINKNET[net]) aimed = { net: net, t: Date.now() }; }
   send({ cmd: 'tune', tg: tg });
 }
 
-/* ⚠ This used to sleep a hardcoded 100ms after switching network and then key up
-   regardless. The bridge needs 8-20s to log into its master, so that guaranteed a
-   silent dead transmission on any cross-network tile. A tile on the CURRENT
-   network is fine to key immediately - retuning a TG is instant and needs no new
-   master session - but a network change means select now, talk once it's up. */
-function consolePttOn(net, tg) {
+/* 12-26: a box's key talks only on the box he is already on. On any other box it moves him there and nothing goes out: he listens first,
+   then presses again. (It used to send the channel change and key up in one press; on AllStar the first moment could go out on the old
+   repeater.) A press right after the move doesn't talk either, so a double click can't key up. */
+let tileMoved = 0;
+function consolePttOn(net, tg, ev) {
+  if (ev && ev.button) return;                                   // left button only
   if (!ws || ws.readyState !== 1) return;
-  if (!hasNet(net)) { selectConsoleChannel(net, tg); return; }   // explains, sends nothing
-  if (curNet !== net) {
-    selectConsoleChannel(net, tg);
-    busyTone();
-    toast(netLabel(net) + ' is connecting - press PTT again once it is up');
+  if (!hasNet(net) || curNet !== net || +curTG !== +tg) {
+    if (keyed) txOff('ui');
+    tileMoved = Date.now();
+    if (selectConsoleChannel(net, tg) !== true && hasNet(net)) toast('Going there. Listen, then press again to talk.');
     return;
   }
-  if (curTG !== tg) {
-    if (grizAsk(net, tg, function () { if (curNet === net) send({ cmd: 'tune', tg: tg }); })) {
-      if (keyed) txOff('ui'); else { busyTone(); toast('Switching channel. Press PTT again once it is there.'); }
-      return;
-    }
-    send({ cmd: 'tune', tg: tg });
-  }
   if (keyed) { txOff('ui'); return; }
+  if (Date.now() - tileMoved < 900) return;
   txOn('mouse');
 }
 
@@ -5566,11 +5600,11 @@ function kaEntUpd(r, it) {
 }
 function kaWhereUpd(r, it) {
   r.querySelector('input').checked = kaView().where.indexOf(it.key) >= 0;
-  const sp = r.querySelectorAll('label>span'); sp[0].textContent = it.label; sp[1].textContent = it.note;
+  const sp = r.querySelectorAll('label>span'); sp[0].textContent = holdenNames(it.label); sp[1].textContent = holdenNames(it.note);
 }
 function kaJoin(a) { return a.length < 2 ? (a[0] || '') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; }
 function kaCoverText() {
-  const labs = KA.places.filter(p => /^(holden|tgif):/.test(p.key)).map(p => p.label);
+  const labs = KA.places.filter(p => /^(holden|tgif):/.test(p.key)).map(p => holdenNames(p.label));
   let t = labs.length ? ('The server hears ' + kaJoin(labs) + ' all the time. It can\'t hear other talk groups or networks, so a callsign you add only alerts you when it talks in one of these places. No alerts while you\'re talking, while you\'re listening there in the app, or for Radio, Parrot and our other machines.')
                       : 'No talk group can alert you on this account yet.';
   if (KA.places.some(p => /^any:/.test(p.key))) t += ' Anyone doesn\'t count for the "Anywhere" places, so add callsigns or radio IDs for those.';
@@ -5668,9 +5702,9 @@ async function kaTest() {
 /* An alert: always a chat line; this window in front -> the bar under the menu + cwack (no push needed);
    otherwise a Windows notification whose click brings the window up with the same bar. */
 function kaPlaceLabel(place) {
-  const p = (KA ? KA.places : []).find(x => x.key === place); if (p) return p.label;
+  const p = (KA ? KA.places : []).find(x => x.key === place); if (p) return holdenNames(p.label);
   const m = /^(holden|tgif):([0-9]+)$/.exec(place || ''); if (!m) return place || '';
-  return m[1] === 'tgif' ? (Number(m[2]) === 33611 ? 'TGIF HOLDEN1' : 'TGIF ' + m[2]) : holdenTgLabel(Number(m[2]));
+  return m[1] === 'tgif' ? (Number(m[2]) === 33611 ? 'HOLDEN 2 (TGIF)' : 'TGIF ' + m[2]) : holdenTgLabel(Number(m[2]));
 }
 function kaGoTarget(place) { const m = /^(holden|tgif):([1-9][0-9]*)$/.exec(place || ''); return m ? { net: m[1], tg: Number(m[2]) } : null; }
 function kaFocused() { return !document.hidden && document.hasFocus(); }
@@ -5737,8 +5771,8 @@ function renderConsoleGrid() {
   const grid = $('consoleGrid');
   if (!grid) return;
   grid.innerHTML = '';
-  
-  cfg.consoleChannels.forEach((chan, idx) => {
+  if (con2()) { renderTiles(grid); return; }
+  cfg.consoleChannels.slice(0, 4).forEach((chan, idx) => {         // the classic look has room for four
     const card = document.createElement('div');
     card.className = 'sunken';
     /* ⚠ The id used to be 'mod-<net>-<tg>' with no slot index, so two tiles pointed at the
@@ -5767,7 +5801,7 @@ function renderConsoleGrid() {
       <div class="mod-call" style="font-size:9px;color:var(--green-lt);font-family:Consolas,monospace;min-height:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${ok ? '-' : 'NOT SET UP'}</div>
       <div class="rowf" style="gap:2px">
         <button class="select-btn" ${ok ? '' : 'disabled'} onclick="selectConsoleChannel('${chan.net}', ${chan.tg})" style="${bst}">SELECT</button>
-        <button class="ptt-btn" ${ok ? '' : 'disabled'} onmousedown="consolePttOn('${chan.net}', ${chan.tg})" onmouseup="consolePttOff()" onmouseleave="consolePttOff()" style="${bst};font-weight:bold">PTT</button>
+        <button class="ptt-btn" ${ok ? '' : 'disabled'} onmousedown="consolePttOn('${chan.net}', ${chan.tg}, event)" onmouseup="consolePttOff()" onmouseleave="consolePttOff()" style="${bst};font-weight:bold">PTT</button>
       </div>
     `;
     grid.appendChild(card);
@@ -5776,23 +5810,119 @@ function renderConsoleGrid() {
 }
 
 function saveConsoleChannels() {
-  let badTg = false;
-  for (let i = 0; i < 4; i++) {
-    cfg.consoleChannels[i].label = $('cLabel' + i).value.trim().slice(0, 10) || 'CH' + (i+1);
-    cfg.consoleChannels[i].net = $('cNet' + i).value;
-    const raw = $('cTg' + i).value.trim();
-    const parsed = parseInt(raw);
-    if (raw && (isNaN(parsed) || String(parsed) !== raw)) badTg = true;
-    cfg.consoleChannels[i].tg = tileTg(cfg.consoleChannels[i].net, parsed || (LINKNET[cfg.consoleChannels[i].net] ? 0 : 4000));
-    if (parsed && cfg.consoleChannels[i].tg !== parsed) $('cTg' + i).value = cfg.consoleChannels[i].tg;
+  let bad = false; const n = cfg.consoleChannels.length;
+  for (let i = 0; $('cLabel' + i); i++) {
+    const old = cfg.consoleChannels[i], box = $('cTg' + i), raw = box.value.trim(), net = $('cNet' + i).value, ok = /^\d{1,9}$/.test(raw);
+    let name = $('cLabel' + i).value.trim().slice(0, 16);
+    if (raw && !ok) { bad = true; if (old) box.value = old.tg; else { markBad(box); continue; } }      // not a number: nothing is saved for it
+    if (!old && !ok) continue;                           // the empty line at the end: nothing yet
+    const tg = tileTg(net, ok ? parseInt(raw, 10) : raw ? old.tg : LINKNET[net] ? 0 : 4000);
+    /* a name we made up follows the channel; his own stays */
+    if (!name || (old && (old.net !== net || +old.tg !== tg) && name === chanName(old.net, +old.tg).slice(0, 16))) name = chanName(net, tg).slice(0, 16);
+    cfg.consoleChannels[i] = { label: name, net: net, tg: tg };
+    if ($('cLabel' + i).value !== name) $('cLabel' + i).value = name;
+    if (ok && String(tg) !== raw) box.value = tg;
   }
-  if (badTg) toast('Console favorite: unrecognized TG number, defaulted to 4000 (disconnect).');
+  if (bad) toast('That is not a talkgroup or node number: digits only.');
+  $('cBad').textContent = bad ? 'Not saved: a talkgroup or node number is digits only.' : '';
   saveCfg();
-  paintNetChoices();          // a row moved off a missing network loses that option now
+  if (cfg.consoleChannels.length !== n && $('cRows').children.length < editorRows()) addConsoleRow($('cRows').children.length);      // one more empty line. The others stay as they are, so he can go on typing
+  fillConsoleEditor();          // a row moved off a missing network loses that option now
   renderConsoleGrid();
 }
 
+/* ---- the boxes of the upgraded console (console.js draws the rest) ----
+   What a box says is what this page knows. The one he is on: Ready, Receiving, Talking, and so on. Any other: who was heard there last and
+   when, or "Not watched": the server doesn't tell this app about every call on a channel he isn't on, and never when one ends. */
+const con2 = () => document.documentElement.classList.contains('con2');
+const HEARD_KEEP = 12 * 3600e3;
+let heardAt = LS.get('heard', {}) || {}, tileT = null;
+function noteHeard(net, tg, who, name) {
+  const k = net + '-' + tg, now = Date.now(); heardAt[k] = { w: String(who || ''), n: String(name || ''), t: now };
+  Object.keys(heardAt).forEach(x => { if (!heardAt[x] || now - heardAt[x].t > HEARD_KEEP) delete heardAt[x]; });
+  LS.set('heard', heardAt);
+}
+function clockHM(t) { return new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(/ [AP]M$/i, ''); }
+/* for console.js: where he is and who was heard there last */
+window.dmrNow = () => ({ name: curTG == null ? '' : chanName(curNet, +curTG), heard: heardAt[curNet + '-' + curTG] || null, say: con2() && $('consoleGrid').querySelector('.tile.sel .mod-say') ? $('consoleGrid').querySelector('.tile.sel .mod-say').textContent : '' });
+function tilesSoon() { if (tileT || !con2()) return; tileT = setTimeout(() => { tileT = null; paintTiles(); }, 0); }
+const BOLT = '<svg viewBox="0 0 20 24" aria-hidden="true"><path d="M12 0 2 13h6l-3 11L18 9h-7z"/></svg>';
+function renderTiles(grid) {
+  cfg.consoleChannels.forEach((c, i) => {
+    if (Array.isArray(me.nets) && !hasNet(c.net)) return;          // a network he doesn't have isn't drawn (Settings still lists the box)
+    const t = document.createElement('div'); t.className = 'tile'; t.id = 'mod-slot-' + i; t.dataset.net = c.net; t.dataset.tg = String(c.tg); t.dataset.i = i;
+    t.innerHTML = '<button type="button" class="ptt-btn" tabindex="-1"></button><button type="button" class="select-btn"><b></b><span class="mod-call"></span><span class="mod-say"></span></button><i class="rx-led"></i><button type="button" class="more" aria-haspopup="true">&#9662;</button>';
+    t.querySelector('b').textContent = c.label;
+    const key = t.querySelector('.ptt-btn'); key.onmousedown = e => { e.preventDefault(); consolePttOn(c.net, c.tg, e); }; key.onmouseup = key.onmouseleave = consolePttOff;
+    t.querySelector('.select-btn').onclick = function () { this.blur(); if (c.net !== curNet || +c.tg !== +curTG) tileMoved = Date.now(); selectConsoleChannel(c.net, c.tg); };
+    const more = t.querySelector('.more'); more.setAttribute('aria-label', 'Change the box ' + c.label); more.onclick = e => { e.stopPropagation(); tileMenu(more, i); };
+    t.oncontextmenu = e => { e.preventDefault(); tileMenu(more, i); };
+    grid.appendChild(t);
+  });
+  if (cfg.consoleChannels.length < MAXTILES) {
+    const a = document.createElement('div'); a.className = 'tile add'; a.innerHTML = '<button type="button" class="addbtn"><b>+ Add</b><span>Another channel</span></button>';
+    a.firstChild.onclick = e => { e.stopPropagation(); tileMenu(a, -1); }; grid.appendChild(a);
+  }
+  paintTiles();
+}
+function paintTiles() {
+  const grid = $('consoleGrid'); if (!grid || !con2()) return;
+  const online = !!(ws && ws.readyState === 1), listen = !!me.listen_only, on = $('rx').classList.contains('on');
+  grid.querySelectorAll('.tile[data-net]').forEach(t => {
+    const net = t.dataset.net, tg = +t.dataset.tg, sel = net === curNet && tg === +curTG, link = !!LINKNET[net], h = heardAt[net + '-' + tg], fresh = h && Date.now() - h.t < HEARD_KEEP ? h : null;
+    let say, st = '';
+    if (sel) {
+      if (!online) say = 'Not online'; else if (keyed) { say = 'Talking'; st = 'tx'; } else if (netUp && on) { say = 'Receiving'; st = 'rx'; }
+      else if (switching() || netPending() || tuneGate) { say = 'Switching'; st = 'wait'; }
+      else if (!netUp) { say = linkHeld() ? 'Not linked' : link && linkStale ? 'Not answering' : link && !tg ? 'Not connected' : 'Connecting'; st = 'wait'; }
+      else say = listen ? 'Listening' : link ? 'Linked' : 'Ready';
+    } else say = fresh ? 'Heard ' + clockHM(fresh.t) : link ? 'Not connected' : 'Not watched';
+    const talk = sel && online && netUp && !listen && !holdMsg() && !netPending();
+    t.classList.toggle('sel', sel); t.classList.toggle('linkt', link); t.dataset.st = st;
+    const who = t.querySelector('.mod-call'), s2 = t.querySelector('.mod-say'), key = t.querySelector('.ptt-btn'), body = t.querySelector('.select-btn');
+    const w = fresh ? fresh.w + (sel ? (fresh.n ? ' ' + fresh.n : '') + (st === 'rx' ? '' : '  ' + clockHM(fresh.t)) : fresh.n ? ' ' + fresh.n : '') : '';
+    if (who.textContent !== w) who.textContent = w; if (s2.textContent !== say) s2.textContent = say;
+    const face = talk ? 'talk' : sel ? 'on' : link ? 'link' : 'go';
+    if (key.dataset.face !== face) { key.dataset.face = face; if (face === 'talk') key.innerHTML = BOLT; else key.textContent = { on: 'ON', link: 'LINK', go: 'GO' }[face]; }
+    key.disabled = face === 'on' && listen;          // a press while he can't talk still answers with the reason
+    key.title = face === 'talk' ? 'Hold to talk' : face === 'on' ? holdMsg() : 'Go to this channel. Nothing is sent.'; key.setAttribute('aria-label', (face === 'talk' ? 'Hold to talk on ' : 'Go to ') + t.querySelector('b').textContent);
+    body.setAttribute('aria-pressed', String(sel)); body.title = sel ? 'You are on this channel' : 'Go to ' + netLabel(net) + ' ' + (link ? '' : 'TG ') + tg + '. Your phone app moves too.';
+  });
+}
+/* a small menu on a box: put a channel on it */
+let tileBox = null;
+function closeTileMenu() { if (tileBox) { tileBox.remove(); tileBox = null; } }
+document.addEventListener('mousedown', e => { if (tileBox && !tileBox.contains(e.target)) closeTileMenu(); });
+document.addEventListener('keydown', e => { if (tileBox && e.key === 'Escape') closeTileMenu(); });
+function tileMenu(at, i) {
+  closeTileMenu(); const m = tileBox = document.createElement('div'); m.className = 'menu tilemenu'; m.setAttribute('role', 'menu');
+  const has = (net, tg) => cfg.consoleChannels.some(c => c.net === net && +c.tg === +tg);
+  const item = (t, f, k) => { const d = document.createElement('button'); d.type = 'button'; d.className = 'mi'; d.setAttribute('role', 'menuitem'); d.textContent = t; if (k) { const s = document.createElement('span'); s.className = 'k'; s.textContent = k; d.appendChild(s); } d.onclick = () => { closeTileMenu(); f(); }; m.appendChild(d); };
+  const sep = () => { const d = document.createElement('div'); d.className = 'sep'; m.appendChild(d); };
+  if (+curTG && !has(curNet, curTG) && !(curTG === 4000 && !LINKNET[curNet])) { const n = curNet, g = +curTG; item((i < 0 ? 'Add ' : 'Put here: ') + chanName(n, g), () => putTile(i, { label: chanName(n, g), net: n, tg: g }), 'on now'); sep(); }
+  if (i < 0) {
+    let k = 0; ['holden', 'tgif', 'pnw', 'bm', 'bctrbo', 'asl', 'el', 'ysf'].forEach(n => { if (!hasNet(n)) return;
+      const l = ((favs && favs[n]) || []).concat(((cfg.myTgs && cfg.myTgs[n]) || []).map(t => t.n)); if (n === 'holden') l.unshift(33611); if (n === 'tgif') l.unshift(33611);
+      l.filter((g, j) => +g && +g !== 4000 && l.indexOf(g) === j && !has(n, g)).forEach(g => { if (k++ < 14) item(chanName(n, +g), () => putTile(-1, { label: chanName(n, +g), net: n, tg: +g }), netLabel(n)); }); });
+    if (k) sep();
+  } else {
+    const seen = [].map.call($('consoleGrid').querySelectorAll('.tile[data-net]'), t => +t.dataset.i), k = seen.indexOf(i), move = j => { const c = cfg.consoleChannels; c.splice(j, 0, c.splice(i, 1)[0]); tilesChanged(); };
+    if (k > 0) item('Move left', () => move(seen[k - 1]));
+    if (k >= 0 && k < seen.length - 1) item('Move right', () => move(seen[k + 1]));
+    item('Remove this box', () => { cfg.consoleChannels.splice(i, 1); tilesChanged(); });
+  }
+  item(i < 0 ? 'Another number\u2026' : 'Name and number\u2026', () => { openAudio('console'); const e = $('cLabel' + (i < 0 ? cfg.consoleChannels.length : i)); if (e) setTimeout(() => { e.focus(); e.select(); }, 0); });
+  document.body.appendChild(m); const z = parseFloat(document.documentElement.style.zoom) || 1, b = at.getBoundingClientRect(), v = m.getBoundingClientRect();
+  m.style.left = Math.max(4, Math.min(b.right - v.width, innerWidth - v.width - 4)) / z + 'px'; m.style.top = Math.max(4, Math.min(b.bottom, innerHeight - v.height - 4)) / z + 'px'; m.querySelector('.mi').focus();
+}
+/* Alt+1 to 9: the first nine boxes. Not Ctrl: the right one is a talk key */
+document.addEventListener('keydown', e => {
+  const d = /^Digit([1-9])$/.exec(e.code); if (!d || !e.altKey || e.ctrlKey || e.metaKey || e.repeat || !con2() || document.querySelector('.scrim.on') || grizBox()) return;
+  const t = $('consoleGrid').querySelectorAll('.tile[data-net]')[d[1] - 1]; if (t) { e.preventDefault(); t.querySelector('.select-btn').click(); }
+});
+
 function updateConsoleModule(net, tg, active, call) {
+  if (con2()) { tilesSoon(); return; }
   const grid = $('consoleGrid');
   if (!grid) return;
   /* Every tile watching this net+TG, not just the first one in the DOM. */
@@ -5831,6 +5961,7 @@ function updateConsoleModule(net, tg, active, call) {
 }
 
 function updateSelectedConsoleModule() {
+  if (con2()) { tilesSoon(); return; }
   const grid = $('consoleGrid');
   if (!grid) return;
   const cards = grid.querySelectorAll(':scope > div');

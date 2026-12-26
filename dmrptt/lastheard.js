@@ -461,7 +461,7 @@ var BM_WHICH='a handful of BrandMeister talkgroups (Oregon, PNW Regional, Worldw
 var TGIF_WHICH='the TGIF talkgroups in this app';
 var NOTE_SRC={all:'Everyone heard on PNWDigital, on '+BM_WHICH+', on '+TGIF_WHICH+' and on the KJ7DTS hotspot.',
   net:'Showing PNWDigital. Tap All to see every network.', bm:'Showing '+BM_WHICH+'.',
-  tgif:'Showing '+TGIF_WHICH+', with HOLDEN1 as our own bridge hears it.',
+  tgif:'Showing '+TGIF_WHICH+', with HOLDEN 2 as our own bridge hears it.',
   hs:'Showing the KJ7DTS hotspot. Tap All to see every network.',
   link:'Showing who this app heard on YSF, EchoLink and AllStar since you opened it. Those networks have no shared feed, so only the room or node you were linked to shows up. Pins are home towns from radioid.net.'};
 function pacTime(t){ var m=String(t||'').match(/^(\d{1,2}):(\d{2})/); if(!m)return ''; var h=+m[1]%24;

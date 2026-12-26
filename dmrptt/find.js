@@ -11,7 +11,7 @@
      '' = none known. Remove a line when it links again. The page also stops showing the mark once it sees it link. */
   var DOWN = { 'asl:27339': 'el:927382', 'asl:2560': '' };
   /* Extra words people type that are not in the catalog row. */
-  var ALIAS = { 'tgif:9050': 'east coast reflector ecr', 'el:927382': 'ecr', 'asl:27339': 'ecr', 'tgif:33611': 'holden 1 family', 'holden:33611': 'family' };
+  var ALIAS = { 'tgif:9050': 'east coast reflector ecr', 'el:927382': 'ecr', 'asl:27339': 'ecr', 'tgif:33611': 'holden2 family', 'holden:33611': 'holden1 holden dmr family' };
   var CALL = '[A-Z]{1,2}\\d[A-Z]{1,3}(?:-[LR])?(?:\\/[A-Z]{3,5})?';
 
   /* "K7RPT 147.04 Grizzly Mtn, Prineville (repeater, often offline)" -> {name:'Grizzly Mtn 147.04 · K7RPT', detail:'Prineville', kind:'rep', off:true} */
