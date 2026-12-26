@@ -52,13 +52,31 @@ w.srv.put(G, C); w.hub.close(); w.hub.open(); assert.equal(w.hub.view().net, 'wa
 w = await start(); w.hub.link([G, C], 1, false, 'pair'); await settle(); w.hub.close(); await w.go(500); w.hub.open(); await settle(); assert.equal(w.top(w.v('free')).btn, 'stop'); await w.go(12000); assert.equal(w.top(null).head, 'Linked by your node'); assert.equal(w.srv.posts().length, 1);
 
 /* every refusal */
-for (const code of ['joined', 'unknown', 'badnode', 'blocked', 'full', 'cap', 'off', 'asterisk', 'unregistered', 'noanswer', 'zzz']) for (const where of ['pair', 'hub']) {
+for (const code of ['joined', 'unknown', 'badnode', 'blocked', 'full', 'cap', 'off', 'asterisk', 'unregistered', 'noanswer', 'loop', 'doubt', 'keyed', 'toobig', 'pause', 'zzz']) for (const where of ['pair', 'hub']) {
   w = await start(x => { x.srv.refuse.all = code; }); w.hub.link(where === 'pair' ? [G, C] : [X], 4, false, where); const at = w.t; await w.go(12000);
   const j = w.hub.view().job; assert.equal(j.code, code); assert.equal(j.where, where); assert.equal(w.srv.posts().length, 1, 'a refused link is never tried again by itself');
   if (where === 'pair') { o = w.top(w.v('free', { at })); if (code === 'joined') { assert.equal(o.btn, ''); noCode(o); } else if (code === 'unknown') { assert.equal(o.btn, 'force'); noCode(o); } else { assert.equal(o.btn, 'link'); assert.ok(o.say[0].length > 20 && !o.say[0].includes('undefined')); }
     if (code === 'unknown') for (const s of ['hubs', 'direct']) assert.notEqual(w.top(w.v(s)).btn, 'force', 'proof of a link beats "link anyway"'); }
   w.hub.close(); w.hub.open(); await settle(); assert.equal(w.hub.view().job, null, 'an old refusal is not shown again');
 }
+/* the hub's loop guard (12-26): what happened, what to do; no phone code, no "Link anyway"; only a proven loop is called one. For his own tap and for the other one's */
+const GUARD = { loop: 'Audio loop there right now. Nothing was linked.', doubt: 'Possible loop, so nothing was linked. Try again in 2 minutes.', keyed: 'Both sides were on the air at once, so nothing was linked. Try again in 2 minutes.', toobig: 'Too many nodes there to check for a loop. Nothing was linked.', pause: 'Your hub is waiting after the last try. Nothing was linked. Try again in 2 minutes.' };
+for (const [code, text] of Object.entries(GUARD)) for (const node of [0, 697846]) for (const his of [true, false]) {
+  w = await start(x => { x.srv.node = node; x.srv.refuse.all = code; if (!his) x.srv.job = { rid: 'other-device-1', state: 'refused', code, nodes: [G, C], at: x.srv.s() - 5, hours: 4, by: 'KK7ION' }; }); if (his) { w.hub.link([G, C], 4, false, 'pair'); await w.go(6000); }
+  o = w.top(w.v('free')); assert.deepEqual([o.head, o.cls, o.say[0], o.btn, o.code], ['Not linked', 'warn', text, 'link', ''], code); if (code !== 'loop') assert.ok(!/^Audio loop/.test(text)); o = w.top(null); assert.equal(o.say[0], text); noCode(o);
+  for (const s of ['hubs', 'direct', 'twice', 'unknown']) { o = w.top(w.v(s, { why: 'silent' })); assert.equal(o.say[0], text); noCode(o); assert.ok(!['force', 'link'].includes(o.btn), s); } }
+w = await start(x => { x.srv.refuse.all = 'joined'; }); w.hub.link([G, C], 4, false, 'pair'); await w.go(6000); o = w.top(w.v('free')); assert.deepEqual([o.head, o.say, o.btn, o.code], ['Already joined another way', ['Linking again would make an audio loop.'], '', '']);
+/* ended by the hub itself: the code gets through, and the pair is not called linked */
+for (const code of ['loop', 'doubt', 'keyed', 'quiet']) { w = await start(x => { x.srv.node = 697846; if (code !== 'quiet') x.srv.put(G); x.srv.last = { code, nodes: code === 'quiet' ? [G, C] : [C], at: x.srv.s() - 5, by: null }; }); assert.equal(w.hub.view().last.code, code); o = w.top(w.v('free')); assert.equal(o.head, 'Not linked'); assert.equal(o.btn, 'link');
+  /* after a drop for a loop, or what may be one, no phone code either for five minutes: nothing checks that way, and AllStar's page may be older than the loop. Also when the hub then has no phone to it, is not ready, or said no to a new tap */
+  if (code === 'quiet') { assert.equal(o.code, '*327584'); continue; }
+  noCode(o); for (const no of ['noanswer', 'cap']) { w.srv.refuse.all = no; w.hub.link([C], 4, false, 'pair'); await w.go(12000); o = w.top(w.v('free')); assert.equal(o.btn, 'link'); noCode(o); } w.srv.ready = false; w.srv.why = 'asterisk'; w.hub.look(); await settle(); noCode(w.top(w.v('free')));
+  w.srv.ready = true; await w.go(300000); o = w.top(w.v('free')); assert.deepEqual([o.btn, o.code], ['link', '*327584']); }
+/* what the hub has let go of stays in its list, also as `up`, until it is gone: never "linked" then, and looked at every 3 s */
+for (const code of ['loop', 'doubt', 'keyed', 'time', 'user']) { w = await start(x => { x.srv.node = 697846; x.srv.put(G, C); x.srv.last = { code, nodes: code === 'time' ? [G, C] : [C], at: x.srv.s() - 1, by: null }; });
+  for (const s of ['free', 'unknown', 'hubs']) { o = w.top(w.v(s)); assert.deepEqual([o.head, o.cls, o.btn], ['Unlinking\u2026', '', ''], code); noCode(o); } n = w.gets(); await w.go(3100); assert.equal(w.gets(), n + 1, 'looks again soon');
+  w.srv.links = w.srv.links.filter(l => !w.srv.last.nodes.includes(l.node)); await w.go(3100); assert.equal(w.top(w.v('free', { at: w.t + 6e5 })).head, 'Not linked'); n = w.gets(); await w.go(19000); assert.equal(w.gets(), n, 'and then every 20 s');
+  w.srv.links = [G, C].map(node => ({ node, state: 'up', since: w.srv.s(), by: null })); await w.go(21000); assert.equal(w.top(null).head, 'Linked by your link node', 'linked again since'); }
 /* "link anyway" is a second request with force, for the same nodes and hours, and only from his tap */
 w = await start(x => { x.srv.refuse.all = 'unknown'; }); w.hub.link([G, C], 12, false, 'pair'); await w.go(6000); let j = w.hub.view().job; w.hub.link(j.nodes, j.hours, true, 'pair'); await w.go(12000);
 assert.deepEqual(w.srv.posts().map(x => { const b = JSON.parse(x.text); return [b.rid, b.hours, b.force]; }), [['test-rid-1', 12, false], ['test-rid-2', 12, true]]); assert.equal(w.top(null).head, 'Linked by your node');
@@ -207,6 +225,7 @@ w = await start(x => { x.srv.put(G, C); x.srv.now = () => x.t + 3600000; x.srv.e
 w.hub.extend(12); await settle(); assert.deepEqual(JSON.parse(w.srv.posts()[0].text), { hours: 12 }); e = Z.left(w.hub.view().ends, w.t); assert.ok(!e.low && e.t.includes('(12 h left)'), e.t);
 w.srv.lose = 'before'; w.hub.extend(1); await w.go(100); assert.equal(w.hub.view().note.k, 'extfail'); w.srv.lose = 'after'; w.hub.extend(1); await w.go(100); assert.equal(w.hub.view().note, null);
 await w.go(3700000); assert.equal(w.hub.view().last.code, 'time'); assert.deepEqual(w.hub.view().list, []); assert.ok(Z.left(5, 10).low); assert.ok(Z.left(3600000 * 4 - 60000, 0).t.includes('3 h 59 min left'));
+e = Z.left(3600000 * 4 - 60000, 0, true); assert.ok(/^Ends at .* \(3 h 59 min left\), or after 30 quiet minutes\.$/.test(e.t) && /^Ends at [^(]*, or after 30 quiet minutes\.$/.test(e.at), e.t); e = Z.left(3600000 * 4, 0); assert.ok(!/quiet/.test(e.t + e.at) && e.t.endsWith('(4 h left).'), 'tonight\u2019s hub has no such limit: ' + e.t); assert.ok(!/quiet/.test(Z.left(5, 10, true).t));
 
 /* an answer it does not understand is no answer */
 for (const bad of [null, {}, { v: 2, now: 1, ready: true, links: [] }, { v: 1, now: 5, ready: 'yes', links: [] }, { v: 1, now: 5, ready: true }, { v: 1, now: 5, ready: true, links: [{ node: '551583', state: 'up' }] }, { v: 1, now: 5, ready: true, links: [{ node: G, state: '?' }] }, '<html>']) assert.equal(Z.clean(bad), null, JSON.stringify(bad));
@@ -261,14 +280,15 @@ let seed = 11, links = 0, codes = 0; const rnd = k => { let x = seed = seed + 0x
 for (let i = 0; i < 100000; i++) {
   const now = 1e12, list = [G, C, X, Y].filter(() => rnd(2)), L = {}; for (const k of list) L[k] = { by: any('', '', 'KK7ION'), up: rnd(4) > 0, since: now - any(1e4, 1e6) };
   const nodes = any([G, C], [X]), st = any('checking', 'linking', 'refused'), H = { net: any('wait', 'ok', 'ok', 'ok', 'old', 'lost', 'signin', 'denied', 'nosignal'), at: now - any(1e3, 4e5), now, touched: now - any(1e3, 1e6), ready: rnd(4) > 0, why: any('', 'off'), links: L, list, own: !!rnd(2), newest: list.reduce((a, k) => Math.max(a, L[k].since), 0),
-    tuned: any(0, 0, G, X), ends: rnd(2) ? now + any(-1e5, 6e5, 9e6) : 0, last: rnd(2) ? { code: any('time', 'user', 'loop'), nodes, at: now - any(1e4, 1e6), by: any('', 'KK7ION') } : null, note: null, busy: false, job: null, pend: null };
+    tuned: any(0, 0, G, X), ends: rnd(2) ? now + any(-1e5, 6e5, 9e6) : 0, last: rnd(2) ? { code: any('time', 'user', 'loop', 'doubt', 'keyed', 'quiet'), nodes, at: now - any(1e4, 1e6), by: any('', 'KK7ION') } : null, note: null, busy: false, job: null, pend: null };
   if (H.net === 'wait') { H.links = {}; H.list = []; H.ready = false; } if (H.list.length) H.touched = Math.max(H.touched, H.at);
-  if (!rnd(2)) { H.job = { state: st, code: st === 'refused' ? any('joined', 'unknown', 'tuned', 'cap', 'noanswer') : '', who: 'node 1', nodes, at: now - 3e3, mine: !!rnd(2), hours: 4, by: any('', 'KK7ION'), where: nodes.length > 1 ? 'pair' : 'hub' }; H.busy = st !== 'refused'; if (H.own && H.job.code === 'tuned') H.job.code = 'cap'; }
+  if (!rnd(2)) { H.job = { state: st, code: st === 'refused' ? any('joined', 'unknown', 'tuned', 'cap', 'noanswer', 'loop', 'doubt', 'keyed', 'toobig', 'pause') : '', who: 'node 1', nodes, at: now - 3e3, mine: !!rnd(2), hours: 4, by: any('', 'KK7ION'), where: nodes.length > 1 ? 'pair' : 'hub' }; H.busy = st !== 'refused'; if (H.own && H.job.code === 'tuned') H.job.code = 'cap'; }
   if (!rnd(4)) H.pend = { kind: any('link', 'unlink', 'extend'), nodes, all: false, where: nodes.length > 1 ? 'pair' : 'hub', lost: !!rnd(2), slow: !!rnd(2) };
   v = rnd(6) ? { s: any('free', 'free', 'direct', 'twice', 'hubs', 'unknown'), why: any('ours', 'silent', ''), ours: !!rnd(2), hub: !rnd(5), g: [], c: [], more: false, at: now - any(1e3, 1e5) } : null;
   o = Z.top(v, H); if (!o) { assert.equal(v, null); continue; }
   assert.ok(o.head && !/undefined|NaN|\[object/.test(JSON.stringify(o)), JSON.stringify(o)); assert.ok(H.own ? !/[Yy]our node|Leaving AllStar/.test(JSON.stringify(o)) : !/link node/.test(JSON.stringify(o)), 'the right words for the node: ' + JSON.stringify(o)); const both = H.list.includes(G) && H.list.includes(C), code = o.code.startsWith('*3');
   if (o.btn === 'link' || code) { links += o.btn === 'link'; codes += code; assert.ok(v && v.s === 'free' && !v.hub && !H.busy && (!both || (H.net !== 'ok' && now > H.ends + 3e5)), JSON.stringify([o, H])); assert.ok(!(H.pend && ['link', 'unlink'].includes(H.pend.kind) && H.pend.where === 'pair')); }
+  if (H.net === 'ok' && H.last && ['loop', 'doubt', 'keyed'].includes(H.last.code) && now - H.last.at < 3e5) assert.ok(!code, 'a phone code right after a drop: ' + JSON.stringify([o, H]));
   if (v && v.hub) assert.ok(!/^Not linked$/.test(o.head) || (both && !H.links[G].up) || (both && !H.links[C].up), o.head); if (H.net === 'old') assert.ok(!code && o.cls !== 'ok' || !/node/.test(o.head)); if (o.btn === 'force' || o.btn === 'leave') assert.ok(H.net === 'ok' && H.job.mine && H.job.code === (o.btn === 'leave' ? 'tuned' : 'unknown') && (!v || v.s === 'free' || v.s === 'unknown')); if (o.listen) assert.ok(both && o.btn === 'unlink' && !H.list.includes(H.tuned));
   if (H.own && H.net !== 'ok') assert.ok(!code && o.head !== 'Not linked', 'the other one may have linked them: ' + JSON.stringify([o, H]));
   if (o.btn === 'link') assert.ok(H.net === 'ok' && H.ready); if (code) assert.ok(H.net === 'ok' ? H.list.length < 2 : now - H.touched >= 3e5 , JSON.stringify([o, H]));

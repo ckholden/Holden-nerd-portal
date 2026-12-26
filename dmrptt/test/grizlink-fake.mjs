@@ -6,7 +6,8 @@ export class FakeHub {
   constructor(now) { this.now = now; this.links = []; this.ends = null; this.job = null; this.last = null; this.ready = true; this.why = ''; this.good = new Set(['tok-1']); this.person = true;
     this.refuse = {}; this.lose = null; this.down = false; this.stuck = false; this.log = []; this.checkS = 3; this.linkS = 5; this.seen = {}; this.tuned = 0; this.node = 0; this.you = 'KJ7DTS'; }      // tuned = the node the app is on: a link on the same node 697840, but the app's own
   s() { return Math.floor(this.now() / 1000); }
-  put(...nodes) { for (const n of nodes) this.links.push({ node: n, state: 'up', since: this.s() - 60, by: this.you }); if (!this.ends) this.ends = this.s() + 4 * 3600; return this; }
+  put(...nodes) { for (const n of nodes) this.links.push({ node: n, state: 'up', since: Math.max(this.s() - 60, this.last ? this.last.at + 1 : 0), by: this.you });      // linked again is newer than the last end, as at the real hub
+    if (!this.ends) this.ends = this.s() + 4 * 3600; return this; }
   step() {      // time passes: the job goes on, the time limit ends
     const j = this.job, t = this.s();
     if (j && j.state === 'checking' && t - j.at >= this.checkS) {
