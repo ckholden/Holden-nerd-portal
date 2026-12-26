@@ -262,6 +262,16 @@ body.kbd .composer{position:static}
 #selfcare .fine{font-size:14px;color:var(--mut);margin-top:8px}
 .setlinks .rowbtn{margin-bottom:10px}
 #offline{width:100%}
+/* hd2.25 CORBETT LINK switch: top card of Settings. Shown only when the server sends hello.corbett (KJ7DTS and KK7ION). */
+#corbcard{border-bottom:1px solid var(--bdim);padding:10px 0 12px}
+#corbcard .corbrow{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:52px}
+#corbname{font-size:18px;font-weight:800;min-width:0;overflow-wrap:anywhere}
+#corbsw{flex:none;min-width:84px;min-height:48px;padding:0 14px;border-radius:12px;border:2px solid var(--mut);background:transparent;color:var(--tx);font-weight:800;font-size:17px;letter-spacing:.5px}
+#corbsw[aria-checked="true"]{background:var(--green);border-color:var(--green);color:var(--bg)}
+#corbsw[aria-disabled="true"]{opacity:.6;cursor:default}
+#corbst{margin:6px 0 0;font-size:16px;font-weight:700;line-height:1.35;color:var(--tx)}
+#corbst.ok{color:var(--green)}#corbst.warn{color:var(--amber)}
+#corbhint{margin:4px 0 0;font-size:14px;line-height:1.4;color:var(--mut)}
 /* hd2.4 Key-up alerts (2026-11-10): the Settings card. The server sends the choices (hello.ka) and is the only truth;
    the card re-renders from its 'ka' frames. Rows and type follow the phone-wave rules (48 px targets, 17/14 px text). */
 #kacard{border-bottom:1px solid var(--bdim);padding:0 0 14px}
@@ -883,6 +893,12 @@ function iosShort(screenH,innerW,innerH,insetTop){ var gap=screenH-innerH; retur
 <section id="tab-set" class="pane" aria-labelledby="h-set" hidden>
   <div class="h2"><h2 id="h-set">Settings</h2><button type="button" class="help" onclick="openHelp('alerts')" aria-label="Help with alerts and settings">?</button></div>
   <div id="settings">
+    <!-- hd2.25 Corbett link: hidden until the server sends the corbett field -->
+    <div id="corbcard" hidden>
+      <div class="corbrow"><span id="corbname">Corbett link</span><button type="button" id="corbsw" role="switch" aria-checked="false" aria-labelledby="corbname" aria-describedby="corbhint" onclick="corbTap()">OFF</button></div>
+      <p id="corbst"><span id="corbline" role="status"></span><span id="corbleft"></span></p>
+      <p id="corbhint"></p>
+    </div>
     <label>Push-to-talk mode <select id="pttmode"><option value="hold">Hold to talk</option><option value="toggle">Tap to toggle</option></select></label>
     <label>Transmit time-out <select id="totsel"><option value="120">120 sec</option><option value="60">60 sec</option><option value="0">Off</option></select></label>
     <label><span>Keep the screen on while HoldenRadio is open<span class="sub">While monitoring is on. Uses more battery.</span></span> <input type="checkbox" id="wakelk" checked onchange="setWake(this.checked)"></label>
@@ -1504,7 +1520,8 @@ async function connect(){
       if(m.ev==='eldir'){ elDirShow(m); findElShow(m); return; }   // hd2.16
       if(m.ev==='locked'){ fidLocked=true; txOff(); $('ptt').disabled=true; HoldenFaceID.onLocked(fidTok, fidUnlocked, m); return; }   // faceid
       if(m.ev==='dialauth'){ HoldenFaceID.onDialAuth(fidTok, m.pending); return; }   // faceid: Radio held a call made from this app
-      if(m.ev==='hello'){ netAnswer(); if(m.approved===false){ showRequest(m); } else { myCall=m.call; myDmrid=m.dmrid; myListen=m.listen_only===true; document.body.classList.toggle('lisonly',myListen); $('lisnote').hidden=!myListen; linkPc(); $('me').textContent=m.name+' · '+m.call; $('ptt').disabled=false; if(m.admin)$('adminlink').style.display=''; $('fidpair').style.display=HoldenFaceID.session()?'':'none'; if(m.monitor!==undefined)$('monitorchk').checked=m.monitor; if(m.nets)myNets=m.nets; elDirOn=!!m.eldir; canPage=!!m.can_page; pageTg=m.page_tg||33611; pageTargets=m.page_targets||[]; buildPageBtns(); setHoldenCatalog(m.holden_tgs); setPatches(m.patches,false); applyNet(m.net||'tgif', m.tg); setBridge(m.net_up!==false); chanGoCut(); pushRefresh(); updateSelfcare(); runPendingListen(); renderChrome(); maybeTour(); kaHello(m.ka); if(HCF){ HoldenCmd.setMe(m); HCF.famHello(m); } } }   /* hd2.6: roster / radiostate / rc_inflight (no roster = an old gw: no panel) */
+      if(m.ev==='corbett'||m.ev==='corbettack'){ if(ws===sock)corbFrame(m); return; }   // hd2.25
+      if(m.ev==='hello'){ netAnswer(); if(m.approved===false){ showRequest(m); } else { myCall=m.call; myDmrid=m.dmrid; myListen=m.listen_only===true; document.body.classList.toggle('lisonly',myListen); $('lisnote').hidden=!myListen; linkPc(); $('me').textContent=m.name+' · '+m.call; $('ptt').disabled=false; if(m.admin)$('adminlink').style.display=''; $('fidpair').style.display=HoldenFaceID.session()?'':'none'; if(m.monitor!==undefined)$('monitorchk').checked=m.monitor; if(m.nets)myNets=m.nets; elDirOn=!!m.eldir; canPage=!!m.can_page; pageTg=m.page_tg||33611; pageTargets=m.page_targets||[]; buildPageBtns(); setHoldenCatalog(m.holden_tgs); setPatches(m.patches,false); applyNet(m.net||'tgif', m.tg); setBridge(m.net_up!==false); chanGoCut(); pushRefresh(); updateSelfcare(); runPendingListen(); renderChrome(); maybeTour(); kaHello(m.ka); corbHello(m.corbett); if(HCF){ HoldenCmd.setMe(m); HCF.famHello(m); } } }   /* hd2.6: roster / radiostate / rc_inflight (no roster = an old gw: no panel) */
       else if(m.ev==='monitor'){ $('monitorchk').checked=m.on; }
       else if(m.ev==='talker'&&m.who&&!holdenCross(m)){curTalkerObj=m;heardAdd(m);let d=m.who+(m.name?(' · '+m.name):'')+(m.qth?(' · '+m.qth):'');curTalker=d;lastHeard=d;showLast(d);rxShow('● RX  '+d);}
       else if(m.ev==='nets'){ netsGot(m); }
@@ -3279,6 +3296,49 @@ function volPopOpen(){ var p=$('volpop'), b=$('volbtn'); if(!p||!b||pcMode)retur
 function volPopClose(quiet){ var p=$('volpop'), b=$('volbtn'); if(!p||p.hidden)return; p.hidden=true; if(b)b.setAttribute('aria-expanded','false');
   if(!quiet){ try{ b.focus({preventScroll:true}); }catch(e){} } }
 document.addEventListener('pointerdown',function(e){ var p=$('volpop'), b=$('volbtn'); if(!p||p.hidden)return; if(p.contains(e.target)||(b&&b.contains(e.target)))return; volPopClose(true); },true);
+
+/* ==== CORBETT-BEGIN ==== hd2.25 (2026-12-24): the Corbett link switch in Settings.
+   Server frames: hello.corbett, {ev:'corbett',corbett:C|null}, {ev:'corbettack',ok,reason,corbett:C}. This page sends only
+   {cmd:'corbett',on:true|false}. C = {v:1,on,st:'off'|'linking'|'on'|'noresp',open,seen,flag,locked,target,left_s}.
+   The button shows what the server last confirmed, never the tap. No corbett field = no card, no timer, nothing sent. */
+var corb=null, corbAt=0, corbWant=null, corbWaitT=0, corbErr='', corbErrT=0, corbTick=0;
+function corbLeft(s){ if(!(s>=60))return 'less than 1 min left'; var n=Math.ceil(s/60), h=Math.floor(n/60), m=n%60;
+  return (h?h+' h':'')+(h&&m?' ':'')+(m?m+' min':'')+' left'; }
+/* pure: the words for a server state. secs = seconds since it arrived */
+function corbText(c,secs){ var echo=c.target===2002, r={name:echo?'Echo test (node 2002)':'Corbett link',line:'',left:'',cls:'',
+    hint:(echo?'Not Corbett: an echo node, for testing. ':'')+(c.on?'Off drops the link at once.':'On lets your next key-up connect. Turning it on connects nothing by itself.')};
+  function say(line,cls){ r.line=line; r.cls=cls||''; return r; }
+  if(c.st==='noresp')return say("Not responding. The switch is "+(c.on?'on':'off')+", but the app can't see the link.",'warn');
+  if(c.locked)return say('Locked, needs a look','warn');
+  if(!c.on)return c.st==='off'?say('Off'):say('Off, closing the link\u2026','warn');
+  if(c.flag===false)return say('On, but the server does not allow connecting yet','warn');
+  if(c.st==='linking')return say('Connecting\u2026');
+  if(c.st==='on'){ if(!c.open)return say(echo?'Connected to the echo test, wait for "open"':'Connected, wait for "open"'); r.left=', '+corbLeft((c.left_s||0)-secs); return say(echo?'Connected to the echo test':'Connected','ok'); }
+  if(c.seen===false)return say('On, waiting for the link program\u2026');
+  return say('On, not connected. Key the Corbett channel to '+(echo?'start the echo test':'connect')); }
+function corbOk(c){ return !!c&&typeof c==='object'&&c.v===1&&typeof c.on==='boolean'&&['off','linking','on','noresp'].indexOf(c.st)>=0; }
+function corbSet(id,t){ var e=$(id); if(e.textContent!==t)e.textContent=t; }   // written only when it changes, so it is read out once
+function corbPaint(){ $('corbcard').hidden=!corb; if(!corb)return;
+  var up=!!(ws&&ws.readyState===1), t=corbText(corb,(Date.now()-corbAt)/1000), line=t.line, cls=t.cls, left=t.left, b=$('corbsw');
+  if(!up){ line='No connection to the server. Last known: '+(corb.on?'on':'off')+'.'; cls='warn'; left=''; }
+  else if(corbWant!==null){ line=corbWant?'Turning on\u2026':'Turning off\u2026'; cls=left=''; }
+  else if(corbErr){ line=corbErr; cls='warn'; left=''; }
+  corbSet('corbname',t.name); corbSet('corbline',line); corbSet('corbleft',left); corbSet('corbhint',t.hint); $('corbst').className=cls;
+  corbSet('corbsw',corb.on?'ON':'OFF'); b.setAttribute('aria-checked',corb.on?'true':'false');
+  if(!up||corbWant!==null)b.setAttribute('aria-disabled','true'); else b.removeAttribute('aria-disabled'); }
+function corbDone(err){ clearTimeout(corbWaitT); corbWant=null; clearTimeout(corbErrT); corbErr=err||'';
+  if(err)corbErrT=setTimeout(function(){ corbErr=''; corbPaint(); },8000); }
+function corbState(c){ corb=corbOk(c)?c:null; corbAt=Date.now();
+  if(corb&&!corbTick)corbTick=setInterval(corbPaint,1000); if(!corb&&corbTick){ clearInterval(corbTick); corbTick=0; } }
+function corbHello(c){ if(!corb&&!corbOk(c))return; corbDone(); corbState(c); corbPaint(); }
+function corbFrame(m){ if(m.ev==='corbettack'){ if(!corb)return; if(corbOk(m.corbett))corbState(m.corbett);
+    corbDone(m.ok===true?'':'Not changed. '+String(m.reason||'The server refused.').slice(0,120)); }
+  else { corbState(m.corbett); if(corb&&corb.on===corbWant)corbDone(); }
+  corbPaint(); }
+function corbTap(){ if(!corb||corbWant!==null||!(ws&&ws.readyState===1))return;
+  var want=!corb.on; corbDone(); corbWant=want; send({cmd:'corbett',on:want});
+  corbWaitT=setTimeout(function(){ corbDone('No answer from the server. Try again.'); corbPaint(); },5000); corbPaint(); }
+/* ==== CORBETT-END ==== */
 
 /* ==== FIND-BEGIN ==== hd2.24 (2026-12-23): the Find screen. find.js does the names, merging and ranking; this draws it.
    Only ONE thing here changes the channel: findConnect(), from a tap on a button in the sheet, once per sheet, through the
