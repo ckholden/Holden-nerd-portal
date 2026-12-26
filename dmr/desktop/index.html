@@ -5371,6 +5371,9 @@ onAuthStateChanged(auth, async (u) => {
   migrateFavs();                // same ordering requirement
   renderTGs();
   cfg.consoleChannels = cfg.consoleChannels || shippedTiles();   // swapped for accounts without PNW on hello
+  let tileFix = false;                                           // 12-26: tiles saved with the radio's HOLDEN number
+  cfg.consoleChannels.forEach(c => { const n = tileTg(c.net, c.tg); if (n !== c.tg) { c.tg = n; tileFix = true; } });
+  if (tileFix) saveCfg();
   fillConsoleEditor();
   for (let i = 0; i < 4; i++) {
     $('cLabel' + i).onchange = () => saveConsoleChannels();
@@ -5404,6 +5407,10 @@ setInterval(() => {
 
 /* ---------- Motorola Console Card Helpers ---------- */
 let consoleTimers = {};
+
+/* HOLDEN channels have two numbers: radios dial 7033611, the gateway takes 33611 (the lists show "HOLDEN DMR · 7033611"). A tile
+   saved with the radio's number was refused on every press (12-26: "Not on the private master for this device"), so take either. */
+function tileTg(net, tg) { return net === 'holden' && tg > 7000000 && tg < 8000000 ? tg - 7000000 : tg; }
 
 /* The four tiles a fresh install starts with - Christian's PNW set. ⚠ migrateShippedTiles() compares a saved
    set against this by VALUE, so changing it means a saved copy of the old list no longer migrates. */
@@ -5776,7 +5783,8 @@ function saveConsoleChannels() {
     const raw = $('cTg' + i).value.trim();
     const parsed = parseInt(raw);
     if (raw && (isNaN(parsed) || String(parsed) !== raw)) badTg = true;
-    cfg.consoleChannels[i].tg = parsed || (LINKNET[cfg.consoleChannels[i].net] ? 0 : 4000);
+    cfg.consoleChannels[i].tg = tileTg(cfg.consoleChannels[i].net, parsed || (LINKNET[cfg.consoleChannels[i].net] ? 0 : 4000));
+    if (parsed && cfg.consoleChannels[i].tg !== parsed) $('cTg' + i).value = cfg.consoleChannels[i].tg;
   }
   if (badTg) toast('Console favorite: unrecognized TG number, defaulted to 4000 (disconnect).');
   saveCfg();
