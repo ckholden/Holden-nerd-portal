@@ -49,17 +49,18 @@
     '.con2 #chatBox{flex:1 1 45%!important;display:flex;flex-direction:column}.con2 .netrow button{padding:4px 9px}.con2 .fam .famrow button{font-size:13px;padding:1px 6px}.con2 .dot.unk{font-size:8px}',
     '.con2.consmall #chatBox{display:none!important}.con2.consmall.concmd #conPages{display:none}.con2.consmall.concmd #chatBox{display:flex!important;flex:1!important;margin-top:-6px!important}.con2:not(.consmall) #conTabs [data-c=cmd]{display:none}.con2.consmall #conTabs .tab{padding-left:9px;padding-right:9px}.con2.consmall #curTgName{font-size:24px}.con2.consmall #conLcd{height:112px}',
     /* transmit. The row is a fixed height and sits at the bottom, so the button never moves */
-    '#conTx .conrow{height:98px}#conTx .contalk{flex:1;min-width:0;display:flex;flex-direction:column}.con2 #ptt{flex:1;min-height:0;margin:0;font-family:Tahoma,var(--font);font-size:28px;letter-spacing:2px;border-width:4px}.con2 #ptt:not(:disabled):not(.held):not(.tx){background:linear-gradient(#0a9a2c,#007a1c);border-color:#7fe0a0 #003300 #003300 #7fe0a0}.con2 #ptt.tx,.con2 #ptt.tx:disabled{background:linear-gradient(#b40000,#dc1414)}',
-    '.con2 #ptthint{flex:0 0 20px;height:20px;line-height:19px;margin-top:2px;font-size:14px}.con2 #spkRow{flex:1;align-items:stretch;margin:0!important}.con2 #spkRow button{height:auto}',
-    '.con2.consmall .window .body{grid-template-columns:minmax(0,40%) minmax(0,1fr)}.con2.consmall #conLeft{gap:2px}.con2.consmall #conCh{padding-bottom:4px}.con2.consmall #conLink{border:0;padding:2px 8px 0}.con2.consmall #conLink legend{display:none}.con2.consmall #consoleGrid{gap:4px!important}.con2.consmall #consoleGrid>div{gap:2px!important;padding:2px 5px 4px!important}.con2.consmall #consoleGrid button{min-height:26px!important}.con2.continy #consoleGrid button{font-size:11px!important}.con2.continy #ptthint{font-size:12px}',
-    '.con2.continy #conLcd{height:74px}.con2.continy #conSub,.con2.continy #conTop .lamps{display:none}.con2.continy #conTx .conrow{height:78px}.con2.continy .conside button{height:26px}'
+    '#conTx .conrow{height:44px}#conTx .contalk{flex:1;min-width:0;display:flex;flex-direction:column}.con2 #ptt{flex:1;min-height:0;margin:0;font-family:Tahoma,var(--font);font-size:20px;line-height:1;padding:0 8px;letter-spacing:2px;border-width:3px}.con2 #ptt:not(:disabled):not(.held):not(.tx){background:linear-gradient(#0a9a2c,#007a1c);border-color:#7fe0a0 #003300 #003300 #7fe0a0}.con2 #ptt.tx,.con2 #ptt.tx:disabled{background:linear-gradient(#b40000,#dc1414)}',
+    /* no hint under the button (12-26, Christian). Why he can't talk right now still shows, in the display */
+    '.con2 #ptthint{display:none}.con2 #ptthint.held{display:block;margin:0;text-align:left;line-height:1.2;font-size:14px;color:#ffb43a}#conLcd.held #conOut,#conLcd.held #aslLinks,#conLcd.held #patchBanner{display:none!important}#conTx .conside{width:clamp(250px,34%,360px);flex-direction:row}#conTx .conside>*{flex:1 1 0;min-width:0}.con2 #conTx .conside button{height:100%}.con2 #spkRow{flex:1;align-items:stretch;margin:0!important}.con2 #spkRow button{height:auto}',
+    '.con2.consmall .window .body{grid-template-columns:minmax(0,40%) minmax(0,1fr)}.con2.consmall #conLeft{gap:2px}.con2.consmall #conCh{padding-bottom:4px}.con2.consmall #conLink{border:0;padding:2px 8px 0}.con2.consmall #conLink legend{display:none}.con2.consmall #consoleGrid{gap:4px!important}.con2.consmall #consoleGrid>div{gap:2px!important;padding:2px 5px 4px!important}.con2.consmall #consoleGrid button{min-height:26px!important}.con2.continy #consoleGrid button{font-size:11px!important}',
+    '.con2.continy #conLcd{height:74px}.con2.continy #conSub,.con2.continy #conTop .lamps{display:none}.con2.continy #conLcd.held #rx{display:none}.con2.continy #conLcd.held{height:80px;padding:2px 10px}.con2.continy #conLcd.held #curTgName{font-size:20px}.con2.continy #ptthint.held{font-size:13px}.con2.continy .conside button{height:26px}'
   ].join('\n'); document.head.appendChild(css);
 
   /* ---- move the panels ---- */
   var body = document.querySelector('.window .body'), oldL = body.querySelector('.left'), oldR = body.querySelector('.right'), hid = el('div'); hid.hidden = true;
   var top = box('You\u2019re on', 'conTop'), row = el('div', 'conrow'), lcd = el('div', 'sunken'), side = el('div', 'conside'); lcd.id = 'conLcd';
   var sub = el('div'), out = el('div'); sub.id = 'conSub'; out.id = 'conOut'; out.setAttribute('role', 'status');
-  lcd.appendChild($('curTgName')); lcd.appendChild(sub); lcd.appendChild($('rx')); lcd.appendChild(out); lcd.appendChild($('aslLinks')); lcd.appendChild($('patchBanner'));
+  lcd.appendChild($('curTgName')); lcd.appendChild(sub); lcd.appendChild($('rx')); lcd.appendChild(out); lcd.appendChild($('ptthint')); lcd.appendChild($('aslLinks')); lcd.appendChild($('patchBanner'));
   var lamps = el('div', 'lamps'), L = {};
   [['rx', 'Receive', ''], ['tx', 'Transmit', 'red'], ['node', 'On a node', 'am'], ['net', 'Online', '']].forEach(function (d) { var s = el('span', d[2]); s.appendChild(el('i', 'lamp')); s.appendChild(document.createTextNode(d[1])); L[d[0]] = s; lamps.appendChild(s); });
   var home = el('button', '', 'Go to HOLDEN'); home.id = 'conHome'; home.type = 'button'; home.title = 'Back to the family channel'; home.onclick = function () { $('netHolden').click(); };
@@ -77,7 +78,7 @@
   var th = el('thead'); th.appendChild(hd); tbl.appendChild(th); tbl.appendChild(tb); log.appendChild(tbl); log.appendChild(empty); P.log.appendChild(log);
   right.appendChild(tabs); right.appendChild(pages); right.appendChild($('chatBox'));
 
-  var tx = box('Transmit', 'conTx'), txr = el('div', 'conrow'), talk = el('div', 'contalk'), ctl = el('div', 'conside'); talk.appendChild($('ptt')); talk.appendChild($('ptthint')); $('netBtn').style.cssText = '';
+  var tx = box('Transmit', 'conTx'), txr = el('div', 'conrow'), talk = el('div', 'contalk'), ctl = el('div', 'conside'); talk.appendChild($('ptt')); $('netBtn').style.cssText = '';
   ctl.appendChild($('spkRow')); ctl.appendChild($('netBtn')); txr.appendChild(talk); txr.appendChild(ctl); tx.appendChild(txr);
   hid.appendChild(oldL); hid.appendChild(oldR); [top, left, right, tx, hid].forEach(function (e) { body.appendChild(e); });     // the old boxes keep "On air now" and "Last", which the page still writes
 
@@ -99,8 +100,8 @@
   function paint() {
     var num = $('sTg').textContent, net = $('sNet').textContent, up = /\bok\b/.test($('cdot').className), node = /^(Node|Reflector) \d/.test(num), none = /^(Not |TG -|-)/.test(num) || num === 'TG 4000' || num === 'TG 0', asl = /^AllStar/i.test(net);
     set(sub, net === '-' ? '' : net + ', ' + num); $('curTgName').title = $('curTgName').textContent;
-    var o = !up ? 'Not online' : none ? 'No channel picked' : asl ? 'Goes out on this node and all it is linked to' : 'Goes out on ' + (node ? 'this ' + (/^R/.test(num) ? 'reflector' : 'node') : net + ' ' + num);
-    set(out, o); out.classList.toggle('am', up && node);
+    var o = !up ? 'Not online' : $('ptt').disabled ? 'Listen only: you can hear and chat' : none ? 'No channel picked' : asl ? 'Goes out on this node and all it is linked to' : 'Goes out on ' + (node ? 'this ' + (/^R/.test(num) ? 'reflector' : 'node') : net + ' ' + num);
+    set(out, o); lcd.classList.toggle('held', $('ptthint').classList.contains('held')); out.classList.toggle('am', up && node);
     lampOn(L.rx, $('rx').classList.contains('on')); lampOn(L.tx, $('ptt').classList.contains('tx')); lampOn(L.node, up && node); lampOn(L.net, up);
     home.style.display = $('netHolden').style.display; home.disabled = /^HOLDEN/i.test(net) && num === 'TG 33611';
     link.style.display = $('grizBtn').style.display === 'none' ? 'none' : ''; var held = false; try { held = !!(window.HoldenGriz && HoldenGriz.linked && HoldenGriz.linked()); } catch (e) {}
