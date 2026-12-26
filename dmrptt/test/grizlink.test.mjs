@@ -14,16 +14,16 @@ assert.equal(code.split('tel:').length - 1, 1); assert.ok(/LINE = '\+17632300000
 assert.ok(!/type = 'password'|'textarea'|prompt\(/.test(code) && code.split("'input'").length - 1 === 2, 'the only boxes are the time choice and the node search: nowhere to type a PIN'); assert.ok(code.includes("var PHONE = '';"), 'the Holden Phone button stays off until VOIP has built its half');
 assert.ok(!/\*71|\*76|\*73/.test(code), 'no disconnect-all');
 assert.ok(WEB.indexOf('asldir.js?v=') < WEB.indexOf('grizlink.js?v=') && WEB.includes('HoldenGriz.button(box,myCall,function(f){ return user.getIdToken(!!f); })') && WEB.includes('if(window.HoldenGriz)HoldenGriz.close();'));
-assert.ok(Z.allowed('KJ7DTS') && Z.allowed('kj7dts')); for (const c of ['KK7ION', 'KK7RBQ', '', null, undefined, 'KJ7DTSX']) assert.ok(!Z.allowed(c));
+assert.ok(Z.allowed('KJ7DTS') && Z.allowed('kj7dts')); assert.ok(Z.allowed('KK7ION') && Z.allowed('kk7ion')); for (const c of ['KK7RBQ', '', null, undefined, 'KJ7DTSX']) assert.ok(!Z.allowed(c));
 
 /* a small world: node -> 'T551584,R123' the way the API writes it. null = publishes nothing, 'x' = no answer */
 const G = 551583, C = 27584, K = 551584, J = 2554, FREQ = { 551583: ['147.040/440.550 (+)', 'Prineville, OR'], 27584: ['145.410', 'Corbett, Oregon'], 551585: ['440.025', 'Happy Valley, OR'], 551586: ['147.020', 'Medford, OR'], 27583: ['145.150', 'Hood River, Oregon'], 27587: ['145.190', 'The Dalles, Oregon'] };
 let asked = [];
-const run = async world => {
+const run = async (world, hub) => {
   A._reset(); asked = [];
   globalThis.fetch = async u => { const n = u.split('/').pop(); asked.push(+n); const w = world[n]; if (w === 'x') throw new Error('down');
     return { ok: true, json: async () => w === null || w === undefined ? { stats: null } : { stats: { data: { time: String(Date.now() / 1000), nodes: w, linkedNodes: w.split(',').map(x => x.slice(1)).filter(x => FREQ[x]).map(x => ({ name: x, node_frequency: FREQ[x][0], server: { Location: FREQ[x][1] } })) } } } }; };
-  const v = await Z.check(n => Z.look(A, n)); return { ...v, w: Z.words(v) };
+  const v = await Z.check(n => Z.look(A, n, hub)); return { ...v, w: Z.words(v) };
 };
 const K5 = { 551585: 'T551584', 551586: 'T551584', 551587: 'T551584', 551588: 'T551584' }, J3 = { 27583: 'T2554', 27587: 'T2554', 27953: 'T2554' };
 const link = v => v.w.act === 'link', safe = v => assert.ok(!link(v) && !v.w.code.startsWith('*3'), 'no link code');
@@ -58,6 +58,13 @@ v = await run({ ...OURS, [G]: 'T551584,T697840' }); assert.equal(v.s, 'unknown',
 v = await run({ ...OURS, [K]: APART[K] + ',' + Array.from({ length: 30 }, (_, i) => 'T' + (610000 + i)).join(','), ...Object.fromEntries(Array.from({ length: 30 }, (_, i) => [610000 + i, 'T551584'])) }); assert.equal(v.s, 'unknown'); safe(v); assert.ok(asked.length <= 10, 'never more than 10 looks: ' + asked.length);
 /* proof from Corbett's side when Grizzly's side can't give it and our node is gone */
 v = await run({ ...APART, [K]: null, [C]: 'T2554' }); assert.equal(v.s, 'free'); assert.ok(v.more);
+/* the link hub on a node of its own (697846): the app's node, the CORBETT talkgroup's and Preston's are dead ends, on any side, on both, in any mode. The hub's own node still counts */
+const OWN = 697846, LEAF = ['T697840', 'R697840', 'C697840', 'T697843', 'R697843', 'T697841', 'T697840,T697843,T697841'];
+for (const x of LEAF) for (const y of ['', ...LEAF]) { v = await run({ ...APART, [G]: 'T551584,' + x, [C]: 'T2554' + (y && ',' + y) }, OWN); assert.equal(v.s, 'free', x + ' | ' + y); assert.ok(!v.hub && !v.ours && link(v)); assert.ok(!asked.some(n => n >= 697840 && n <= 697849), 'our own nodes are never looked up'); }
+v = await run({ ...APART, [G]: 'T551584,T697840' }); assert.equal(v.s, 'unknown', 'tonight\u2019s hub is on the app\u2019s node: there it may be the path'); assert.ok(v.hub); v = await run({ ...APART, [G]: 'T551584,T697840' }, 697840); assert.ok(v.hub && v.s === 'unknown');
+v = await run({ ...APART, [G]: 'T551584,T697846', [C]: 'T2554,T697846,T697840' }, OWN); assert.ok(v.hub && v.s === 'unknown'); safe(v);
+v = await run({ ...APART, [K]: null, [C]: 'T2554,T697846' }, OWN); assert.equal(v.s, 'unknown'); safe(v); v = await run({ ...APART, [K]: null, [C]: 'T2554,T697840' }, OWN); assert.equal(v.s, 'free', 'proof from Corbett\u2019s side, with the app on it');
+v = await run({ ...APART, [K]: APART[K] + ',T2554,T697840', [J]: APART[J] + ',T551584' }, OWN); assert.equal(v.s, 'hubs');
 /* a report that is too old is no report */
 A._reset(); globalThis.fetch = async () => ({ ok: true, json: async () => ({ stats: { data: { time: String(Date.now() / 1000 - 3600), nodes: '', linkedNodes: [] } } }) });
 v = await Z.check(n => Z.look(A, n)); assert.equal(v.s, 'unknown');

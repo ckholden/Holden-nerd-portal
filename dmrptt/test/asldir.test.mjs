@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 let calls = [], nodes = {};
 globalThis.fetch = async (u) => { const n = +String(u).split('/').pop(); calls.push(n);
   if (nodes[n] === 'fail') throw new Error('net'); return { ok: true, json: async () => nodes[n] || { stats: null, node: {} } }; };
-(0, eval)(fs.readFileSync('dmrptt/asldir.js', 'utf8'));
+(0, eval)(fs.readFileSync('dmrptt/asldir.js', 'utf8').replace(/\r/g, ''));
 const A = globalThis.HoldenASL, now = () => String(Math.floor(Date.now() / 1000));
 const ln = (name, callsign, node_frequency, Location) => ({ name, callsign, node_frequency, server: { Location } });
 const st = (linked, extra = {}) => ({ stats: { data: { time: now(), nodes: linked.map(x => 'T' + x.name).join(','), linkedNodes: linked, ...extra } } });
@@ -40,7 +40,7 @@ r = await A.reach(7); assert.equal(calls.length, 1); assert.match(A.sentence(r),
 A._reset(); nodes[8] = { stats: { data: { time: now(), nodes: 'T12345', linkedNodes: [] } } };
 assert.deepEqual((await A.reach(8)).links.map(l => l.node), [12345], 'a link with no directory record still counts'); 
 
-const rows = A.parse(fs.readFileSync('dmrptt/asldir.txt', 'utf8')), top = q => A.find(rows, q).rows.map(x => x.node);
+const rows = A.parse(fs.readFileSync('dmrptt/asldir.txt', 'utf8').replace(/\r/g, '')), top = q => A.find(rows, q).rows.map(x => x.node);
 assert.ok(rows.length > 10000); assert.ok(top('n7lf').includes(2554) && top('n7lf').includes(27585)); assert.ok(top('n7lf corbett').includes(27584) && top('n7lf corbett').includes(27585));
 assert.ok(top('prineville').includes(551583)); assert.ok(top('145.41').includes(27584)); assert.ok(top('K7RPT').includes(551583));
 assert.equal(top('zzzzzz').length, 0); assert.ok(A.find(rows, 'repeater').rows.length <= 25);
@@ -52,7 +52,7 @@ for (const [k, c] of [['VK6RNC', 'Whiteman Park WA'], ['VE3DLH', 'Orillia, ON, C
 const f1 = A.find(rows, 'hub', true), f2 = A.find(rows, 'hub'); assert.ok(f1.rows.every(A.west) && f1.away > 0 && f1.total + f1.away === f2.total);
 
 /* both pages carry the same AllStar list, and Joel's nodes are in it */
-const cat = p => { const s = fs.readFileSync(p, 'utf8'), a = s.indexOf('const CATALOGS={asl:['); return s.slice(a, s.indexOf('],ysf:[', a)); };
+const cat = p => { const s = fs.readFileSync(p, 'utf8').replace(/\r/g, ''), a = s.indexOf('const CATALOGS={asl:['); return s.slice(a, s.indexOf('],ysf:[', a)); };
 assert.equal(cat('dmrptt/index.html'), cat('dmr/desktop/index.html'));
 for (const x of [2554, 27583, 27584, 27585, 27586, 27587, 551583]) assert.ok(cat('dmrptt/index.html').includes(',' + x + ']'), 'catalog ' + x);
 console.log('asldir: all checks passed');

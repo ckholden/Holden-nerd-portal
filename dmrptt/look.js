@@ -24,7 +24,7 @@
     '.la body .chan{display:flex;align-items:center;gap:6px;min-height:92px;padding:8px 8px 8px 14px;margin:0 0 10px;border:2px solid var(--sky);border-radius:16px;background:#17304c}.la body #chanpick{text-align:left;padding:0;min-height:56px}.la body #chanpick .k{display:block;font-size:0;line-height:20px;letter-spacing:0}.la #chanpick .k::after{content:"You\\2019re on";font-size:15px;font-weight:500;letter-spacing:0}.la body #channame{font-size:clamp(21px,5.8vw,25px);line-height:1.12}.la body #chanpick .chl,.la body #chanpick #chanbanner{font:500 15px/1.3 var(--sans);color:var(--mut);margin:0}',
     '.la body #starbtn{flex:none;width:44px;height:44px;border:0;background:none;font-size:24px}#lago{flex:none;min-width:92px;min-height:56px;padding:4px 10px;border:1px solid var(--bd2);border-radius:14px;background:var(--panel2);font-weight:700;font-size:17px;line-height:1.2}#lago span{display:block;font-weight:500;font-size:15px;color:var(--mut)}',
     /* your link */
-    '.la body #gzpc{margin:0 0 10px;padding:0}.la #gzpc .gzgo{margin:0;min-height:60px;border:1px dashed var(--bd2);border-radius:14px;background:none;padding:8px 14px}.la #gzpc .gzgo b{font-size:17px}.la #gzpc.held .gzgo{border:2px solid var(--amber)}.la #gzpc.held .gzgo b{color:var(--amber)}',
+    '.la body #gzpc{margin:0;padding:0}.la #gzpc .gzgo{margin:0 0 10px;min-height:60px;border:1px dashed var(--bd2);border-radius:14px;background:none;padding:8px 14px}.la #gzpc .gzgo b{font-size:17px}.la #gzpc.held .gzgo{border:2px solid var(--amber)}.la #gzpc.held .gzgo b{color:var(--amber)}',
     /* last heard */
     '.la body #rx,.la body #rx.on{order:1;margin:0 0 10px;padding:10px 14px;border:0;border-radius:14px;background:var(--panel);min-height:92px}.la body #rx .k{position:static;display:block;padding:0;background:none;font-size:0;line-height:0}.la body #rxrows{display:block;min-height:72px}.la body #rx .w{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;margin:0}.la body #rx .s,.la body #rx .tap{display:none}.la .rxr{font-size:17px}.la .rxr .a{font-size:15px}.la .rxr.live .n,.la .rxr.live .a{color:var(--amber)}',
     '.la body #alertprompt{order:1}.la .netrow{order:2}.la #favs,.la #tghead,.la #scanbtn,.la #tgsection,.la #volrow{order:3}',
@@ -79,12 +79,12 @@
     if (up !== upWas) { upWas = up; rxRowsKey = ''; rxRows(); }
     var t = !up ? 'Not connected' : none ? 'No channel picked' : !netUp ? 'Waiting for the network' : nm + (curNet === 'asl' ? ' + all it links to' : node ? ' + everyone on it' : pat ? ' + the patch' : '');
     if (out.dataset.t !== t) { out.dataset.t = t; out.textContent = up && !none && netUp ? 'Goes out on ' : ''; out.appendChild(el('b', '', t)); } out.classList.toggle('am', up && !none && (node || pat));
-    var h = false; try { h = !!(HoldenGriz.linked ? HoldenGriz.linked() : HoldenGriz.holding()); } catch (e) {} $('gzpc').classList.toggle('held', h);
+    var h = false; try { h = !!(HoldenGriz.linked ? HoldenGriz.linked() : HoldenGriz.holding()); } catch (e) {} var gp = $('gzpc'); gp.classList.toggle('held', h);
+    if (gp.querySelector('button') && HoldenGriz.may && !HoldenGriz.may(myCall)) gp.textContent = '';      // the link server said this account may not: the button goes away here too
   }
   function wrap(name, f) { var old = window[name]; window[name] = function () { var r = old.apply(this, arguments); try { f.apply(null, arguments); } catch (e) { if (window.console) console.error(e); } return r; }; }
   wrap('talkPaint', function () { shortNames(); paint(); }); wrap('showChannel', paint); wrap('renderPtt', paint); setInterval(paint, 5000);
   linkPc = function () { var d = $('gzpc'), on = !!window.HoldenGriz && HoldenGriz.allowed(myCall); if (on && !d.querySelector('button')) { d.textContent = ''; HoldenGriz.button(d, myCall, function (f) { return user.getIdToken(!!f); }); } if (!on) d.textContent = ''; d.hidden = !on; };
-  wrap('applyNet', linkPc);
 
   /* ---- networks live in the channel picker on a phone or tablet, under the talk button's column on a computer ---- */
   var nt = $('nettoggle'), nrow = nt.parentNode;

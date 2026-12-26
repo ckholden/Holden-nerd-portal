@@ -772,10 +772,10 @@ try{(function(){var z=window.dmrZoomFor(localStorage.getItem('dmr_textsize')||'a
   </div>
 </div>
 
-<script src="/dmrptt/asldir.js?v=hd2.28"></script>   <!-- hd2.21: AllStar node search + "linked to" (shared with the phone app) -->
-<script src="/dmrptt/grizlink.js?v=hd2.29pc"></script>   <!-- 12-25: Link repeaters, the phone app's own card (KJ7DTS only) -->
+<script src="/dmrptt/asldir.js?v=hd2.31"></script>   <!-- hd2.21: AllStar node search + "linked to" (shared with the phone app) -->
+<script src="/dmrptt/grizlink.js?v=hd2.31"></script>   <!-- 12-25: Link repeaters, the phone app's own card (KJ7DTS and KK7ION only) -->
 <script src="/dmrptt/faceid.js?v=fid1"></script>   <!-- faceid 12-14: Face ID lock on KJ7DTS (shared with the phone app) -->
-<script src="/dmr/desktop/console.js?v=c1"></script>   <!-- 12-25: the upgraded console look (View > Classic console goes back). Must stay before the module -->
+<script src="/dmr/desktop/console.js?v=c2"></script>   <!-- 12-25: the upgraded console look (View > Classic console goes back). Must stay before the module -->
 <script type="module">
 /* ============================================================================
    Holden DMR desktop renderer.
@@ -1591,9 +1591,18 @@ function openGriz() {
   const d = document.createElement('div');          // the module's own (phone size) button is only pressed, never shown
   HoldenGriz.button(d, me.call, HoldenGriz.page.token); if (d.firstChild) d.firstChild.click();
 }
-function grizMine() { return !!(window.HoldenGriz && auth.currentUser && me.approved && HoldenGriz.allowed(me.call)); }
+function grizMine() { return !!(window.HoldenGriz && auth.currentUser && me.approved && HoldenGriz.may(me.call)); }
+let grizLook = null;
+function paintGriz() {                              // KJ7DTS always; KK7ION as soon as the hub lets him in. Until then the module's own button waits, unseen, and asks
+  const m = grizMine(), wait = !m && !!(window.HoldenGriz && auth.currentUser && me.approved && HoldenGriz.allowed(me.call));
+  $('grizBtn').style.display = $('miGriz').style.display = m ? '' : 'none';
+  if (wait && !grizLook) { grizLook = document.createElement('div'); grizLook.hidden = true; document.body.appendChild(grizLook); HoldenGriz.button(grizLook, me.call, HoldenGriz.page.token); }
+  if (!wait && grizLook) { grizLook.remove(); grizLook = null; }
+}
 if (window.HoldenGriz) HoldenGriz.page = {
   call: function () { return me.approved ? me.call : ''; },
+  asl: function () { return hasNet('asl'); },
+  hubnode: function (n) { try { if (!n) return localStorage.getItem('hd2_hubnode'); localStorage.setItem('hd2_hubnode', n); } catch (e) {} setTimeout(paintGriz, 0); return 0; },   // hd2.30: the node of the link hub, as in the phone app
   token: function (f) { return auth.currentUser ? auth.currentUser.getIdToken(!!f) : null; },
   tuned: function () { return curNet === 'asl' ? Number(curTG) || 0 : 0; },
   name: function (n) { const r = ((cfg.myTgs && cfg.myTgs.asl) || []).find(t => t.n === n), b = CATALOGS.asl.find(x => x[1] === n); return r ? r.name : b ? b[0].replace(/\s*\(.*$/, '') : ''; },
@@ -2152,7 +2161,7 @@ function paintNet() {
   if (tka) tka.innerHTML = curNet === 'asl' ? '&#10003;' : '';
   if (nba) { nba.style.display = hasAsl ? '' : 'none'; nba.style.fontWeight = curNet === 'asl' ? 'bold' : 'normal'; }
   if (mia) mia.style.display = hasAsl ? '' : 'none';
-  $('grizBtn').style.display = $('miGriz').style.display = grizMine() ? '' : 'none';   // Link repeaters: KJ7DTS only
+  paintGriz();
   paintDc();
   const tgs = $('tgsearch'); if (tgs) tgs.placeholder = (curNet === 'el' && me && me.eldir) ? 'Search, a callsign, or a node number' : curNet === 'asl' ? 'Callsign, city, freq or node' : curNet === 'el' ? 'Search, or type a node number' : curNet === 'ysf' ? 'YSF reflector, or its 5-digit ID' : 'Search...';
   const ptg = $('parrotTg'); if (ptg) ptg.textContent = String(parrotTgFor(curNet));
@@ -5133,12 +5142,13 @@ function busyTone() {
 }
 
 const CATALOGS={asl:[
-["─ N7LF linked system · Corbett, Gorge, Grizzly · on the air ─","#"],
-["N7LF 145.41 Corbett (repeater)",27584],["K7RPT 147.04 Grizzly Mtn, Prineville (repeater)",551583],
+["─ N7LF linked system · Corbett and the Gorge · on the air ─","#"],
+["N7LF 145.41 Corbett (repeater)",27584],
 ["N7LF 145.15 Hood River (repeater)",27583],["N7LF 145.19 The Dalles (repeater)",27587],
 ["N7LF 443.375 Corbett (repeater)",27585],["N7LF 145.25 Pine Hollow (repeater)",27586],
-["N7LF hub, links Corbett, Grizzly and the Gorge (hub, on the air)",2554],
+["N7LF hub, links Corbett and the Gorge (hub, on the air)",2554],
 ["─ Central Oregon repeaters · on the air ─","#"],
+["K7RPT 147.04 Grizzly Mtn, Prineville (repeater)",551583],
 ["W7JVO 146.94 Bend (repeater)",48369],["KC7DMF 147.28 Long Butte (repeater)",29627],
 ["KC7DMF 444.425 Deschutes (repeater)",29626],
 ["W7ZJL 444.075 Redmond (repeater, often offline)",502171],["W7ZJL 444.775 Redmond (repeater, often offline)",502172],
@@ -5151,8 +5161,10 @@ const CATALOGS={asl:[
 ["─ Oregon hubs · internet only ─","#"],
 ["KC7DMF Hub, Culver (hub)",2295],["PRA statewide hub (hub)",47178],["K7LNK Southern Oregon hub, Medford (hub)",472921],
 ["NA7Q Bigfoot hub, Astoria (hub)",54189],
+["─ Washington and Idaho ─","#"],
+["WW7PSR 146.96 Seattle, Washington (repeater)",2462],["NWLINK hub, Spirit Lake, Idaho (hub)",27074],
 ["─ Echo test ─","#"],
-["Parrot (echo test)",2002],
+["Parrot (echo test)",2002],["Parrot+ (audio test, tells you your level)",55553],
 ["─ US / North America ─","#"],
 ["East Coast Reflector, W2ECR (hub)",27339],["WIN System, Los Angeles (hub)",2560],
 ["Alaska Morning Net, daily about 10 AM-1 PM PT / 9 AM-noon AK (hub)",27133],

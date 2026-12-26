@@ -938,7 +938,7 @@ function iosShort(screenH,innerW,innerH,insetTop){ var gap=screenH-innerH; retur
     <p class="note">Leave it on to monitor all day; stop it to go quiet at night.</p>
     <button class="b" type="button" style="width:100%" onclick="signOutNow()">Sign out</button>
   </div>
-  <p class="build">HoldenRadio &middot; build hd2.30 &middot; 2026-12-25</p>
+  <p class="build">HoldenRadio &middot; build hd2.31 &middot; 2026-12-25</p>
 </section>
 
 <section id="tab-help" class="pane" aria-labelledby="h-help" hidden>
@@ -959,6 +959,7 @@ function iosShort(screenH,innerW,innerH,insetTop){ var gap=screenH-innerH; retur
     <ul>
       <li><b>Find</b> (top left on a phone) searches every network at once: type a city, a callsign, a frequency, a name or a number. Tap a result to see who will hear you, then tap <b>Listen</b>. Searching never changes your channel.</li>
       <li><b>Near me</b> (first button in Find) lists the closest AllStar repeaters, says if each is linked to Corbett, and shows the keys to press on your radio to link one to another. Your location stays on your phone.</li>
+      <li><b>Active now</b> (in Find, if you have AllStar) shows the AllStar nodes that are on the air right now, West Coast first. Tap one to listen.</li>
       <li>The row of buttons at the top picks the <b>network</b> (HOLDEN, TGIF, BM = BrandMeister, PNW, BC). The big card shows the channel you are on.</li>
       <li><b>HOLDEN DMR is our private family channel; HOLDEN1 is the TGIF family channel.</b></li>
       <li>Tap &#9734; next to the channel name to add the channel you are on to your favourites. Tap <b>&lsaquo;</b> or <b>&rsaquo;</b> beside the name, or swipe the name left or right, to step through your favourites on that network.</li>
@@ -1021,7 +1022,7 @@ function iosShort(screenH,innerW,innerH,insetTop){ var gap=screenH-innerH; retur
     <a class="rowbtn" href="update.html"><span>How to update the app</span><span class="mut" aria-hidden="true">&rarr;</span></a></div>
   <button type="button" class="b" style="width:100%;margin-bottom:12px" onclick="openTour()">Show me the tour again</button>
   <a class="rowbtn" href="/dmr/guide/"><span>Full user guide</span><span class="mut" aria-hidden="true">&rarr;</span></a>
-  <p class="build">HoldenRadio &middot; build hd2.30 &middot; 2026-12-25</p>
+  <p class="build">HoldenRadio &middot; build hd2.31 &middot; 2026-12-25</p>
 </section>
 <div id="log" style="display:none"></div>
 </div>
@@ -1098,23 +1099,25 @@ function iosShort(screenH,innerW,innerH,insetTop){ var gap=screenH-innerH; retur
    The web app keeps the browser's own yes/no box. onYes runs only on a yes; a no sends nothing. */
 function askConfirm(msg, okLabel, onYes, opts){ var t=String(msg).split(String.fromCharCode(10)).join(' ').replace(/ +/g,' '); if(window.confirm(t)){ onYes(); } return true; }</script>
 <script src="holdencmd.js?v=hd2.15.6"></script>
-<script src="find.js?v=hd2.24"></script>   <!-- hd2.24: names, merging and ranking for the Find screen -->
-<script src="asldir.js?v=hd2.28"></script>   <!-- hd2.21: AllStar node search + "linked to" (shared with the PC app) -->
+<script src="find.js?v=hd2.31"></script>   <!-- hd2.24: names, merging and ranking for the Find screen -->
+<script src="asldir.js?v=hd2.31"></script>   <!-- hd2.21: AllStar node search + "linked to" (shared with the PC app) -->
+<script src="aslactive.js?v=hd2.31"></script>   <!-- hd2.31: Active now, inside Find: AllStar nodes on the air right now -->
 <script src="neardata.js?v=hd2.26"></script>   <!-- hd2.26: Near me: the repeater list (public AllStarLink facts only) -->
 <script src="nearme.js?v=hd2.29"></script>   <!-- hd2.26: Near me, inside Find: closest AllStar repeaters and how to dial them -->
-<script src="grizlink.js?v=hd2.29"></script>   <!-- 12-25 offline build: Link repeaters, inside Find: Grizzly + Corbett and his own link hub (KJ7DTS only) -->
+<script src="grizlink.js?v=hd2.31"></script>   <!-- hd2.31: Link repeaters, inside Find: Grizzly + Corbett and the link hub (KJ7DTS and KK7ION only) -->
 <script src="faceid.js?v=fid1"></script>   <!-- faceid 12-14: Face ID lock on KJ7DTS (gw decides; this only shows the lock screen) -->   <!-- hd2.6: the desktop's chat parser + family layer, copied word for word (test/holdencmd_parity.mjs) -->
 <script>
 const FBCFG={apiKey:"AIzaSyArDL_Cd-xDlmA_92xiaDKXXrSLHPbFUNU",authDomain:"holden-portal.firebaseapp.com",projectId:"holden-portal",storageBucket:"holden-portal.firebasestorage.app",messagingSenderId:"659387054117",appId:"1:659387054117:web:cf420bfd3a348e5aa6a7cc"};
 if(!firebase.apps.length)firebase.initializeApp(FBCFG);
 const WSS = "wss://kj7dts-server.tail34c6a5.ts.net/ws";
 const CATALOGS={asl:[
-["─ N7LF linked system · Corbett, Gorge, Grizzly · on the air ─","#"],
-["N7LF 145.41 Corbett (repeater)",27584],["K7RPT 147.04 Grizzly Mtn, Prineville (repeater)",551583],
+["─ N7LF linked system · Corbett and the Gorge · on the air ─","#"],
+["N7LF 145.41 Corbett (repeater)",27584],
 ["N7LF 145.15 Hood River (repeater)",27583],["N7LF 145.19 The Dalles (repeater)",27587],
 ["N7LF 443.375 Corbett (repeater)",27585],["N7LF 145.25 Pine Hollow (repeater)",27586],
-["N7LF hub, links Corbett, Grizzly and the Gorge (hub, on the air)",2554],
+["N7LF hub, links Corbett and the Gorge (hub, on the air)",2554],
 ["─ Central Oregon repeaters · on the air ─","#"],
+["K7RPT 147.04 Grizzly Mtn, Prineville (repeater)",551583],
 ["W7JVO 146.94 Bend (repeater)",48369],["KC7DMF 147.28 Long Butte (repeater)",29627],
 ["KC7DMF 444.425 Deschutes (repeater)",29626],
 ["W7ZJL 444.075 Redmond (repeater, often offline)",502171],["W7ZJL 444.775 Redmond (repeater, often offline)",502172],
@@ -1127,8 +1130,10 @@ const CATALOGS={asl:[
 ["─ Oregon hubs · internet only ─","#"],
 ["KC7DMF Hub, Culver (hub)",2295],["PRA statewide hub (hub)",47178],["K7LNK Southern Oregon hub, Medford (hub)",472921],
 ["NA7Q Bigfoot hub, Astoria (hub)",54189],
+["─ Washington and Idaho ─","#"],
+["WW7PSR 146.96 Seattle, Washington (repeater)",2462],["NWLINK hub, Spirit Lake, Idaho (hub)",27074],
 ["─ Echo test ─","#"],
-["Parrot (echo test)",2002],
+["Parrot (echo test)",2002],["Parrot+ (audio test, tells you your level)",55553],
 ["─ US / North America ─","#"],
 ["East Coast Reflector, W2ECR (hub)",27339],["WIN System, Los Angeles (hub)",2560],
 ["Alaska Morning Net, daily about 10 AM-1 PM PT / 9 AM-noon AK (hub)",27133],
@@ -2963,7 +2968,7 @@ function deskIsComputer(){ var o=''; try{ o=localStorage.getItem('hd2_pc')||''; 
   return true; }
 function deskSpaceSaved(){ try{ return localStorage.getItem('hd2_pcspace')==='1'; }catch(e){ return false; } }
 /* hd2.29: a computer has no Find, so the button of Link repeaters stands on the Talk screen there */
-function linkPc(){ var d=$('gzpc'); if(!d||!window.HoldenGriz)return; var on=pcMode&&HoldenGriz.allowed(myCall); if(on&&!d.firstChild)HoldenGriz.button(d,myCall,function(f){ return user.getIdToken(!!f); }); if(!on)d.textContent=''; d.hidden=!on; }
+function linkPc(){ var d=$('gzpc'); if(!d||!window.HoldenGriz)return; var on=pcMode&&HoldenGriz.allowed(myCall); if(on&&!d.querySelector('button')){ d.textContent=''; HoldenGriz.button(d,myCall,function(f){ return user.getIdToken(!!f); }); } if(!on)d.textContent=''; d.hidden=!on; }
 function deskPaint(){ linkPc(); var b=document.body; pcSpace=pcMode&&deskSpaceSaved(); b.classList.toggle('pc',pcMode); b.classList.toggle('pcspace',pcSpace);
   var h=$('ptthint'); if(pcMode&&h)h.innerHTML='Or hold the <b>Space</b> bar for half a second';
   var pbb=$('ptt'); if(pbb)pbb.setAttribute('aria-label','Push to talk — press and hold to transmit'+(pcSpace?', or hold the spacebar for half a second':''));
@@ -3003,7 +3008,7 @@ function pedalConnect(){ pedalRetryT=0; if(!pedalOn||pedalWs)return; var w;
   try{ w=new WebSocket(PEDAL_URL); }catch(e){ pedalRetry(); return; }
   pedalWs=w; pedalSeq=-1;
   w.onopen=function(){ pedalUp=true; pedalBackoff=2000; pedalStatus('Pedal: connected. Right pedal talks.'); log('foot pedal relay connected');
-    try{ w.send(JSON.stringify({v:1,hello:'holdendmr',ver:'hd2.30'})); }catch(e){} };
+    try{ w.send(JSON.stringify({v:1,hello:'holdendmr',ver:'hd2.31'})); }catch(e){} };
   w.onmessage=function(ev){ var m; try{ m=JSON.parse(ev.data); }catch(e){ return; } if(!m||m.v!==1)return;
     if(typeof m.seq==='number'){ if(m.seq<=pedalSeq)return; pedalSeq=m.seq; }
     if(m.pedal!=='radio')return;
@@ -3315,13 +3320,27 @@ function findHome(box){ var nets=findNets(), seen={}, favl=[], rec=[], own=[], d
   favl=own.concat(def);   // the lists this person made first, then the usual ones
   recentList().forEach(function(c){ if(nets.indexOf(c.net)<0)return; var e=findEntry(c.net,c.tg); if(!seen[e.id]){ seen[e.id]=1; rec.push(e); } });
   if(quickArm<0&&window.HoldenNear)HoldenNear.button(box);   // hd2.26 Near me
-  if(quickArm<0&&window.HoldenGriz)HoldenGriz.button(box,myCall,function(f){ return user.getIdToken(!!f); });   // Link repeaters: KJ7DTS only; asks for the sign-in token only while its screen is open
+  if(quickArm<0&&window.HoldenGriz)HoldenGriz.button(box,myCall,function(f){ return user.getIdToken(!!f); });   // Link repeaters: KJ7DTS and KK7ION only; the sign-in token is asked for only while its screen is open (KK7ION: once more, to see if the hub lets him in)
+  if(quickArm<0&&nets.indexOf('asl')>=0&&window.HoldenActive){ var act=fdEl('button','nrgo'); act.dataset.fk='g:air'; act.appendChild(fdEl('b','','Active now')); act.appendChild(fdEl('span','','AllStar nodes on the air right now')); box.appendChild(act); }   // hd2.30
   box.appendChild(fdEl('h3','','Favorites')); if(!favl.length)box.appendChild(fdEl('p','','Tap ☆ on any channel to keep it here.'));
   if(FD.favAll)findRows(box,favl,999,''); else { findRows(box,favl.slice(0,4),4,''); if(favl.length>4)box.appendChild(findMore('Show all '+favl.length+' favorites','favs')); }
   box.appendChild(fdEl('h3','','Browse')); var g=fdEl('div','fdtiles');
   HoldenFind.groups(FD.list).forEach(function(x){ var b=fdEl('button','fdtile'); b.dataset.fk='g:'+x.key; b.appendChild(fdEl('b','',x.name)); b.appendChild(fdEl('span','',x.sub)); g.appendChild(b); }); box.appendChild(g);
   if(rec.length){ box.appendChild(fdEl('h3','','Recent')); findRows(box,rec,4,''); }
   var l=findMore('Every '+netLabel(curNet)+' channel, Scan and quick buttons','list'); l.style.marginTop='14px'; box.appendChild(l); }
+
+/* hd2.30 Active now: the nodes on the air this minute. A row here goes straight to the normal tune (findConnect), no sheet:
+   the talk is on now. Our own name for a node wins over the owner's text. */
+function findActive(box){ var A=HoldenActive, v=A.view(), s=A.split(v.rows), n=v.rows.length, b;
+  function put(head,rows,lim){ if(!rows.length)return; box.appendChild(fdEl('h3','',head)); findRows(box,rows.map(function(r){ var k=HoldenFind.id('asl',r.node); return FD.list.find(function(e){ return HoldenFind.has(e,k); })||HoldenFind.fromAsl(r); }),lim,'more'); }
+  if(v.state==='load'){ box.appendChild(fdEl('p','','Checking who is on the air…')); return 'Checking'; }
+  if(v.state!=='ok')box.appendChild(fdEl('p','none','Couldn’t get the list of active nodes. Your own channels still work.'));
+  else box.appendChild(fdEl('p',n?'':'none',n?'On the air when we checked at '+A.clock()+'. Tap one to listen. Your voice goes out only while you hold the talk button.':'Nobody was on the air when we checked at '+A.clock()+'.'));
+  put('West Coast',s.near,999); if(n&&!s.near.length)box.appendChild(fdEl('p','','Nobody on the West Coast right now.')); put('Everywhere else',s.far,FD.lim);
+  if(v.note)box.appendChild(fdEl('p','',v.note)); b=findMore('Check again','air'); box.appendChild(b);
+  return v.note||(v.state!=='ok'?'Couldn’t get the list':n===1?'1 active node':n+' active nodes'); }
+function findActiveGo(e){ var w=e.ways.find(function(x){ return x.net==='asl'; }); if(!w||!HoldenActive.settled())return;
+  FD.sheet={e:e,ways:[{net:w.net,tg:w.tg,here:findHere(w)}]}; FD.sheetAt=0; findConnect(0); if(FD.open)FD.sheet=null; }   // still open = refused (a toast said why)
 
 function findDirRows(list){ return list.filter(function(e){ return HoldenFind.keep(e,FD.filter)&&!FD.list.some(function(x){ return HoldenFind.has(x,e.id); }); }); }
 function findResults(box,q){ var F=HoldenFind, nets=findNets(), n=0, chips=fdEl('div','fdchips'); chips.setAttribute('role','group'); chips.setAttribute('aria-label','Show');
@@ -3348,9 +3367,9 @@ function findResults(box,q){ var F=HoldenFind, nets=findNets(), n=0, chips=fdEl(
 function findPaint(){ if(!FD.open)return; var box=$('fdlist'), act=document.activeElement, fk=act&&box.contains(act)?act.dataset.fk:'', q=$('fdq').value.trim(), stat='', g;
   FD.list=HoldenFind.build(CATALOGS,findNets()); FD.rows={}; box.textContent='';
   if(quickArm>=0)box.appendChild(fdEl('p','arm','Pick a channel for quick button '+(quickArm+1)+'.'));
-  g=!q&&FD.group&&HoldenFind.groups(FD.list).find(function(x){ return x.key===FD.group; });
+  g=!q&&FD.group&&(FD.group==='air'?{name:'Active now',air:true}:HoldenFind.groups(FD.list).find(function(x){ return x.key===FD.group; }));
   $('fdx').hidden=!q; $('fdh').textContent=g?g.name:'Find';
-  if(q)stat=findResults(box,q); else if(g)findRows(box,HoldenFind.group(FD.list,g.key,FD.seen),999,''); else findHome(box);
+  if(q)stat=findResults(box,q); else if(g&&g.air)stat=findActive(box); else if(g)findRows(box,HoldenFind.group(FD.list,g.key,FD.seen),999,''); else findHome(box);
   if($('fdstat').textContent!==stat)$('fdstat').textContent=stat;
   if(fk){ var n=Array.prototype.find.call(box.querySelectorAll('[data-fk]'),function(x){ return x.dataset.fk===fk; }); try{ (n||$('fdh')).focus({preventScroll:true}); }catch(e){} } }
 
@@ -3414,11 +3433,13 @@ function tapShield(){ var s=$('fdshield'); s.hidden=false; clearTimeout(s._t); s
 $('fdq').addEventListener('input',function(){ FD.lim=25; $('fdbody').scrollTop=0; findAsk(); findPaint(); });
 $('fdq').addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); this.blur(); } });   // the keyboard's Search key only puts the keyboard away
 $('fdlist').addEventListener('click',function(ev){ var b=ev.target.closest('button'), k=b&&b.dataset.fk; if(!k)return; var v=k.slice(2), e=FD.rows[v];
-  if(k.indexOf('m:')===0&&e){ FD.rowKey=k; $('fdq').blur(); findSheet(e); }
+  if(k.indexOf('m:')===0&&e&&FD.group==='air'&&!$('fdq').value.trim())findActiveGo(e);
+  else if(k.indexOf('m:')===0&&e){ FD.rowKey=k; $('fdq').blur(); findSheet(e); }
   else if(k.indexOf('s:')===0&&e){ var on=findFavOn(e); if(on)e.ways.forEach(function(w){ favSet(w.net,w.tg,false); }); else { favSet(e.ways[0].net,e.ways[0].tg,true); if(e.dir)nameNote(e.ways[0].net,e.ways[0].tg,e.name); } findPaint(); }
-  else if(k.indexOf('g:')===0){ FD.group=v; findPaint(); $('fdbody').scrollTop=0; try{ $('fdh').focus({preventScroll:true}); }catch(x){} }
+  else if(k.indexOf('g:')===0){ FD.group=v; FD.lim=25; if(v==='air')HoldenActive.load(findPaint); findPaint(); $('fdbody').scrollTop=0; try{ $('fdh').focus({preventScroll:true}); }catch(x){} }
   else if(k.indexOf('f:')===0){ FD.filter=v; FD.lim=25; findPaint(); }
   else if(k==='more'){ FD.lim+=50; findPaint(); }
+  else if(k==='air')HoldenActive.load(findPaint);
   else if(k==='favs'){ FD.favAll=true; findPaint(); }
   else if(k==='away'&&FD.asl){ FD.asl.west=false; findAslCut(FD.asl); findPaint(); }
   else if(k==='list'){ closeFind(true); openPicker(); } });
@@ -3432,8 +3453,10 @@ var WHATS_NEW='hd2.24';
 function whatsNewDone(){ try{ localStorage.setItem('hd2_new',WHATS_NEW); }catch(e){} $('whatsnew').hidden=true; }
 (function(){ try{ if(localStorage.getItem('hd2_tour_done')==='1'&&localStorage.getItem('hd2_new')!==WHATS_NEW)$('whatsnew').hidden=false; }catch(e){} })();
 /* ==== FIND-END ==== */
-/* hd2.28: what grizlink.js may use of this page. It asks before AllStar is tuned away from a link (doTune, chanGo); "Listen here" is the normal tune. */
-if(window.HoldenGriz)HoldenGriz.page={ call:function(){ return myCall; }, token:function(f){ return user.getIdToken(!!f); }, tuned:function(){ return curNet==='asl'?Number(curTG)||0:0; },
+/* hd2.28: what grizlink.js may use of this page. It asks before AllStar is tuned away from a link (doTune, chanGo); "Listen here" is the normal tune.
+   hd2.30: a link hub on a node of its own (hubnode, as the hub said last) is in no tune's way: then none of that asks, waits or refuses. */
+if(window.HoldenGriz)HoldenGriz.page={ call:function(){ return myCall; }, asl:function(){ return myNets.indexOf('asl')>=0; },
+  hubnode:function(n){ try{ if(!n)return localStorage.getItem('hd2_hubnode'); localStorage.setItem('hd2_hubnode',n); }catch(e){} return 0; }, token:function(f){ return user.getIdToken(!!f); }, tuned:function(){ return curNet==='asl'?Number(curTG)||0:0; },
   name:function(n){ var t=tgName('asl',n); return t==='TG '+n?'':HoldenFind.parse('asl',t).name; }, can:function(){ return !!(ws&&ws.readyState===1)&&!ptt&&!micWait&&!netWait(); }, note:function(t){ toast(t,6000); },
   listen:function(n){ if(keyedRefuse('channel'))return; if(!(ws&&ws.readyState===1)){ toast('Not connected yet. Try again in a moment.',3000); return; } if(netHold())return; tapShield(); HoldenGriz.close(); closeFind(true); showTab('talk'); chanGo('asl',n); }, where:function(){ return pcMode?'the Link repeaters button':''; },
   shield:tapShield, hold:function(s){ tuneGate=s||''; renderPtt(); }, held:function(){ paintLink(); renderPtt(); if(window.HoldenASL&&HoldenASL.again)HoldenASL.again(); }, retune:gateTune,

@@ -103,7 +103,7 @@
     set(out, o); out.classList.toggle('am', up && node);
     lampOn(L.rx, $('rx').classList.contains('on')); lampOn(L.tx, $('ptt').classList.contains('tx')); lampOn(L.node, up && node); lampOn(L.net, up);
     home.style.display = $('netHolden').style.display; home.disabled = /^HOLDEN/i.test(net) && num === 'TG 33611';
-    link.style.display = $('grizBtn').style.display === 'none' ? 'none' : ''; var held = false; try { held = !!(window.HoldenGriz && HoldenGriz.holding && HoldenGriz.holding()); } catch (e) {}
+    link.style.display = $('grizBtn').style.display === 'none' ? 'none' : ''; var held = false; try { held = !!(window.HoldenGriz && HoldenGriz.linked && HoldenGriz.linked()); } catch (e) {}
     lt.className = held ? 'on am' : ''; if (lt.lastChild.data !== (held ? 'Repeaters linked' : 'Open to check')) lt.lastChild.data = held ? 'Repeaters linked' : 'Open to check';
   }
   ['curTgName', 'sTg', 'sNet', 'cdot', 'ptt', 'netHolden', 'grizBtn'].forEach(function (i) { see($(i), paint); }); setInterval(paint, 5000);
