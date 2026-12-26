@@ -137,6 +137,7 @@
     if (e.kind === 'rep') return ['Goes out on the air.', 'When you talk, this repeater transmits, and so does anything linked to it.'];
     if (isRf(e)) return ['Goes out on the air.', 'It is listed with a radio, so it likely transmits when you talk. So does anything linked to it.'];
     if (e.air) return ['Goes out on the air.', 'This hub is linked to repeaters, and they transmit when you talk.'];
+    if (has(e, 'asl:55553')) return ['A shared test node.', 'It plays you back and says if your level is right. Anyone else connected to it can hear you too.'];
     if (e.kind === 'test') return ['Only you.', 'It records you and plays it back.'];
     if (e.kind === 'tg') return ['A talkgroup.', 'Radios and hotspots listening to it hear you.'];
     if (e.kind === 'node') return ['Could be a radio or a room.', 'Everyone connected to it hears you, and it may go out on the air.'];

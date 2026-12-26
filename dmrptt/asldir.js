@@ -9,7 +9,7 @@
 (function (root) {
   'use strict';
   var API = 'https://stats.allstarlink.org/api/stats/';
-  var HUB = 697840, MINE = { 697840: 1, 697841: 1, 697846: 1 };       // our own nodes: never listed, never followed. 697840 = the app's node, which is the link hub too
+  var JOIN = 697846, MINE = { 697840: 1, 697841: 1, 697846: 1 };       // our own nodes: never listed, never followed. 697846 = the link node (grizlink.js), 697840 = the app's node
   var MAX_REQ = 6, MAX_MIN = 12, SETTLE_MS = 1500, MAX_FOLLOW = 10, KEEP_MS = 45000, STALE_S = 900, MAX_ROWS = 25;
   var PNW = /\b(oregon|or|washington|wa|idaho|id)\b/i;
   /* West Coast = Oregon, Washington, California. The city field is free text, so this goes by the words in it. VK (Western
@@ -83,10 +83,10 @@
   }
   /* Everything reachable from node: follow each link in turn, up to MAX_REQ requests. partial = there may be more.
      mine = a link to one of our own nodes was left out (hd2.26: nearme.js must not read the answer as complete).
-     hub = one of those is a two-way link to our link hub (grizlink.js: our node on both sides is never "not linked"). */
+     own = which of our nodes: {node: true = two-way} (grizlink.js needs to know whose it is). join = our link node is in there, two-way: it may carry a voice further. */
   function reach(node, gone) {      // gone(): true = nobody wants this answer any more, stop asking
-    node = Number(node); var seen = {}, ears = {}, out = [], queue = [], used = 1, partial = false, mine = false, hub = false; seen[node] = 1;
-    function take(r) { r.links.forEach(function (l) { if (MINE[l.node]) mine = true; if (l.node === HUB && l.two) hub = true; if (seen[l.node] || MINE[l.node]) return; if (!l.two) { if (!ears[l.node]) ears[l.node] = l; return; } seen[l.node] = 1; out.push(l); queue.push(l); }); }
+    node = Number(node); var seen = {}, ears = {}, out = [], queue = [], used = 1, partial = false, mine = false, own = {}; seen[node] = 1;
+    function take(r) { r.links.forEach(function (l) { if (MINE[l.node]) { mine = true; own[l.node] = own[l.node] || l.two; } if (seen[l.node] || MINE[l.node]) return; if (!l.two) { if (!ears[l.node]) ears[l.node] = l; return; } seen[l.node] = 1; out.push(l); queue.push(l); }); }
     return one(node).then(function (r) {
       if (!r.ok) return { ok: false, links: [], ears: [], partial: true };
       take(r);
@@ -97,7 +97,7 @@
         return one(l.node).then(function (x) { if (x.ok) take(x); else partial = true; }, function () { partial = true; }).then(next);
       }
       return next().then(function () {
-        return { ok: true, links: out, partial: partial, mine: mine, hub: hub, ears: Object.keys(ears).filter(function (k) { return !seen[k]; }).map(function (k) { return ears[k]; }) }; });
+        return { ok: true, links: out, partial: partial, mine: mine, own: own, join: !!own[JOIN], ears: Object.keys(ears).filter(function (k) { return !seen[k]; }).map(function (k) { return ears[k]; }) }; });
     });
   }
   function short(l) {
@@ -109,20 +109,21 @@
     var a = links.slice().sort(function (x, y) { return (y.freq ? 1 : 0) - (x.freq ? 1 : 0); }), more = a.length - 6;
     return a.slice(0, 6).map(short).join(', ') + (more > 0 ? ' and ' + more + ' more' : '');
   }
-  /* held = what his own node links to this one (grizlink.js knows, nobody else): {names, many, sure} or null. Those links are left out of
+  /* held = what his own node, or the link node (own), links to this one (grizlink.js knows, nobody else): {names, many, sure, own} or null. Those links are left out of
      r on purpose, so without these words the line would be wrong exactly while his node joins repeaters. */
-  function lead(h) { return !h ? '' : h.sure ? 'Talking also goes out on ' + h.names + ' and everything linked to ' + (h.many ? 'them' : 'it') + ', through your own node. ' : 'Your own node may be linking ' + h.names + ' here, so talking may go out there too. '; }
+  function lead(h) { return !h ? '' : h.sure ? 'Talking also goes out on ' + h.names + ' and everything linked to ' + (h.many ? 'them' : 'it') + ', through your ' + (h.own ? 'link' : 'own') + ' node. ' : 'Your ' + (h.own ? 'link' : 'own') + ' node may be linking ' + h.names + ' here, so talking may go out there too. '; }
   /* The one sentence the page shows, most important words first (a phone shows two lines until it is tapped). links with a frequency are repeaters: he goes out on their RF. */
   function sentence(r, held) { return held ? lead(held) + rest(r) : plain(r); }
   function rest(r) {      // the same, after the words about his own node
-    if (!r || !r.ok || !r.links.length) return plain(r).replace('Not linked to anything else right now.', 'Nothing else is linked to this node.').replace(/^No two-way/, 'No other two-way');
-    return plain(r).replace('Talking also goes out on:', 'Also on:');
+    if (!r || !r.ok || !r.links.length) return plain(r, true).replace('Not linked to anything else right now.', 'Nothing else is linked to this node.').replace(/^No two-way/, 'No other two-way');
+    return plain(r, true).replace('Talking also goes out on:', 'Also on:');
   }
-  function plain(r) {
+  function plain(r, held) {
     if (!r || !r.ok) return "This node doesn't publish its links, so what else it reaches is unknown.";
     var ears = (r.ears || []).length ? ' Listening only, your voice does not go there: ' + names(r.ears) + '.' : '';
-    if (!r.links.length) return (r.partial ? 'No two-way links seen, but the check was incomplete.' : ears ? 'No two-way links.' : 'Not linked to anything else right now.') + ears;
-    return 'Talking also goes out on: ' + names(r.links) + (r.partial ? ' (maybe others)' : '') + '.' + ears;
+    var join = r.join && !held ? 'Our own link node is on there' + (r.links.length ? ' too' : '') + ', so talking may go out on more repeaters.' : '';
+    if (!r.links.length) return join ? join + ears : (r.partial ? 'No two-way links seen, but the check was incomplete.' : ears ? 'No two-way links.' : 'Not linked to anything else right now.') + ears;
+    return 'Talking also goes out on: ' + names(r.links) + (r.partial ? ' (maybe others)' : '') + '.' + (join && ' ' + join) + ears;
   }
 
   /* ---- shared drawing. opt: {url, row(r) -> element, cls, head} ---- */
@@ -158,7 +159,7 @@
   }
   function say(n) {
     var G = root.HoldenGriz, r = wR;
-    (G && G.held ? G.held(n) : Promise.resolve(null)).catch(function () { return null; }).then(function (h) { if (n === wNode && r === wR) put(r ? sentence(r, h) : lead(h) + "Couldn't check what this node is linked to."); });
+    (G && G.held ? G.held(n, !!(r && r.join)) : Promise.resolve(null)).catch(function () { return null; }).then(function (h) { if (n === wNode && r === wR) put(r ? sentence(r, h) : lead(h) + "Couldn't check what this node is linked to."); });
   }
   function again() { if (wNode && wR !== undefined) say(wNode); }      // his own node's links changed: the same answer in new words, nothing is asked
   function watch(el, node) {

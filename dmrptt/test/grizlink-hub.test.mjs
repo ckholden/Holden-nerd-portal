@@ -9,7 +9,7 @@ const Z = globalThis.HoldenGriz, A = globalThis.HoldenASL, X = 551585, Y = 27587
 const real = setImmediate, settle = async () => { for (let i = 0; i < 30; i++) await new Promise(r => real(r)); };
 
 function world() {
-  const w = { t: 1766692800000, timers: [], id: 0, online: true, visible: true, tok: 'tok-1', next: 'tok-1', refresh: 0, delay: 0, rids: 0, tokens: 0, tuned: 0 };
+  const w = { t: 1766692800000, timers: [], id: 0, online: true, visible: true, tok: 'tok-1', next: 'tok-1', refresh: 0, delay: 0, rids: 0, tokens: 0, tuned: 0, kept: 0 };
   w.srv = new FakeHub(() => w.t);
   w.set = (f, ms) => { w.timers.push({ id: ++w.id, at: w.t + ms, f }); return w.id; }; w.clear = id => { w.timers = w.timers.filter(x => x.id !== id); };
   w.go = async ms => { const end = w.t + ms; await settle(); for (;;) { const n = w.timers.filter(x => x.at <= end).sort((a, b) => a.at - b.at || a.id - b.id)[0]; if (!n) break; w.t = Math.max(w.t, n.at); w.clear(n.id); n.f(); await settle(); } w.t = end; };
@@ -20,7 +20,7 @@ function world() {
     if (o.signal) o.signal.addEventListener('abort', () => no(new Error('aborted')));
     const done = () => r ? ok({ status: r.code, json: async () => JSON.parse(JSON.stringify(r.body)) }) : no(new TypeError('Failed to fetch'));
     if (late) w.set(done, late); else done(); });
-  w.hub = Z.hub({ fetch: w.fetch, token: async f => { w.tokens++; if (f) { w.refresh++; w.tok = w.next; } return w.tok; }, now: () => w.t, set: w.set, clear: w.clear, online: () => w.online, visible: () => w.visible, change: () => {}, rid: () => 'test-rid-' + (++w.rids), tuned: () => w.tuned, name: n => 'node ' + n });
+  w.hub = Z.hub({ fetch: w.fetch, token: async f => { w.tokens++; if (f) { w.refresh++; w.tok = w.next; } return w.tok; }, now: () => w.t, set: w.set, clear: w.clear, online: () => w.online, visible: () => w.visible, change: () => {}, rid: () => 'test-rid-' + (++w.rids), tuned: () => w.tuned, name: n => 'node ' + n, node: n => { if (n) w.kept = n; return w.kept; } });
   w.v = (s, o) => ({ s, why: '', ours: false, hub: false, g: [], c: [], more: false, at: w.t, ...o });
   w.top = v => Z.top(v, w.hub.view()); w.gets = () => w.srv.log.filter(x => x.method === 'GET').length; return w;
 }
@@ -166,7 +166,7 @@ g = await gated(x => { x.srv.put(G, C); x.able = false; }); await g.tune(X); g.g
 /* the time ran out while he was thinking */
 g = await gated(x => { x.srv.put(G, C); x.srv.ends = x.srv.s() + 10; }); await g.tune(X); await g.go(25000); g.gate.yes(); await settle(); assert.deepEqual([g.went, g.srv.posts().length], [[X], 0]);
 /* ---- what his node links, for the line over the talk button (UX3) ---- */
-const holding = async f => { const g = world(); g.changed = 0; if (f) f(g); g.h = Z.holds({ fetch: g.fetch, token: async () => { g.tokens++; return g.tok; }, now: () => g.t, set: g.set, clear: g.clear, online: () => g.online, visible: () => g.visible, rid: () => 'x', held: () => { g.changed++; } }); return g; };
+const holding = async f => { const g = world(); g.changed = 0; if (f) f(g); g.h = Z.holds({ fetch: g.fetch, token: async () => { g.tokens++; return g.tok; }, now: () => g.t, set: g.set, clear: g.clear, online: () => g.online, visible: () => g.visible, rid: () => 'x', held: () => { g.changed++; }, node: n => { if (n) g.kept = n; return g.kept; } }); return g; };
 g = await holding(x => x.srv.put(G, C)); assert.equal(g.srv.log.length, 0); assert.deepEqual(await g.h.ask(C), { nodes: [G], sure: true }); assert.deepEqual([g.changed, g.timers.length], [1, 0]); assert.deepEqual(await g.h.ask(G), { nodes: [C], sure: true }); assert.equal(await g.h.ask(X), null); assert.equal(g.srv.log.length, 1, 'one look for all of them'); assert.equal(g.srv.posts().length, 0);
 await g.go(50000); g.srv.down = true; assert.deepEqual(await g.h.ask(C), { nodes: [G], sure: false }, 'the hub is silent: what is known, as a maybe'); assert.deepEqual(g.h.list(), [G, C]); await g.go(4 * 3600000 + 61000); assert.deepEqual(g.h.list(), [], 'the time has run out'); assert.equal(await g.h.ask(C), null);
 g = await holding(x => { x.srv.down = true; }); assert.equal(await g.h.ask(C), null); for (let i = 0; i < 9; i++) { await g.go(60000); assert.equal(await g.h.ask(C), null); } assert.equal(g.srv.log.length, 1, 'no hub: not asked every minute'); await g.go(61000); await g.h.ask(C); assert.equal(g.srv.log.length, 2);
@@ -219,20 +219,58 @@ const pub = async () => { A._reset(); return Z.check(k => Z.look(A, k)); };
 let v = await pub(); assert.ok(v.hub && v.s === 'unknown', 'never "not linked" with our hub on both'); T[C] = 'T2554'; v = await pub(); assert.ok(!v.hub && v.s === 'free'); T[C] = 'T2554,R697840'; v = await pub(); assert.ok(!v.hub && v.s === 'unknown');
 T[C] = 'T2554,T697840'; T[551584] = 'T551583,T2554'; T[2554] = 'T27584,T551584'; v = await pub(); assert.ok(v.hub && v.s === 'hubs', 'a second way round is still seen past our hub'); assert.ok(A.mine[697840]);
 
+/* ==== the hub on a node of its own, 697846 (hub/API.md), and who did it ==== */
+const OWN = 697846, own = f => start(x => { x.srv.node = OWN; if (f) f(x); });
+w = await start(); assert.deepEqual([w.hub.view().node, w.hub.view().own, w.kept], [697840, false, 697840], 'no node in the answer = tonight\u2019s hub');
+w = await own(); assert.deepEqual([w.hub.view().node, w.hub.view().own, w.kept], [OWN, true, OWN]); w.hub.close(); assert.equal(w.hub.view().own, true, 'and it is known while nobody asks');
+/* the app is on some other node: no word about it, one tap links, and the app is not moved */
+w.tuned = w.srv.tuned = Y; w.hub.open(); await settle(); w.hub.link([G, C], 4, false, 'pair'); await w.go(12000); o = w.top(null); assert.equal(o.head, 'Linked by your link node'); assert.deepEqual(o.say, ['Talk on either one and you are heard on both.', 'The app stays free: change channel or close it, the link stays on.']); assert.ok(o.listen); assert.equal(w.srv.tuned, Y); assert.ok(!('leave' in JSON.parse(w.srv.posts()[0].text)));
+w.tuned = C; o = w.top(null); assert.ok(!o.listen && o.say[0].includes('The app is on Corbett now.')); w.hub.unlink([G, C], 'pair'); await settle(); assert.equal(w.top(w.v('unknown', { why: 'ours' })).head, 'Your link node let go of them'); assert.ok(w.top(w.v('unknown', { why: 'ours' })).say[0].startsWith('That was at '));
+/* by the other one: said; by himself, or not known: not said. Either may unlink */
+w = await own(x => { x.srv.you = 'KK7ION'; x.srv.put(G, C); x.srv.you = 'KJ7DTS'; }); assert.ok(w.top(null).say.includes('KK7ION linked them.')); assert.equal(w.hub.view().links[G].by, 'KK7ION'); w.srv.links[1].by = 'KJ7DTS'; w.hub.look(); await settle(); assert.ok(w.top(null).say.includes('KK7ION linked Grizzly.')); w.srv.links[0].by = 'KJ7DTS'; w.srv.links[1].by = null; w.hub.look(); await settle(); assert.ok(!/KK7ION|KJ7DTS|null/.test(JSON.stringify(w.top(null))));
+w.hub.unlink([G, C], 'pair'); await settle(); assert.deepEqual([w.hub.view().list, w.hub.view().last.by], [[], '']);
+w = await own(x => { x.srv.you = 'KK7ION'; x.srv.last = { code: 'user', nodes: [G, C], at: x.srv.s() - 5, by: 'KJ7DTS' }; }); assert.ok(w.top(w.v('unknown', { why: 'ours' })).say[0].startsWith('KJ7DTS unlinked them at '));
+w = await own(x => { x.srv.job = { rid: 'other-device-1', state: 'linking', code: '', nodes: [G, C], at: x.srv.s(), hours: 4, by: 'KK7ION' }; }); o = w.top(null); assert.deepEqual([o.head, o.say[0], o.btn], ['Linking\u2026', 'KK7ION is linking them.', 'stop']);
+for (const bad of ['<b>', 'kk7ion', 7, 'X'.repeat(9), {}]) { w = await own(x => { x.srv.put(G, C); for (const l of x.srv.links) l.by = bad; }); assert.equal(w.hub.view().net, 'ok'); assert.ok(!w.top(null).say.join().includes('linked them')); }
+for (const bad of [0, 1, '697846', 551583, 697850, null]) assert.equal(Z.clean({ v: 1, node: bad, now: 5, ready: true, links: [] }), null, 'a hub on a node that is not ours: ' + bad);
+/* a tune is never in its way. Only a page that doesn\u2019t know yet asks once, and goes on by itself */
+g = await gated(x => { x.srv.node = OWN; x.srv.put(G, C); }); await g.tune(X); assert.deepEqual([g.went, g.shown, g.said, g.held, g.srv.log.length, g.timers.length], [[X], null, [], '', 1, 0]);
+g = await gated(x => { x.srv.node = OWN; x.srv.put(G, C); x.delay = 4000; }); await g.tune(X); await g.go(9000); assert.deepEqual([g.went, g.re, g.shown, g.said, g.timers.length], [[X], [], null, [], 0]);
+g = await gated(x => { x.srv.node = OWN; x.srv.put(G, C); }); await g.tune(X, true); assert.deepEqual([g.went, g.said], [[X], []], 'the app may go back to its last node by itself');
+/* known(): what was seen, nobody is asked; within = not older than */
+g = await holding(x => { x.srv.node = OWN; x.srv.put(G, C); }); assert.equal(g.h.known(C), null); await g.h.ask(C); n = g.srv.log.length; assert.deepEqual(g.h.known(C, 300000), { nodes: [G], sure: true }); await g.go(60000); assert.deepEqual(g.h.known(C, 300000), { nodes: [G], sure: false }); await g.go(240000); assert.equal(g.h.known(C, 300000), null); assert.equal(g.srv.log.length, n);
+/* the very first question of a page that doesn't know the hub yet: nobody waits for it, so a slow answer counts, a lost one is asked again after 30 s, a 403 after 10 minutes */
+g = await holding(x => { x.srv.node = OWN; x.delay = 9000; }); let done1 = 0; g.h.ask(0, true).then(() => { done1 = 1; }); await g.go(8900); assert.equal(done1, 0); await g.go(200); assert.deepEqual([done1, g.kept, g.srv.log.length, g.timers.length], [1, OWN, 1, 0], 'a slow answer counts');
+g = await holding(x => { x.srv.node = OWN; x.srv.down = true; }); await g.h.ask(0, true); await g.go(20000); await g.h.ask(0, true); assert.equal(g.srv.log.length, 1); g.srv.down = false; await g.go(11000); await g.h.ask(0, true); assert.deepEqual([g.kept, g.srv.log.length], [OWN, 2], 'a lost answer is asked again');
+g = await holding(x => { x.srv.person = false; }); for (let i = 0; i < 10; i++) { await g.h.ask(0, true); await g.go(59000); } assert.equal(g.srv.log.length, 1, 'a no counts for 10 minutes'); await g.go(11000); await g.h.ask(0, true); assert.equal(g.srv.log.length, 2);
+g = await holding(x => { x.srv.node = OWN; x.delay = 1e9; }); done1 = 0; g.h.ask(0, true).then(() => { done1 = 1; }); await g.go(21000); assert.deepEqual([done1, g.timers.length], [1, 1], 'and it never hangs (the one timer left is the slow server\u2019s)');
+/* a hub on its own node that does not answer: the other one may have linked them, and AllStar's page runs behind. No "Not linked", no link code. Tonight's hub: as in hd2.28 */
+w = world(); w.kept = w.srv.node = OWN; w.srv.down = true; w.delay = 500; w.hub.open(); await settle(); o = w.top(w.v('free')); assert.deepEqual([o.head, o.btn, o.code], ['Checking\u2026', '', '']); await w.go(600); assert.equal(w.hub.view().net, 'lost'); o = w.top(w.v('free')); assert.deepEqual([o.head, o.btn, o.code], ['Can\u2019t tell if they are linked', '', '']); assert.ok(/may be linking them/.test(o.say[0]) && /by phone/.test(o.say[1]));
+w.srv.down = false; w.srv.you = 'KK7ION'; w.srv.put(G, C); w.srv.you = 'KJ7DTS'; await w.go(21000); assert.equal(w.top(w.v('free')).head, 'Linked by your link node'); w.srv.links = []; w.srv.ends = null; await w.go(400000); o = w.top(w.v('free')); assert.deepEqual([o.btn, o.code], ['link', '*327584'], 'it answers: as before');
+w = world(); w.srv.down = true; w.hub.open(); await settle(); assert.deepEqual([w.top(w.v('free')).head, w.top(w.v('free')).code], ['Not linked', '*327584'], 'tonight\u2019s hub');
+/* back on tonight's hub, but this device still remembers 697846, and the hub is silent: 697840 on both is thrown away as a dead end, and still nobody says "Not linked" */
+A._reset(); const page840 = { [G]: 'T697840', [C]: 'T697840' }; globalThis.fetch = async u => ({ ok: true, json: async () => ({ stats: { data: { time: String(Date.now() / 1000), nodes: page840[u.split('/').pop()] || '', linkedNodes: [] } } }) });
+w = world(); w.kept = OWN; w.srv.down = true; w.hub.open(); await settle(); const v840 = await Z.check(k => Z.look(A, k, w.kept)); v840.at = w.t; assert.equal(v840.s, 'free'); o = w.top(v840); assert.deepEqual([o.head, o.btn, o.code], ['Can\u2019t tell if they are linked', '', '']);
+/* the line says whose node it is */
+assert.equal(A.sentence(R0, { ...HG, own: true }), 'Talking also goes out on Grizzly 147.040 and everything linked to it, through your link node. Nothing else is linked to this node.'); assert.ok(A.sentence(R0, { ...HG, own: true, sure: false }).startsWith('Your link node may be linking Grizzly 147.040 here, '));
+/* the line: the link node on AllStar\u2019s page, for everybody */
+const RJ = { ...R1, join: true }, J0 = { ...R0, join: true }; assert.equal(A.sentence(RJ), A.sentence(R1) + ' Our own link node is on there too, so talking may go out on more repeaters.'); assert.equal(A.sentence(J0), 'Our own link node is on there, so talking may go out on more repeaters.'); assert.equal(A.sentence(RJ, HG), A.sentence(R1, HG)); assert.equal(A.sentence(J0, HG), A.sentence(R0, HG));
+
 /* nothing the card can say has a hole in it, and a link button or link code never shows without "not linked" from AllStar and a hub out of the way */
 let seed = 11, links = 0, codes = 0; const rnd = k => { let x = seed = seed + 0x6d2b79f5 | 0; x = Math.imul(x ^ x >>> 15, x | 1); x ^= x + Math.imul(x ^ x >>> 7, x | 61); return ((x ^ x >>> 14) >>> 0) % k; }, any = (...a) => a[rnd(a.length)];
 for (let i = 0; i < 100000; i++) {
-  const now = 1e12, list = [G, C, X, Y].filter(() => rnd(2)), L = {}; for (const k of list) L[k] = { up: rnd(4) > 0, since: now - any(1e4, 1e6) };
-  const nodes = any([G, C], [X]), st = any('checking', 'linking', 'refused'), H = { net: any('wait', 'ok', 'ok', 'ok', 'old', 'lost', 'signin', 'denied', 'nosignal'), at: now - any(1e3, 4e5), now, touched: now - any(1e3, 1e6), ready: rnd(4) > 0, why: any('', 'off'), links: L, list, newest: list.reduce((a, k) => Math.max(a, L[k].since), 0),
-    tuned: any(0, 0, G, X), ends: rnd(2) ? now + any(-1e5, 6e5, 9e6) : 0, last: rnd(2) ? { code: any('time', 'user', 'loop'), nodes, at: now - any(1e4, 1e6) } : null, note: null, busy: false, job: null, pend: null };
+  const now = 1e12, list = [G, C, X, Y].filter(() => rnd(2)), L = {}; for (const k of list) L[k] = { by: any('', '', 'KK7ION'), up: rnd(4) > 0, since: now - any(1e4, 1e6) };
+  const nodes = any([G, C], [X]), st = any('checking', 'linking', 'refused'), H = { net: any('wait', 'ok', 'ok', 'ok', 'old', 'lost', 'signin', 'denied', 'nosignal'), at: now - any(1e3, 4e5), now, touched: now - any(1e3, 1e6), ready: rnd(4) > 0, why: any('', 'off'), links: L, list, own: !!rnd(2), newest: list.reduce((a, k) => Math.max(a, L[k].since), 0),
+    tuned: any(0, 0, G, X), ends: rnd(2) ? now + any(-1e5, 6e5, 9e6) : 0, last: rnd(2) ? { code: any('time', 'user', 'loop'), nodes, at: now - any(1e4, 1e6), by: any('', 'KK7ION') } : null, note: null, busy: false, job: null, pend: null };
   if (H.net === 'wait') { H.links = {}; H.list = []; H.ready = false; } if (H.list.length) H.touched = Math.max(H.touched, H.at);
-  if (!rnd(2)) { H.job = { state: st, code: st === 'refused' ? any('joined', 'unknown', 'tuned', 'cap', 'noanswer') : '', who: 'node 1', nodes, at: now - 3e3, mine: !!rnd(2), hours: 4, where: nodes.length > 1 ? 'pair' : 'hub' }; H.busy = st !== 'refused'; }
+  if (!rnd(2)) { H.job = { state: st, code: st === 'refused' ? any('joined', 'unknown', 'tuned', 'cap', 'noanswer') : '', who: 'node 1', nodes, at: now - 3e3, mine: !!rnd(2), hours: 4, by: any('', 'KK7ION'), where: nodes.length > 1 ? 'pair' : 'hub' }; H.busy = st !== 'refused'; if (H.own && H.job.code === 'tuned') H.job.code = 'cap'; }
   if (!rnd(4)) H.pend = { kind: any('link', 'unlink', 'extend'), nodes, all: false, where: nodes.length > 1 ? 'pair' : 'hub', lost: !!rnd(2), slow: !!rnd(2) };
   v = rnd(6) ? { s: any('free', 'free', 'direct', 'twice', 'hubs', 'unknown'), why: any('ours', 'silent', ''), ours: !!rnd(2), hub: !rnd(5), g: [], c: [], more: false, at: now - any(1e3, 1e5) } : null;
   o = Z.top(v, H); if (!o) { assert.equal(v, null); continue; }
-  assert.ok(o.head && !/undefined|NaN|\[object/.test(JSON.stringify(o)), JSON.stringify(o)); const both = H.list.includes(G) && H.list.includes(C), code = o.code.startsWith('*3');
+  assert.ok(o.head && !/undefined|NaN|\[object/.test(JSON.stringify(o)), JSON.stringify(o)); assert.ok(H.own ? !/[Yy]our node|Leaving AllStar/.test(JSON.stringify(o)) : !/link node/.test(JSON.stringify(o)), 'the right words for the node: ' + JSON.stringify(o)); const both = H.list.includes(G) && H.list.includes(C), code = o.code.startsWith('*3');
   if (o.btn === 'link' || code) { links += o.btn === 'link'; codes += code; assert.ok(v && v.s === 'free' && !v.hub && !H.busy && (!both || (H.net !== 'ok' && now > H.ends + 3e5)), JSON.stringify([o, H])); assert.ok(!(H.pend && ['link', 'unlink'].includes(H.pend.kind) && H.pend.where === 'pair')); }
   if (v && v.hub) assert.ok(!/^Not linked$/.test(o.head) || (both && !H.links[G].up) || (both && !H.links[C].up), o.head); if (H.net === 'old') assert.ok(!code && o.cls !== 'ok' || !/node/.test(o.head)); if (o.btn === 'force' || o.btn === 'leave') assert.ok(H.net === 'ok' && H.job.mine && H.job.code === (o.btn === 'leave' ? 'tuned' : 'unknown') && (!v || v.s === 'free' || v.s === 'unknown')); if (o.listen) assert.ok(both && o.btn === 'unlink' && !H.list.includes(H.tuned));
+  if (H.own && H.net !== 'ok') assert.ok(!code && o.head !== 'Not linked', 'the other one may have linked them: ' + JSON.stringify([o, H]));
   if (o.btn === 'link') assert.ok(H.net === 'ok' && H.ready); if (code) assert.ok(H.net === 'ok' ? H.list.length < 2 : now - H.touched >= 3e5 , JSON.stringify([o, H]));
   const stale = H.net !== 'ok' && ((H.ends && now > H.ends + 6e4) || (v && v.at > H.at + 3e5));      // no answer from the hub, and what it last said has run out
   if (both && o.code && !stale) assert.fail('a phone code while his own node links them: ' + JSON.stringify([o, H, v]));
