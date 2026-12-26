@@ -189,7 +189,6 @@
     '.nrb{position:relative;flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:10px 16px calc(24px + var(--sab))}',
     '.nrb>*{max-width:560px;margin-left:auto;margin-right:auto}',
     '.nrback{flex:none;width:48px;height:48px;margin-left:-10px;border:0;background:none;color:var(--sky);font-size:36px;font-weight:700;line-height:1;padding:0 0 4px}',
-    '.nrpark{margin-bottom:10px;padding:8px 12px;border:2px solid var(--amber);border-radius:12px;color:var(--amber);font-weight:800;font-size:17px;text-align:center}',
     '.nrgo{display:block;width:100%;min-height:64px;margin:10px 0 4px;padding:10px 14px;border:2px solid var(--sky);border-radius:14px;background:var(--panel2);text-align:left}',
     '.nrgo b{display:block;font-size:20px;line-height:1.2;color:var(--sky)}.nrgo span{display:block;font-size:15px;line-height:1.3;color:var(--mut)}',
     '.nrpick{display:flex;flex-wrap:wrap;gap:8px}.nrpick>*{flex:1 1 140px;min-width:0}#near input,#near select{font-size:18px;min-height:52px}#nrq{margin-top:8px}',
@@ -320,7 +319,6 @@
     var r = BY[n], o = S.order.filter(function (x) { return x.r === r; })[0], d = E.dial, s;
     function opt(text, v) { s.appendChild(new root.Option(text, v)); }
     S.x = n; S.t = n === CORB ? 0 : CORB; S.who = null; S.gate = ''; S.key = null; d.textContent = ''; put(E.h, r.place);
-    add(d, 'div', 'nrpark', 'Set this up while parked');
     r.f.forEach(function (f) { d.appendChild(freq(f)); });
     add(d, 'div', 'nd', 'Node ' + n + ' \u00B7 ' + r.call);
     add(d, 'p', '', (r.site ? r.site + ' \u00B7 ' : '') + (o.mi === null ? 'Distance not known' : farSay(o.mi) + ' ' + (S.from.pts ? 'from the road' : (SAY[o.dir] || 'away') + (!S.from.me ? '' : (o.dir ? ' of' : ' from') + ' where you were at ' + clock(S.from.at)))));
@@ -390,7 +388,7 @@
     s = add(t, 'button', 'nrback', '\u2039'); s.setAttribute('aria-label', 'Back'); s.onclick = back;
     E.h = add(t, 'h2', '', 'Near me'); E.h.id = 'nrh'; E.h.tabIndex = -1;
     E.sr = add(box, 'div', 'sr'); E.sr.setAttribute('role', 'status');
-    s = E.scroll = add(box, 'div', 'nrb'); add(s, 'div', 'nrpark', 'Set this up while parked');
+    s = E.scroll = add(box, 'div', 'nrb');
     h = add(s, 'div', 'nrpick'); add(h, 'button', 'b go', 'Use my location').onclick = locate;
     t = E.pick = add(h, 'select'); t.setAttribute('aria-label', 'Pick a town or road'); t.appendChild(new root.Option('Town, road', ''));
     function group(name, list, letter, text) {

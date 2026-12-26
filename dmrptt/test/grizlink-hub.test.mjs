@@ -63,7 +63,7 @@ for (const code of ['joined', 'unknown', 'badnode', 'blocked', 'full', 'cap', 'o
 w = await start(x => { x.srv.refuse.all = 'unknown'; }); w.hub.link([G, C], 12, false, 'pair'); await w.go(6000); let j = w.hub.view().job; w.hub.link(j.nodes, j.hours, true, 'pair'); await w.go(12000);
 assert.deepEqual(w.srv.posts().map(x => { const b = JSON.parse(x.text); return [b.rid, b.hours, b.force]; }), [['test-rid-1', 12, false], ['test-rid-2', 12, true]]); assert.equal(w.top(null).head, 'Linked by your node');
 /* a refusal somebody else's tap got: said, but with no button */
-w = await start(x => { x.srv.job = { rid: 'other-device-1', state: 'refused', code: 'unknown', nodes: [G, C], at: x.srv.s() - 5, hours: 4 }; }); assert.equal(w.top(w.v('free')).btn, ''); await w.go(130000); assert.equal(w.hub.view().job, null);
+w = await start(x => { x.srv.job = { rid: 'other-device-1', state: 'refused', code: 'unknown', nodes: [G, C], at: x.srv.s() - 5, hours: 4 }; }); assert.equal(w.top(w.v('free')).btn, 'link'); await w.go(130000); assert.equal(w.hub.view().job, null);
 
 /* the answer to a link is lost: before the hub got it */
 w = await start(x => { x.srv.lose = 'before'; }); w.hub.link([G, C], 4, false, 'pair'); n = w.gets(); await settle(); assert.ok(w.gets() > n || w.timers.length); await w.go(100);
@@ -114,7 +114,7 @@ for (const [where, nodes] of [['pair', [G, C]], ['hub', [X]]]) {
   w.hub.link(k.nodes, k.hours, true, where, k.leave); await w.go(12000); assert.deepEqual(w.hub.view().list, nodes); assert.equal(w.srv.tuned, 0);
   assert.deepEqual(w.srv.posts().map(x => { const b = JSON.parse(x.text); return [b.rid, b.hours, b.force, b.leave]; }), [['test-rid-1', 12, false, undefined], ['test-rid-2', 12, false, true], ['test-rid-3', 12, true, true]]); }
 w = await start(x => { x.srv.tuned = C; }); w.hub.link([G, C], 4, false, 'pair'); await w.go(12000); w.tuned = C; o = w.top(null); assert.equal(o.head, 'Linked by your node', 'the app is on one of the two: it stays there'); assert.ok(!o.listen && o.say[0].includes('The app is on Corbett now.'));
-w = await start(x => { x.srv.job = { rid: 'other-device-1', state: 'refused', code: 'tuned', nodes: [G, C], at: x.srv.s() - 5, hours: 4 }; x.tuned = X; }); o = w.top(w.v('free')); assert.equal(o.btn, ''); assert.equal(o.head, 'Your app is on node ' + X, 'the hub didn\u2019t name it: the app knows'); w.tuned = 0; assert.equal(w.top(w.v('free')).head, 'Your app is on another node');
+w = await start(x => { x.srv.job = { rid: 'other-device-1', state: 'refused', code: 'tuned', nodes: [G, C], at: x.srv.s() - 5, hours: 4 }; x.tuned = X; }); o = w.top(w.v('free')); assert.equal(o.head, 'Not linked', 'a refusal from before the app was reopened (or from another phone) blocks nothing'); assert.equal(o.btn, 'link'); w.tuned = 0; assert.equal(w.top(w.v('free')).btn, 'link');
 
 /* ---- the question before AllStar is tuned ---- */
 const gated = async f => { const g = world(); g.said = []; g.re = []; g.held = ''; g.shown = null; g.went = []; g.able = true; if (f) f(g);
