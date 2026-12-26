@@ -449,6 +449,7 @@
   function spell(code) { return code.replace('*', 'star ').replace(/\d/g, '$& ').trim(); }
   function name(n) { return NAME[n] || 'Node ' + n; }
   function plain(n) { return n === GRIZ ? 'Grizzly' : n === CORB ? 'Corbett' : NAME[n] || page('name', n) || 'node ' + n; }      // inside a sentence
+  function find() { return page('find') || 'Find, Link repeaters'; }      // where this screen is opened: the PC app has no Find
   function page(what, x) { var P = root.HoldenGriz.page; return P && P[what] ? P[what](x) : null; }      // what index.html lends us: {call, token, tuned, name, can, note, listen}
   function hrs(h) { return h + (h === 1 ? ' hour' : ' hours'); }
 
@@ -655,7 +656,7 @@
   /* ---- the question before AllStar is tuned, over whatever is on the screen ---- */
   var gate = null, qbox = null, qwas = null, qkey = '';
   var SAID = { back: function (q) { return 'Link kept. The app is back on ' + plain(q.was) + '.'; }, none: function () { return 'Link kept. The app is on no AllStar node now.'; }, refused: refused,
-    kept: function () { return 'Link kept. The app stayed where it was.'; }, left: function () { return 'The app stayed where it was. To see if they are still linked: Find, Link repeaters.'; }, cant: function () { return 'The app can\u2019t switch right now, so nothing was unlinked. Try again in a moment.'; },
+    kept: function () { return 'Link kept. The app stayed where it was.'; }, left: function () { return 'The app stayed where it was. To see if they are still linked: ' + find() + '.'; }, cant: function () { return 'The app can\u2019t switch right now, so nothing was unlinked. Try again in a moment.'; },
     auto: function (q) { return 'Your node is linking ' + join(q.on.map(plain)) + ', so the app didn\u2019t go back to ' + plain(q.node) + '.'; } };
   function ask(s) {
     var key = s ? JSON.stringify(s) : '', c, t; if (key === qkey) return; qkey = key;
@@ -676,7 +677,7 @@
   var held = null;
   function holds() { if (!held) { var e = real(function (f) { return page('token', f); }, null); e.held = function () { page('held'); }; held = Held(e); } return held; }
   root.HoldenGriz.held = function (node) { return allowed(page('call')) ? holds().ask(node).then(function (x) { return x && { names: join(x.nodes.map(plain)), many: x.nodes.length > 1, sure: x.sure }; }) : Promise.resolve(null); };
-  root.HoldenGriz.why = function (node) { var l = held && allowed(page('call')) ? held.list() : []; return l.length && !has(l, node) ? refused({ on: l, node: node }) + ' To hear them: Find, Link repeaters.' : ''; };
+  root.HoldenGriz.why = function (node) { var l = held && allowed(page('call')) ? held.list() : []; return l.length && !has(l, node) ? refused({ on: l, node: node }) + ' To hear them: ' + find() + '.' : ''; };
   root.HoldenGriz.holding = function () { return !!(held && allowed(page('call')) && held.list().length); };      // as far as this page knows, his node links something
   /* index.html calls this before every tune of AllStar. true = wait, go() comes later or never */
   root.HoldenGriz.before = function (node, go, auto) {
@@ -686,7 +687,7 @@
   };
 
   function rid() { var a = new Uint8Array(12), s = 'app-'; root.crypto.getRandomValues(a); a.forEach(function (x) { s += ('0' + x.toString(16)).slice(-2); }); return s; }
-  function open() { S = { v: null, at: 0, tried: 0, busy: false, key: null, hkey: null, akey: null, how: null, gone: null, ask: false, hours: 4, more: false, moreAt: 0, add: false, pick: null, typed: 0, names: false }; E.q.value = ''; E.res.textContent = ''; box.hidden = false; focus(E.h); clearInterval(timer); timer = setInterval(tick, 5000); H.open(); run(); }
+  function open() { LIST = page('list') || LIST; S = { v: null, at: 0, tried: 0, busy: false, key: null, hkey: null, akey: null, how: null, gone: null, ask: false, hours: 4, more: false, moreAt: 0, add: false, pick: null, typed: 0, names: false }; E.q.value = ''; E.res.textContent = ''; box.hidden = false; focus(E.h); clearInterval(timer); timer = setInterval(tick, 5000); H.open(); run(); }
   function close() { if (!S) return; S = null; H.close(); clearInterval(timer); box.hidden = true; [E.card, E.steps, E.hub, E.pick, E.res, E.sr, E.sr2].forEach(function (e) { e.textContent = ''; }); E.left = E.ends = null; }
   function back() { close(); var g = doc.querySelector('[data-fk="griz"]'); if (g) focus(g); }
   doc.addEventListener('keydown', function (e) {      // the question first of all: no key reaches the page behind it (the space bar talks there)
