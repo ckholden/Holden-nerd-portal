@@ -34,14 +34,23 @@
   stations" (aprs.fi-style, with an age filter on the map) and "Tracked stations" (any call, kept per PC
   in localStorage), both fed by aprs-map on .151 behind the Funnel path /aprsmap. The wire contract and
   the localStorage keys shared with index.html's chat commands are documented at that block below.
+
+  12-26, THE CONSOLE LOOK (drawing v3-9): the green display, buttons over the list and over the map, the picked caller's panel, and
+  calls from the main window. Keys shared with the main window (index.html, calls.js):
+    dmr_calls   read here: the calls it heard (see "calls the main window heard")
+    dmr_goto    written on a click: {net, tg, name, at}. The main window changes channel
+    dmr_replay  written on a click: {id, at}. The main window plays that call
 -->
 <style>
   :root{
-    --face:#d4d0c8; --hi:#ffffff; --light:#dfdfdf; --shadow:#808080; --dark:#000000;
+    --face:#c6c6c6; --hi:#ffffff; --light:#dfdfdf; --shadow:#6e6e6e; --dark:#000000;
     --title1:#000080; --title2:#1084d0; --sel:#000080;
     --green:#008000; --red:#c00000; --amber:#a06000; --blue:#000080;
-    --font:"MS Sans Serif","Microsoft Sans Serif",Tahoma,Geneva,sans-serif;
+    --font:Tahoma,"Microsoft Sans Serif",Geneva,sans-serif;
     --hs:#1084d0; --pnw:#008000; --bm:#a06000; --live:#c00000; --bctrbo:#8a4fc0; --tgif:#00737a;
+    --holden:#2b2b8c; --asl:#566b00; --el:#a8456b; --ysf:#5f5f5f;
+    /* 12-26, the dispatch console look (console.js draws the same one in the main window) */
+    --head:#000080; --selrow:#000080; --on:#ffffff; --onink:#000000; --focus:#0000d0; --lcd:#0c2a12; --lcdink:#5dff8a; --lcd2:#a8f5bd;
     /* content surfaces - flipped by html.night; light values match the originals */
     --paper:#fff; --ink:#000; --hint:#404040; --rowline:#e4e0d8;
     /* hover is a neutral grey (it was light blue #dbe8fb, which read as the "recent" tier's #e4ecfa) */
@@ -59,128 +68,202 @@
     --rowhover:#303034; --zebra:#26262a; --liverow:#5a1818; --liverow-h:#6a1f1f; --mapbg:#16202b;
     --livebar:#ff5a5a; --recentrow:#1c2638; --recentrow-h:#243244; --recentbar:#5090ff; --staleink:#9a9a9a;
     --warnink:#f0c040; --badink:#ff7a70;
+    --selrow:#23479c; --on:#dfe6ee; --onink:#000000; --focus:#ffd23a;
   }
   *{box-sizing:border-box}
   html,body{height:100%;margin:0}
-  body{background:var(--face);color:var(--ink);font-family:var(--font);font-size:11px;cursor:default;user-select:none;overflow:hidden}
+  body{background:var(--face);color:var(--ink);font-family:var(--font);font-size:14px;cursor:default;user-select:none;overflow:hidden}
+  button{font-family:var(--font);font-size:14px}
+  :focus-visible{outline:2px solid var(--focus);outline-offset:-3px}
   .raised{border:1px solid var(--dark);border-top-color:var(--hi);border-left-color:var(--hi)}
   .sunken{border:1px solid var(--shadow);border-top-color:var(--dark);border-left-color:var(--dark);border-right-color:var(--hi);border-bottom-color:var(--hi)}
 
   .window{height:100%;display:flex;flex-direction:column;border:1px solid var(--dark);border-top-color:var(--hi);border-left-color:var(--hi);background:var(--face)}
-  .titlebar{display:flex;align-items:center;height:20px;padding:0 2px 0 4px;flex:0 0 auto;background:linear-gradient(90deg,var(--title1),var(--title2));color:#fff;font-weight:bold;-webkit-app-region:drag}
-  .titlebar img{width:14px;height:14px;margin-right:4px;image-rendering:pixelated}
+  .titlebar{display:flex;align-items:center;height:24px;padding:0 2px 0 4px;flex:0 0 auto;background:linear-gradient(90deg,var(--title1),var(--title2));color:#fff;font-weight:bold;-webkit-app-region:drag}
+  .titlebar img{width:16px;height:16px;margin-right:4px;image-rendering:pixelated}
   .titlebar .txt{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
   .titlebar .btns{display:flex;gap:2px;-webkit-app-region:no-drag}
-  .tbtn{width:18px;height:16px;min-width:0;padding:0;background:var(--face);border:1px solid var(--dark);border-top-color:var(--hi);border-left-color:var(--hi);font-family:var(--font);font-size:10px;line-height:12px;text-align:center;color:var(--ink)}
+  .tbtn{width:22px;height:19px;min-width:0;padding:0;background:var(--face);border:1px solid var(--dark);border-top-color:var(--hi);border-left-color:var(--hi);font-family:var(--font);font-size:12px;line-height:14px;text-align:center;color:var(--ink)}
   .tbtn:active{border-color:var(--hi);border-top-color:var(--dark);border-left-color:var(--dark)}
 
   .menubar{display:flex;padding:1px 2px;border-bottom:1px solid var(--shadow);flex:0 0 auto;position:relative;z-index:40}
   .menubar>.m{position:relative}
-  .menubar>.m>.lbl{padding:2px 8px;display:inline-block}
+  .menubar>.m>.lbl{padding:3px 9px;display:inline-block}
   .menubar>.m.open>.lbl,.menubar>.m>.lbl:hover{background:var(--sel);color:#fff}
   .menubar u{text-decoration:underline}
   /* max-height: the pop-out map window can be 300 px tall, shorter than View - scroll, never clip. */
-  .menu{display:none;position:absolute;left:0;top:100%;min-width:190px;background:var(--face);border:1px solid var(--dark);border-top-color:var(--hi);border-left-color:var(--hi);box-shadow:2px 2px 0 rgba(0,0,0,.35);padding:2px;z-index:41;max-height:calc(100vh - 46px);overflow-y:auto;overflow-x:hidden}
+  .menu{display:none;position:absolute;left:0;top:100%;min-width:190px;background:var(--face);border:1px solid var(--dark);border-top-color:var(--hi);border-left-color:var(--hi);box-shadow:2px 2px 0 rgba(0,0,0,.35);padding:2px;z-index:41;max-height:calc(100vh - 58px);overflow-y:auto;overflow-x:hidden}
   .menubar>.m.open .menu{display:block}
-  .menu .mi{padding:3px 18px 3px 10px;white-space:nowrap;display:flex;gap:14px;justify-content:space-between}
-  .menu .mi:hover{background:var(--sel);color:#fff}
+  .menu .mi{width:100%;border:0;background:none;color:inherit;text-align:left;padding:5px 18px 5px 10px;white-space:nowrap;display:flex;gap:14px;justify-content:space-between}
+  .menu .mi:hover,.menu .mi:focus{background:var(--sel);color:#fff;outline:none}
   .menu .sep{height:1px;margin:3px 2px;background:var(--shadow);border-bottom:1px solid var(--hi)}
-  .menu .mi .tick{width:10px;display:inline-block}
+  .menu .mi .tick{width:15px;display:inline-block}
 
-  /* ---- toolbar / filter strip ---- */
-  .toolbar{display:flex;gap:4px;align-items:center;padding:4px;border-bottom:1px solid var(--shadow);flex:0 0 auto}
-  .chip{padding:3px 9px;background:var(--face);border:1px solid var(--dark);border-top-color:var(--hi);border-left-color:var(--hi);cursor:default}
-  .chip.on{border-color:var(--hi);border-top-color:var(--dark);border-left-color:var(--dark);background:var(--sel);color:#fff}
-  .chip .dot{display:inline-block;width:7px;height:7px;margin-right:4px;border:1px solid #000;vertical-align:1px}
-  #q{width:170px;font-family:var(--font);font-size:11px;background:var(--paper);color:var(--ink);border:1px solid var(--shadow);border-top-color:var(--dark);border-left-color:var(--dark);border-right-color:var(--hi);border-bottom-color:var(--hi);padding:3px 4px}
-  .toolbar .grow{flex:1}
-  .toolbar .stat{padding:3px 8px}
+  /* ---- buttons above the list and above the map. Pressed = white and sunken, as in the main window ---- */
+  .btn{min-height:32px;min-width:0;padding:0 11px;white-space:nowrap;font-weight:bold;background:var(--face);color:var(--ink);border:2px solid;border-color:var(--hi) var(--shadow) var(--shadow) var(--hi);cursor:default}
+  .btn:active,.btn[aria-pressed=true]{border-color:var(--shadow) var(--hi) var(--hi) var(--shadow)}
+  .btn[aria-pressed=true]{background:var(--on);color:var(--onink)}
+  .btn[aria-pressed=true]:focus-visible{outline-color:#0000d0}
+  .btn[hidden]{display:none}
+  .toolbar,.layerbar{display:flex;flex-wrap:wrap;gap:4px;align-items:center;flex:0 0 auto}
+  .toolbar .more{position:relative}
+  .toolbar .more .menu{min-width:200px;max-height:calc(100vh - 190px)}
+  .toolbar .more.open .menu{display:block}
+  .menu .mi .sw{display:inline-block;width:11px;height:11px;margin-right:7px;border:1px solid #000;vertical-align:-1px}
+  #q{flex:1 1 90px;min-width:90px;height:32px;font-family:var(--font);font-size:14px;background:var(--paper);color:var(--ink);border:2px solid;border-color:var(--shadow) var(--hi) var(--hi) var(--shadow);padding:0 8px}
+  #q::placeholder{color:var(--hint);opacity:1}
+  .toolbar .btn{padding:0 8px}
+  .narrow .toolbar .btn{padding:0 5px}
 
-  /* ---- ON AIR banner. The slot is ALWAYS there (one line tall at least), so the table no longer jumps
-     on every key-up: idle it shows a quiet "Last: ..." line. Live it keeps the big 21 px text, capped
-     at 2 lines with "+N more" (the full list is in the tooltip) - uncapped, a burst of talkers or a few
-     stuck BM Session-Starts filled the window and pushed the table to 0 height. ---- */
-  .oabanner{flex:0 0 auto;background:#0a1f0a;color:#30d080;padding:9px 12px;font-weight:bold;font-family:Consolas,monospace;border-bottom:1px solid var(--shadow);font-size:21px;line-height:1.32;letter-spacing:.5px;min-height:calc(21px * 1.32 + 20px);max-height:calc(2 * 21px * 1.32 + 20px);overflow:hidden}
+  /* ---- the green display: who is on the air. Always the same height, so the list never jumps ---- */
+  .lcd{flex:0 0 auto;height:64px;margin:4px 8px 0;padding:4px 14px;display:flex;gap:14px;align-items:center;overflow:hidden;color:var(--lcdink);background:var(--lcd);border:2px solid;border-color:#444 #fff #fff #444}
+  .night .lcd{border-color:#000 #5a5a5a #5a5a5a #000}
+  .lcd .main{flex:1;min-width:0}
+  .lcd .l1,.lcd .l2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;unicode-bidi:isolate}
+  .lcd .l1{font-size:17px;line-height:30px}
+  .lcd .l1 b{font-size:23px;margin-right:14px;color:#fff}
+  .lcd.idle .l1 b{color:var(--lcdink);font-size:20px}
+  .lcd .l2{font-size:14px;line-height:20px;color:var(--lcd2)}
+  .lcd .l2 bdi{unicode-bidi:isolate}
+  .lcd .say{flex:0 0 auto;text-align:right;font-size:15px;font-weight:bold;letter-spacing:.5px;color:#fff}
+  .lcd .say div+div{font-size:20px;line-height:24px;font-variant-numeric:tabular-nums}
+  .lcd.idle .say{display:none}
+
+  /* ---- the same in the map-only pop-out: one line, "+N more" when it is full (the tooltip has them all) ---- */
+  .oabanner{flex:0 0 auto;background:var(--lcd);color:var(--lcdink);padding:9px 12px;font-weight:bold;border-bottom:1px solid var(--shadow);font-size:21px;line-height:1.32;letter-spacing:.5px;min-height:calc(21px * 1.32 + 20px);max-height:calc(2 * 21px * 1.32 + 20px);overflow:hidden}
   .oabanner .oa-lbl{color:#fff;margin-right:10px}
   .oabanner .oa-c{color:#fff}
-  .oabanner .oa-net{font-size:12px;color:#a0a0a0;letter-spacing:0}
-  .oabanner .oa-sep{color:#a0a0a0}
+  .oabanner .oa-sep{color:var(--lcd2)}
   .oabanner .oa-more{color:#fff;font-size:15px;white-space:nowrap}
   /* one talker never splits across the two lines: "CALL (TG) [NET]" stays together, the break is between talkers */
   .oabanner .oa-i{white-space:nowrap}
   /* feed text can't reorder the banner or widen a map popup (2026-11-10) */
   .oabanner .oa-i,.oabanner .oa-c{unicode-bidi:isolate}
   .leaflet-popup-content{overflow-wrap:anywhere}
-  .oabanner.idle .oa-lbl{color:#a0a0a0;font-size:14px;font-weight:normal;margin-right:6px}
-  .oabanner.idle .oa-idle{font-size:14px;font-weight:normal;color:#a0a0a0}
-  .oabanner.idle .oa-c{color:#e8f0fa;font-weight:bold}
   /* Map-only pop-out: ONE compact line. Idle it says only "ON AIR: nobody" (never the board's "Last:"
      line), so the pop-out can't be mistaken for the Last Heard board. The height is FIXED, so the map
      no longer jumps 26 px at every key-up and unkey. (border-box: 18 px line + 6 px padding + 2 px border) */
-  .oabanner.compact{font-size:13px;line-height:18px;padding:3px 8px;min-height:0;height:26px;max-height:26px}
+  .oabanner.compact{font-size:14px;letter-spacing:0;line-height:20px;padding:2px 8px;min-height:0;height:26px;max-height:26px}
   .oabanner.compact .oa-lbl{margin-right:6px}
-  .oabanner.compact .oa-net{font-size:10px}
-  .oabanner.compact .oa-more{font-size:12px}
-  .oabanner.compact.idle .oa-lbl,.oabanner.compact.idle .oa-idle{font-size:12px}
+  .oabanner.compact .oa-more{font-size:14px}
+  .oabanner.compact.idle{color:var(--lcd2);font-weight:normal}
 
   /* ---- body layout ---- */
-  .body{flex:1;display:flex;min-height:120px}
-  .tblwrap{flex:1;min-width:0;overflow:auto;background:var(--paper)}
+  .body{flex:1;display:flex;min-height:0;padding:6px 8px 4px}
+  .leftcol{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;gap:6px}
+  .panel{border:2px solid;border-color:var(--hi) var(--shadow) var(--shadow) var(--hi);min-width:0}
+  .listbox{flex:1;min-height:0;display:flex;flex-direction:column}
+  .navy{flex:0 0 auto;display:flex;gap:12px;align-items:center;height:26px;padding:0 8px;background:var(--head);color:#fff;white-space:nowrap}
+  .navy>*{overflow:hidden;text-overflow:ellipsis}
+  .navy b{flex:0 1 auto} .listbox .navy>:not(.end){flex-shrink:0}
+  .navy .end{margin-left:auto;flex:0 1 auto}
+  .navy .warn{color:#ffd23a} .navy .bad{color:#ffb8b0;font-weight:bold}
+  .tblwrap{flex:1;min-width:0;min-height:0;overflow:auto;background:var(--paper)}
   table.cad{table-layout:fixed;border-collapse:collapse;width:100%}
-  table.cad thead th{position:sticky;top:0;background:var(--face);border:1px solid var(--shadow);border-top-color:var(--light);border-left-color:var(--light);padding:3px 6px;text-align:left;font-weight:bold;white-space:nowrap;z-index:2;overflow:hidden;text-overflow:ellipsis}
-  table.cad tbody td{padding:2px 6px;border-bottom:1px solid var(--rowline);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  table.cad thead th{position:sticky;top:0;background:var(--face);border:1px solid var(--shadow);border-top-color:var(--light);border-left-color:var(--light);padding:3px 5px;height:25px;text-align:left;font-weight:bold;white-space:nowrap;z-index:2;overflow:hidden;text-overflow:ellipsis}
+  table.cad tbody td{padding:0 5px;height:26px;border-bottom:1px solid var(--rowline);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   /* Per-column resize grips. The <th> is position:sticky, which is a POSITIONED value, so
      it already establishes the containing block for these absolutely-positioned handles -
      do NOT add position:relative to the th, that would break the sticky header. */
   table.cad thead th .colres{position:absolute;top:0;right:0;width:7px;height:100%;cursor:col-resize;z-index:3}
   table.cad thead th .colres:hover{background:var(--sel)}
-  table.cad tbody tr:nth-child(even) td{background:var(--zebra)}
+  table.cad th[data-c=pip],table.cad td.c-pip{padding:0 0 0 6px}
+  table.cad .c-len{font-variant-numeric:tabular-nums}
+  table.cad:not(.showrep) .c-rep,table.cad:not(.shownet) .c-net{display:none}
+  table.cad tbody tr{scroll-margin-top:27px}
+  /* a narrow list, or one with a column more: the channel gets what the others can spare, until he drags one himself */
+  .narrow table.cad:not(.sized) tr:not(.empty)>:is(th,td):not([data-c=pip]):not(.c-pip),table.cad.more:not(.sized) tr:not(.empty)>:is(th,td):not([data-c=pip]):not(.c-pip){padding-left:4px;padding-right:4px}
+  .narrow table.cad:not(.sized) th[data-c=pip],table.cad.more:not(.sized) th[data-c=pip]{width:20px!important}
+  .narrow table.cad:not(.sized) th[data-c=time],table.cad.more:not(.sized) th[data-c=time]{width:50px!important}
+  .narrow table.cad:not(.sized) th[data-c=call],table.cad.more:not(.sized) th[data-c=call]{width:74px!important}
+  .narrow table.cad:not(.sized) th[data-c=name],table.cad.more:not(.sized) th[data-c=name]{width:50px!important}
+  .narrow table.cad:not(.sized) th[data-c=town],table.cad.more:not(.sized) th[data-c=town]{width:93px!important}
+  .narrow table.cad:not(.sized) th[data-c=len],table.cad.more:not(.sized) th[data-c=len]{width:58px!important}
+  table.cad.more:not(.sized){min-width:540px} table.cad.showrep:not(.sized){min-width:590px} table.cad.showrep.shownet:not(.sized){min-width:600px} .narrow table.cad.showrep.shownet:not(.sized){min-width:620px} table.cad.showrep.shownet:not(.sized) th[data-c=rep]{width:84px!important}
   table.cad tbody tr:hover td{background:var(--rowhover)}
-  table.cad tbody tr.recent td{background:var(--recentrow)}
   table.cad tbody tr.recent td:first-child{box-shadow:inset 4px 0 0 var(--recentbar)}
-  table.cad tbody tr.recent:hover td{background:var(--recentrow-h)}
   table.cad tbody tr.stale td{color:var(--staleink)}
   table.cad tbody tr.live td{background:var(--liverow);font-weight:bold}
   table.cad tbody tr.live td:first-child{box-shadow:inset 4px 0 0 var(--livebar)}
   table.cad tbody tr.live:hover td{background:var(--liverow-h)}
+  table.cad tbody tr.sel td,table.cad tbody tr.sel:hover td{background:var(--selrow);color:#fff}
+  .tblwrap:focus-visible tr.sel td{box-shadow:inset 0 2px 0 #ffd23a,inset 0 -2px 0 #ffd23a}
+  .rep-ok{font-size:12px}
   /* The one full-width row that says WHY the board is empty (never a blank table). */
-  table.cad tbody tr.empty td{white-space:normal;padding:14px 12px;background:var(--paper);color:var(--ink);cursor:default}
+  table.cad tbody tr.empty td{white-space:normal;height:auto;padding:14px 12px;background:var(--paper);color:var(--ink);cursor:default}
   table.cad tbody tr.empty:hover td{background:var(--paper)}
-  tr.empty .why{font-weight:bold;font-size:12px}
+  tr.empty .why{font-weight:bold}
   tr.empty .sub{color:var(--hint);display:block;margin-top:3px}
   tr.empty.bad .why{color:var(--badink)}
   table.cad tbody tr.empty.note td{padding:5px 8px}
   tr.empty.note .sub{display:inline;margin:0}
-  .ebtn{font:11px var(--font);background:var(--face);color:var(--ink);border:1px solid var(--dark);border-top-color:var(--hi);border-left-color:var(--hi);padding:2px 10px;margin:6px 0 0;cursor:default}
+  .ebtn{min-height:32px;background:var(--face);color:var(--ink);border:2px solid;border-color:var(--hi) var(--shadow) var(--shadow) var(--hi);padding:0 12px;margin:8px 0 0;cursor:default}
   tr.empty.note .ebtn{margin:0 0 0 10px}
-  .ebtn:active{border-color:var(--hi);border-top-color:var(--dark);border-left-color:var(--dark)}
-  .netbadge{display:inline-block;padding:0 5px;font-size:10px;font-weight:bold;color:#fff;border:1px solid #000}
+  .ebtn:active{border-color:var(--shadow) var(--hi) var(--hi) var(--shadow)}
+  .netbadge{display:inline-block;padding:0 2px;line-height:20px;font-weight:bold;color:#fff;border:1px solid #000}
   /* hs badge is a darker blue than --hs (pins/legend): white on #1084d0 is 4.0:1, on #0b6cb0 5.55:1.
      TGIF is a dark teal, apart from the hotspot's blue and PNW's green: white on #00737a is 5.63:1. */
-  .netbadge.hs{background:#0b6cb0} .netbadge.pnw{background:var(--pnw)} .netbadge.bm{background:var(--bm)} .netbadge.bctrbo{background:var(--bctrbo)} .netbadge.tgif{background:var(--tgif)}
-  .livepip{display:inline-block;width:7px;height:7px;background:var(--live);border:1px solid #600;margin-right:4px;vertical-align:1px}
+  .netbadge.hs{background:#0b6cb0} .netbadge.pnw{background:var(--pnw)} .netbadge.bm{background:var(--bm)} .netbadge.bctrbo{background:var(--bctrbo)} .netbadge.tgif{background:var(--tgif)} .netbadge.holden{background:var(--holden)} .netbadge.asl{background:var(--asl)} .netbadge.el{background:var(--el)} .netbadge.ysf{background:var(--ysf)}
+  .livepip{display:inline-block;width:10px;height:10px;border-radius:50%;background:#ff3b30;border:1px solid #600}
 
-  /* max-width: whatever the saved split says, the map never takes the table's last 480 px (+5 px
+  /* the picked caller. The same height with nobody picked, so the list never jumps */
+  .callbar{display:flex;flex-wrap:nowrap;gap:6px;align-items:center;padding:6px 8px;height:48px;overflow:hidden}
+  #cNote{flex:1;min-width:0;color:var(--hint);line-height:17px;max-height:34px;overflow:hidden;overflow-wrap:anywhere}
+  .narrow .callbar .btn{padding:0 7px}
+
+  /* max-width: whatever the saved split says, the map never takes the table's last 478 px (+8 px
      splitter). JS (applySplit, TABLE_MIN) does the real clamping and hides the map when there isn't room
      for both; this is the backstop if that JS ever fails. The pop-out overrides it inline. */
-  .mapcol{width:46%;flex:0 0 auto;display:flex;flex-direction:column;min-width:0;max-width:calc(100% - 485px)}
+  .mapcol{width:46%;flex:0 0 auto;display:flex;flex-direction:column;min-width:0;max-width:calc(100% - 486px);gap:6px}
   .mapcol.hidden,.mapcol.squeezed,.splitter.squeezed{display:none}
-  .splitter{flex:0 0 auto;width:5px;background:var(--face);border-left:1px solid var(--hi);border-right:1px solid var(--shadow);cursor:col-resize}
+  .splitter{flex:0 0 auto;width:8px;background:linear-gradient(90deg,transparent 2px,var(--hi) 2px 3px,transparent 3px 5px,var(--shadow) 5px 6px,transparent 6px);cursor:col-resize}
   .splitter:hover,.splitter.drag{background:var(--sel)}
   .splitter.hidden{display:none}
   /* isolation:isolate keeps Leaflet's own z-indexes (panes 400, controls 1000) INSIDE the map box.
      Without it they stacked against the whole page and painted over the menubar (z 40), cutting
      every dropdown off at the map's top edge (2026-10-18). Don't "fix" that by raising z-indexes. */
-  #mapEl{flex:1;min-height:0;background:var(--mapbg);isolation:isolate}
-  .maphdr{padding:3px 6px;border-bottom:1px solid var(--shadow);display:flex;justify-content:space-between;align-items:center;background:var(--face)}
-  .legend{display:flex;gap:8px;padding:3px 6px;border-top:1px solid var(--shadow);background:var(--face);font-size:10px}
-  .legend span{display:inline-flex;align-items:center;gap:3px}
-  .legend .sw{width:9px;height:9px;border:1px solid #000;display:inline-block}
+  #mapEl{flex:1;min-height:0;background:var(--mapbg);isolation:isolate;border:2px solid;border-color:var(--shadow) var(--hi) var(--hi) var(--shadow)}
+  .layerbar .btn{padding:0 9px}
+  .layerbar .fit{margin-left:auto}
+  .tiny .layerbar{gap:3px}
+  .tiny .layerbar .btn{padding:0 4px;font-weight:normal}
+  .mapstrip{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center;min-height:20px;flex:0 0 auto;color:var(--hint)}
+  .mapstrip>*{overflow-wrap:anywhere}
+  /* the map's own buttons and texts, in the same look */
+  #mapEl.leaflet-container,#mapEl .leaflet-popup-content{font:14px/1.35 var(--font)}
+  #mapEl .leaflet-control-attribution{font-size:12px;line-height:1.3}
+  /* a small map: its buttons side by side along the top, so the pins keep the room below */
+  #mapEl.small .leaflet-top.leaflet-left{display:grid;grid-template-columns:auto auto;justify-items:start;align-items:start}
+  #mapEl.small .leaflet-top.leaflet-left .leaflet-control{margin:6px 0 0 6px}
+  #mapEl.small .leaflet-top{z-index:1001} #mapEl.small .ampanel{max-height:var(--room);overflow-y:auto}
+  #mapEl.small .leaflet-top .leaflet-bar{grid-area:1/1/3/2} #mapEl.small .leaflet-top .amctl{grid-area:1/2;padding:0} #mapEl.small .leaflet-top .loopctl{grid-area:2/2}
+  #mapEl.small .amctl .amrow{gap:2px} #mapEl.small .amctl .ambtn{padding:0 4px} #mapEl.small #amAge{width:62px;padding:0}
+  #mapEl.small .leaflet-top.leaflet-right .leaflet-control{margin:6px 6px 0 0}
+  #mapEl.small .leaflet-bottom .mapkey{margin:0 6px 4px 0;padding:1px 6px}
+  #mapEl.small .leaflet-top:has(#amPanel:not([style*=none])) .loopctl{display:none}      /* the Track panel lies over it */
+  #mapEl.small .amctl .amname{display:none} #mapEl.small #loopTxt{min-width:0!important}
+  #mapEl .leaflet-popup-content{margin:10px 26px 10px 12px;overflow-wrap:anywhere}
+  #mapEl .leaflet-popup-content-wrapper{border-radius:0;border:2px solid;border-color:#fff #555 #555 #fff;background:#f4f4f4;color:#000}
+  #mapEl .leaflet-bar{border:0;border-radius:0;box-shadow:none}
+  #mapEl .leaflet-bar a{width:34px;height:32px;line-height:28px;border-radius:0;font:bold 20px/26px var(--font);background:var(--face);color:var(--ink);border:2px solid;border-color:var(--hi) var(--shadow) var(--shadow) var(--hi)}
+  #mapEl .leaflet-bar a.leaflet-disabled{color:var(--shadow)}
+  #mapEl .leaflet-control-layers{border-radius:0;border:2px solid;border-color:var(--hi) var(--shadow) var(--shadow) var(--hi);background:var(--face);color:var(--ink);box-shadow:none}
+  #mapEl .leaflet-control-layers label{line-height:24px}
+  #mapEl a:focus-visible{outline:2px solid #0000d0;outline-offset:-3px}
+  #mapEl .leaflet-bar a:focus-visible,#mapEl .leaflet-control-layers a:focus-visible{outline-color:var(--focus)}
+  .pinlbl{position:absolute;top:-10px;left:0;font:bold 15px/20px var(--font);white-space:nowrap;color:#000;pointer-events:none;text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff,0 -2px 0 #fff,0 2px 0 #fff,-2px 0 0 #fff,2px 0 0 #fff}
+  .pinlbl.lt{left:auto;right:0}
+  .pinlbl.live{color:#a00000}
+  .repsq{width:11px;height:11px;margin:2px;background:#0b4fa0;border:1px solid #000;outline:1px solid #fff;transform:rotate(45deg)}
+  .mapkey{background:var(--face);color:var(--ink);border:2px solid;border-color:var(--hi) var(--shadow) var(--shadow) var(--hi);padding:4px 8px;line-height:19px}
+  .mapkey div{display:flex;gap:7px;align-items:center;white-space:nowrap}
+  .mapkey i{flex:0 0 auto;width:12px;height:12px;border:1px solid #000;border-radius:50%;box-sizing:border-box}
+  .mapkey i.pick{background:none;border:3px solid #000080;outline:1px solid #fff}
+  .mapkey i.site{border-radius:0;width:10px;height:10px;margin:0 1px;background:#0b4fa0;transform:rotate(45deg)}
+  .mapkey i.aprs{background:#fff;border:3px solid #ff1fd2}
   /* APRS position ring (KK7ION / KJ7DTS) - hollow so it never reads as a DMR pin */
   .aprsring{width:12px;height:12px;border-radius:50%;border:3px solid #ff1fd2;background:#fff;box-shadow:0 0 0 1px #000;box-sizing:content-box}
-  .legend .sw.aprs{width:5px;height:5px;border-radius:50%;border:2px solid #ff1fd2;background:#fff}
-  .aprstip{font:bold 10px Tahoma,Verdana,sans-serif;padding:0 3px;border:1px solid #ff1fd2}
-  .legend{flex-wrap:wrap}
+  .aprstip{font:bold 14px Tahoma,Verdana,sans-serif;padding:0 3px;border:1px solid #ff1fd2}
 
   /* ---- All APRS stations + tracked stations (2026-10-11). Symbol sprites = hessu/aprs-symbols (the
      aprs.fi set), pinned to commit f2286a9 on jsDelivr: 16 columns x 6 rows of 24 px cells, sheet
@@ -197,39 +280,39 @@
   .amlbl{display:none;position:absolute;left:25px;top:5px;font:bold 10px Tahoma,Verdana,sans-serif;line-height:12px;padding:0 2px;background:rgba(255,255,255,.88);color:#000;border:1px solid #808080;white-space:nowrap}
   .am-labels .amlbl{display:block}
   .amtrk .amico::before{content:'';position:absolute;left:-5px;top:-5px;width:34px;height:34px;border-radius:50%;background:rgba(255,212,0,.35);border:3px solid #ffd400;box-shadow:0 0 0 1px #000;box-sizing:border-box}
-  .leaflet-tooltip.amtrktip{font:bold 10px Tahoma,Verdana,sans-serif;padding:0 3px;background:#ffd400;color:#000;border:1px solid #000;box-shadow:none}
+  .leaflet-tooltip.amtrktip{font:bold 14px Tahoma,Verdana,sans-serif;padding:0 3px;background:#ffd400;color:#000;border:1px solid #000;box-shadow:none}
   .leaflet-tooltip-right.amtrktip::before{border-right-color:#000}
-  .ampbtn{font:11px var(--font);background:#d4d0c8;color:#000;border:1px solid #000;border-top-color:#fff;border-left-color:#fff;padding:1px 8px;cursor:default}
+  .ampbtn{min-height:32px;background:#c6c6c6;color:#000;border:2px solid;border-color:#fff #6e6e6e #6e6e6e #fff;padding:0 10px;cursor:default}
   .ampbtn:active{border-color:#fff;border-top-color:#000;border-left-color:#000}
-  .amctl{background:var(--face);color:var(--ink);font:11px var(--font);border:1px solid var(--dark);border-top-color:var(--hi);border-left-color:var(--hi);box-shadow:1px 1px 0 rgba(0,0,0,.35);padding:2px 3px;cursor:default}
+  .amctl{background:var(--face);color:var(--ink);font:14px var(--font);border:1px solid var(--dark);border-top-color:var(--hi);border-left-color:var(--hi);box-shadow:1px 1px 0 rgba(0,0,0,.35);padding:2px 3px;cursor:default}
   .amctl .amrow{display:flex;align-items:center;gap:4px;white-space:nowrap}
-  .amctl select,.amctl input{font:11px var(--font);background:var(--paper);color:var(--ink);border:1px solid var(--shadow);border-top-color:var(--dark);border-left-color:var(--dark);border-right-color:var(--hi);border-bottom-color:var(--hi);padding:1px 2px}
-  .amctl input{width:110px;text-transform:uppercase}
-  .ambtn{font:11px var(--font);background:var(--face);color:var(--ink);border:1px solid var(--dark);border-top-color:var(--hi);border-left-color:var(--hi);padding:1px 6px;min-width:0;cursor:default}
-  .ambtn:active,.ambtn.on{border-color:var(--hi);border-top-color:var(--dark);border-left-color:var(--dark)}
+  .amctl select,.amctl input{height:32px;font:14px var(--font);background:var(--paper);color:var(--ink);border:1px solid var(--shadow);border-top-color:var(--dark);border-left-color:var(--dark);border-right-color:var(--hi);border-bottom-color:var(--hi);padding:1px 2px}
+  .amctl input{width:120px;text-transform:uppercase}
+  .ambtn{min-height:32px;background:var(--face);color:var(--ink);border:2px solid;border-color:var(--hi) var(--shadow) var(--shadow) var(--hi);padding:0 8px;min-width:32px;cursor:default}
+  .ambtn:active,.ambtn.on{border-color:var(--shadow) var(--hi) var(--hi) var(--shadow)}
   .ambtn:disabled{color:var(--shadow)}
-  .ampanel{margin-top:3px;padding-top:3px;border-top:1px solid var(--shadow);width:218px}
+  .ampanel{margin-top:3px;padding-top:3px;border-top:1px solid var(--shadow);width:262px}
+  .tiny .ampanel{width:164px}
+  .tiny .ampanel .amrow{flex-wrap:wrap}
   .ammsg{color:var(--badink);margin:2px 0;white-space:normal}
   .ammsg:empty{display:none}
   .amlist{max-height:190px;overflow:auto;background:var(--paper);border:1px solid var(--shadow);border-top-color:var(--dark);border-left-color:var(--dark);border-right-color:var(--hi);border-bottom-color:var(--hi);margin:3px 0}
   .amitem{display:flex;align-items:center;gap:3px;padding:2px 3px;border-bottom:1px solid var(--rowline)}
   .amitem .c{font-weight:bold;min-width:64px}
   .amitem .s{flex:1;min-width:0;color:var(--hint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .amitem .ambtn{padding:0 4px}
-  .legend .amleg{width:12px;height:12px;display:inline-block;background-size:192px 72px;background-repeat:no-repeat}
-  .legend .sw.amtrksw{border-radius:50%;background:#ffd400}
-  /* Radar freshness chip: its own place, because #mapStat is rewritten by every pin redraw. */
-  .legend .rchip{padding:0 4px;border:1px solid var(--shadow);background:var(--paper);color:var(--ink)}
-  .legend .rchip.old{background:#f0c040;color:#000;border-color:#000;font-weight:bold}
-  .legend .rchip.bad{background:#c00000;color:#fff;border-color:#000;font-weight:bold}
+  .amitem .ambtn{padding:0 5px}
+  /* Radar freshness: its own place, because #mapStat is rewritten by every pin redraw. */
+  .rchip{padding:0 5px;border:1px solid var(--shadow);background:var(--paper);color:var(--ink)}
+  .rchip.old{background:#f0c040;color:#000;border-color:#000;font-weight:bold}
+  .rchip.bad{background:#c00000;color:#fff;border-color:#000;font-weight:bold}
 
   .statusbar{display:flex;gap:3px;padding:2px;flex:0 0 auto}
   .cell{border:1px solid var(--shadow);border-top-color:var(--dark);border-left-color:var(--dark);border-right-color:var(--hi);border-bottom-color:var(--hi);padding:2px 6px;white-space:nowrap}
   .cell.grow{flex:1;overflow:hidden;text-overflow:ellipsis}
   /* "Map hidden: window too narrow" when a locate or a chat map command can't be seen */
   .cell.flash{background:#f0c040;color:#000;font-weight:bold}
-  .dot{display:inline-block;width:9px;height:9px;border:1px solid var(--dark);margin-right:4px;vertical-align:-1px}
-  .dot.ok{background:var(--green)} .dot.bad{background:var(--red)} .dot.warn{background:#d0a000} .dot.off{background:var(--shadow)}
+  .dot{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid var(--dark);margin-right:6px;vertical-align:-1px}
+  .dot.ok{background:#2ee06f} .dot.bad{background:var(--red)} .dot.warn{background:#d0a000} .dot.off{background:var(--shadow)}
   /* per-feed freshness in the status bar: amber = connected but nothing new in 30 min, red = nothing
      received in 15 min (or unreadable data) - svr/dmr's QUIET / STALL thresholds */
   .fa.warn{color:var(--warnink);font-weight:bold} .fa.bad{color:var(--badink);font-weight:bold}
@@ -238,6 +321,17 @@
   .scrim.on{display:flex}
   .dlg{width:340px;background:var(--face);border:1px solid var(--dark);border-top-color:var(--hi);border-left-color:var(--hi)}
   .dlg .inner{padding:10px;text-align:center}
+  /* a low window (the app's smallest is 720 x 480; the pop-out map 400 x 300): less air, never smaller text */
+  @media (max-height:600px){
+    .body{padding:4px 6px 2px} .leftcol,.mapcol{gap:4px} .lcd{height:56px;margin:2px 6px 0;padding:2px 10px} .lcd .l1{line-height:27px} .lcd .l2{line-height:18px}
+    .callbar{height:40px;padding:2px 6px} #radarGap{display:none!important}
+  }
+  .maponly .body{padding:4px} .maponly .mapcol{gap:4px} .maponly .statusbar .mapstrip{min-height:0}
+  /* the pop-out: the map's line is a line of its own, over the others. In a low window all share one line, and the map's texts give way first */
+  @media (min-height:601px){ .maponly .statusbar{flex-wrap:wrap} .maponly .statusbar .mapstrip{order:-1;flex:1 0 100%} }
+  @media (max-height:600px){ .maponly .statusbar .mapstrip{flex:0 1 auto;min-width:0;flex-wrap:nowrap} .maponly .mapstrip>*{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis} .maponly .mapstrip>.rchip{flex-shrink:0} .maponly #statCell{min-width:122px} }
+  @media (max-width:640px){ .maponly #feedAge{display:none} }
+  @media (max-width:520px){ .maponly .layerbar .btn{padding:0 4px;font-weight:normal} .maponly .layerbar{gap:3px} #openBoardBtn .w{display:none} .maponly #amStat{display:none} }
 </style>
 </head>
 <body>
@@ -245,11 +339,11 @@
 <div class="window">
   <div class="titlebar">
     <img src="/dmrptt/icon.svg" alt="">
-    <span class="txt" id="wtitle">HoldenRadio Monitor</span>
+    <span class="txt" id="wtitle">HoldenRadio Monitor: Last Heard and Map</span>
     <span class="btns">
-      <button class="tbtn" id="wmin">_</button>
-      <button class="tbtn" id="wmax">&#9633;</button>
-      <button class="tbtn" id="wclose">&#10005;</button>
+      <button class="tbtn" id="wmin" title="Minimize" aria-label="Minimize">_</button>
+      <button class="tbtn" id="wmax" title="Maximize" aria-label="Maximize">&#9633;</button>
+      <button class="tbtn" id="wclose" title="Close" aria-label="Close">&#10005;</button>
     </span>
   </div>
 
@@ -262,77 +356,100 @@
     <div class="m" data-m="view"><span class="lbl"><u>V</u>iew</span>
       <div class="menu">
         <div class="mi" data-a="togglemap"><span><span class="tick" id="tickMap">&#10003;</span>Show map</span></div>
-        <div class="mi" data-a="toggleradar"><span><span class="tick" id="tickRadar">&#10003;</span>Range rings + sweep</span></div>
         <div class="sep"></div>
         <div class="mi" data-a="layer:Street"><span><span class="tick" id="tickLyrStreet"></span>Street map</span></div>
-        <div class="mi" data-a="layer:Satellite"><span><span class="tick" id="tickLyrSatellite"></span>Satellite</span></div>
+        <div class="mi" data-a="layer:Satellite photo"><span><span class="tick" id="tickLyrSatellite"></span>Satellite photo</span></div>
         <div class="mi" data-a="layer:Topo"><span><span class="tick" id="tickLyrTopo"></span>Topo</span></div>
         <div class="mi" data-a="layer:Dark"><span><span class="tick" id="tickLyrDark"></span>Dark map</span></div>
         <div class="sep"></div>
         <div class="mi" data-a="layer:Weather radar"><span><span class="tick" id="tickLyrWx"></span>Weather radar</span></div>
-        <div class="mi" data-a="layer:Repeater"><span><span class="tick" id="tickLyrPins"></span>Repeater &amp; talker pins</span></div>
-        <div class="mi" data-a="layer:APRS"><span><span class="tick" id="tickLyrAprs"></span>APRS (Dad &amp; me)</span></div>
+        <div class="mi" data-a="layer:Satellite clouds"><span><span class="tick" id="tickLyrSat"></span>Satellite clouds</span></div>
+        <div class="mi" data-a="layer:Talker pins"><span><span class="tick" id="tickLyrPins"></span>Talker pins</span></div>
+        <div class="mi" data-a="layer:Repeater sites"><span><span class="tick" id="tickLyrReps"></span>Repeater sites</span></div>
+        <div class="mi" data-a="layer:APRS (Dad &amp; me)"><span><span class="tick" id="tickLyrAprs"></span>APRS (Dad &amp; me)</span></div>
         <div class="mi" data-a="layer:All APRS stations"><span><span class="tick" id="tickLyrAllAprs"></span>All APRS stations</span></div>
         <div class="mi" data-a="layer:Tracked stations"><span><span class="tick" id="tickLyrTracked"></span>Tracked stations</span></div>
         <div class="sep"></div>
-        <div class="mi" data-a="popoutmap" id="miPopout">Pop out map...</div>
-        <div class="mi" data-a="resetlayout" id="miReset">Reset layout</div>
+        <div class="mi tbl" data-a="col:rep"><span><span class="tick" id="tickColRep"></span>Repeater column</span></div>
+        <div class="mi tbl" data-a="col:net"><span><span class="tick" id="tickColNet"></span>Net column</span></div>
+        <div class="mi" data-a="resetlayout" id="miReset"><span><span class="tick"></span>Reset layout</span></div>
         <div class="sep" id="miClearSep"></div>
-        <div class="mi" data-a="clear" id="miClear">Clear board</div>
+        <div class="mi" data-a="clear" id="miClear"><span><span class="tick"></span>Clear board</span></div>
+      </div></div>
+    <div class="m" data-m="map"><span class="lbl"><u>M</u>ap</span>
+      <div class="menu">
+        <div class="mi" data-a="fit"><span><span class="tick"></span>Fit the map to the talkers</span></div>
+        <div class="mi tbl" data-a="showpicked"><span><span class="tick"></span>Show the picked caller</span></div>
+        <div class="mi" data-a="toggleradar"><span><span class="tick" id="tickRadar"></span>Range rings + sweep</span></div>
+        <div class="sep"></div>
+        <div class="mi" data-a="popoutmap" id="miPopout"><span><span class="tick"></span>Pop out map...</span></div>
       </div></div>
     <div class="m" data-m="help"><span class="lbl"><u>H</u>elp</span>
       <div class="menu"><div class="mi" data-a="about">About</div></div></div>
   </div>
 
-  <!-- ON AIR NOW: deliberately the largest text in the window. This is the one thing an
-       operator reads from across the room, so it gets real size and is allowed to WRAP
-       rather than ellipsis away the 2nd/3rd simultaneous talker (it used to be 12px,
-       nowrap + text-overflow:ellipsis, which hid everyone after the first). It wraps to at
-       most 2 lines, then "+N more" (CSS .oabanner); render() fills it. -->
-  <div id="activeBanner" class="sunken oabanner idle"><span class="oa-lbl">Last:</span> <span id="activeList" class="oa-idle">&nbsp;</span></div>
-    <div class="toolbar">
-    <div class="chip on" id="fAll">All</div>
-    <div class="chip" id="fHs"><span class="dot" style="background:var(--hs)"></span>Hotspot</div>
-    <div class="chip" id="fPnw"><span class="dot" style="background:var(--pnw)"></span>PNWDigital</div>
-    <div class="chip" id="fBm"><span class="dot" style="background:var(--bm)"></span>BrandMeister</div>
-    <div class="chip" id="fBctrbo"><span class="dot" style="background:var(--bctrbo)"></span>BC-TRBO</div>
-    <div class="chip" id="fTgif"><span class="dot" style="background:var(--tgif)"></span>TGIF</div>
-    <input id="q" type="text" placeholder="Filter call / name / TG...">
-    <div class="grow"></div>
-    <div class="stat" id="rowCount">0 stations</div>
+  <!-- WHO IS ON THE AIR: the largest text in the window, read from across the room. renderBanner() fills it. The
+       pop-out map swaps it for one compact line. -->
+  <div id="activeBanner" class="lcd idle">
+    <div class="main"><div class="l1"><b><bdi id="lcdName">Waiting for the feed</bdi></b><bdi id="lcdTown"></bdi></div><div class="l2" id="activeList">&nbsp;</div></div>
+    <div class="say"><div>ON THE AIR</div><div id="lcdTime"></div></div>
   </div>
 
   <div class="body">
-    <div class="tblwrap">
-      <table class="cad">
-        <thead><tr><th style="width:20px;"></th><th style="width:70px;" title="Pacific time, as the feeds send it - hover a time to see how long ago">Time</th><th style="width:75px;">Call</th><th style="width:90px;">Name</th><th style="width:25%;">Location</th><th style="width:20%;">Talkgroup</th><th style="width:20%;">Repeater</th><th style="width:55px;">Net</th></tr></thead>
-        <tbody id="tbody"></tbody>
-      </table>
+    <div class="leftcol" id="leftCol">
+      <div class="toolbar" role="group" aria-label="Which calls to list">
+        <button type="button" class="btn" id="fAll">All</button>
+        <button type="button" class="btn" id="fHolden" title="HOLDEN 1 and HOLDEN 2">HOLDEN</button>
+        <button type="button" class="btn" id="fDmr" title="Every DMR network">DMR</button>
+        <button type="button" class="btn" id="fAsl" title="Calls the main window heard on AllStar">AllStar</button>
+        <button type="button" class="btn" id="fEl" title="Calls the main window heard on EchoLink">EchoLink</button>
+        <div class="more" id="moreBox"><button type="button" class="btn" id="fMore" aria-haspopup="menu" aria-expanded="false" title="One network at a time"><span id="fMoreTxt">More</span> &#9662;</button>
+          <div class="menu" id="moreMenu" role="menu">
+            <button type="button" class="mi" id="fHs"><span><span class="tick"></span><i class="sw" style="background:var(--hs)"></i>Hotspot</span></button>
+            <button type="button" class="mi" id="fPnw"><span><span class="tick"></span><i class="sw" style="background:var(--pnw)"></i>PNWDigital</span></button>
+            <button type="button" class="mi" id="fBm"><span><span class="tick"></span><i class="sw" style="background:var(--bm)"></i>BrandMeister</span></button>
+            <button type="button" class="mi" id="fBctrbo"><span><span class="tick"></span><i class="sw" style="background:var(--bctrbo)"></i>BC-TRBO</span></button>
+            <button type="button" class="mi" id="fTgif"><span><span class="tick"></span><i class="sw" style="background:var(--tgif)"></i>TGIF</span></button>
+            <button type="button" class="mi" id="fYsf"><span><span class="tick"></span><i class="sw" style="background:var(--ysf)"></i>Fusion</span></button>
+          </div></div>
+        <input id="q" type="text" placeholder="Find a call, name or town" aria-label="Find a call, name or town" spellcheck="false" autocomplete="off">
+      </div>
+      <div class="panel listbox">
+        <div class="navy"><b>Last heard</b><span id="rowCount"></span><span class="end" id="fresh"></span></div>
+        <div class="tblwrap" id="tblWrap" tabindex="0" role="grid" aria-label="Last heard. Up and Down pick a caller, Enter shows them on the map.">
+          <table class="cad" role="presentation">
+            <thead role="rowgroup"><tr role="row"><th role="columnheader" data-c="pip" style="width:22px" title="A triangle: the main window can replay this call"></th><th role="columnheader" data-c="time" style="width:52px" title="Pacific time. Hover a time to see how long ago.">Time</th><th role="columnheader" data-c="call" style="width:78px">Call</th><th role="columnheader" data-c="name" style="width:16%">Name</th><th role="columnheader" data-c="town" style="width:20%">Town</th><th role="columnheader" data-c="chan">Channel</th><th role="columnheader" data-c="len" style="width:62px" title="How long they talked. Known only for calls the main window heard.">Length</th><th role="columnheader" data-c="rep" class="c-rep" style="width:18%">Repeater</th><th role="columnheader" data-c="net" class="c-net" style="width:74px">Net</th></tr></thead>
+            <tbody id="tbody" role="rowgroup"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="panel" id="caller" role="region" aria-label="Picked caller">
+        <div class="navy"><b id="cName"></b><span class="end" id="cTimes"></span></div>
+        <div class="callbar"><button type="button" class="btn" id="cGo" hidden>Go to channel</button><button type="button" class="btn" id="cReplay" hidden>Replay</button><button type="button" class="btn" id="cMap" hidden>Show on map</button><span id="cNote" role="status"></span></div>
+      </div>
     </div>
-    <div class="splitter" id="splitter" title="Drag to resize"></div>
+    <div class="splitter" id="splitter" title="Drag to resize. Double-click to reset."></div>
     <div class="mapcol" id="mapCol">
-      <div class="maphdr"><span id="mapHdrL"><b>Map</b></span><span style="display:flex;gap:10px;min-width:0;overflow:hidden;white-space:nowrap"><span id="amStat" style="color:var(--hint)"></span><span id="mapStat" style="color:var(--hint)"></span></span></div>
+      <div class="layerbar" id="layerBar" role="group" aria-label="What the map shows">
+        <button type="button" class="btn" id="lbPins" title="A pin for each caller on the list">Talkers</button>
+        <button type="button" class="btn" id="lbReps" title="Where the PNWDigital repeaters are">Repeaters</button>
+        <button type="button" class="btn" id="lbWx" title="Weather radar, Lower 48 only">Radar</button>
+        <button type="button" class="btn" id="lbAprs" title="Stations that send their position by APRS">APRS</button>
+        <button type="button" class="btn" id="lbSat" title="Satellite clouds">Satellite</button>
+        <button type="button" class="btn fit" id="lbFit" title="Move the map so every talker shows">Fit</button>
+      </div>
       <div id="mapEl"></div>
-      <div class="legend">
-        <span><span class="sw" style="background:var(--hs)"></span>Hotspot</span>
-        <span><span class="sw" style="background:var(--pnw)"></span>PNWDigital</span>
-        <span><span class="sw" style="background:var(--bm)"></span>BrandMeister</span>
-        <span><span class="sw" style="background:var(--bctrbo)"></span>BC-TRBO</span>
-        <span><span class="sw" style="background:var(--tgif)"></span>TGIF</span>
-        <span><span class="sw" style="background:var(--live)"></span>On air now</span>
-        <span title="Live APRS position, KK7ION and KJ7DTS only (last 12 h)"><span class="sw aprs"></span>APRS</span>
-        <span title="Every APRS station heard within the age picked on the map (aprs.fi style)"><span class="amleg ams0" style="background-position:-156px -12px"></span>APRS all</span>
-        <span title="Stations tracked on this PC (Track button on the map, or track/CALL in chat)"><span class="sw amtrksw"></span>Tracked</span>
+      <div class="mapstrip" id="mapStrip"><span id="mapStat"></span><span id="amStat"></span>
         <span id="radarChip" class="rchip" style="display:none"></span>
-        <span id="radarGap" style="display:none;color:var(--hint)" title="The nearest radars (Pendleton, Medford, Portland, Boise) overshoot low clouds over Central Oregon">Light rain/snow over Central Oregon can be missed by radar.</span>
+        <span id="radarGap" style="display:none" title="The nearest radars (Pendleton, Medford, Portland, Boise) overshoot low clouds over Central Oregon">Light rain or snow over Central Oregon can be missed by radar.</span>
       </div>
     </div>
   </div>
 
   <div class="statusbar">
-    <span class="cell grow"><i class="dot off" id="cdot"></i><span id="status">Starting...</span></span>
+    <span class="cell grow" id="statCell"><i class="dot off" id="cdot"></i><span id="status">Starting...</span></span>
     <span class="cell" id="mapNote" style="display:none" title="The window is too narrow for the table and the map - widen it, or use View > Pop out map">Map hidden: window too narrow</span>
-    <span class="cell" id="feedAge" title="How long since each feed last sent an update">HS - &middot; PNW - &middot; BM - &middot; BCT - &middot; TGIF -</span>
+    <span class="cell" id="feedAge" title="How long since each feed last sent an update"></span>
   </div>
 </div>
 
@@ -340,7 +457,7 @@
   <div class="dlg"><div class="titlebar"><span class="txt">Sign on</span></div>
     <div class="inner">
       <p>Sign in with your Google account to view the monitor.</p>
-      <button id="signinBtn">Sign in with Google</button>
+      <button class="btn" id="signinBtn">Sign in with Google</button>
       <div id="signinMsg" style="margin-top:8px;color:var(--hint)">&nbsp;</div>
     </div>
   </div>
@@ -375,19 +492,54 @@ if (DESK) {
   document.querySelector('.titlebar .btns').style.display = 'none';
 }
 
-/* ---------- menus (same pattern as the PTT window) ---------- */
-function closeMenus() { document.querySelectorAll('.menubar .m.open').forEach(m => m.classList.remove('open')); }
-document.querySelectorAll('.menubar .m').forEach(m => {
-  m.querySelector('.lbl').addEventListener('mousedown', e => {
-    e.stopPropagation();
-    const was = m.classList.contains('open');
-    closeMenus();
-    if (!was) m.classList.add('open');
+/* ---------- menus (same pattern as the PTT window) ----------
+   12-26: they work from the keyboard too. Tab reaches File, View, Map and Help; Enter or Down opens one, the arrows
+   move in it, Esc closes it. */
+function closeMenus() {
+  document.querySelectorAll('.menubar .m.open').forEach(m => { m.classList.remove('open'); m.querySelector('.lbl').setAttribute('aria-expanded', 'false'); });
+  $('moreBox').classList.remove('open'); $('fMore').setAttribute('aria-expanded', 'false');
+}
+const MENUS = [...document.querySelectorAll('.menubar .m')];
+const menuItems = box => [...box.querySelectorAll('.mi')].filter(x => x.offsetParent !== null);
+function openMenu(m, focus) {
+  closeMenus();
+  if (m.dataset.m === 'view' || m.dataset.m === 'map') syncLayerTicks();
+  m.classList.add('open'); m.querySelector('.lbl').setAttribute('aria-expanded', 'true');
+  if (focus) { const f = menuItems(m)[0]; if (f) f.focus(); }
+}
+/* Up, Down, Home, End inside an open menu. True when it used the key. */
+function menuMove(e, box) {
+  const l = menuItems(box), i = l.indexOf(document.activeElement);
+  const to = { ArrowDown: i + 1, ArrowUp: i < 0 ? l.length - 1 : i - 1 + l.length, Home: 0, End: l.length - 1 }[e.key];
+  if (to == null || !l.length) return false;
+  e.preventDefault(); l[to % l.length].focus(); return true;
+}
+MENUS.forEach((m, n) => {
+  const lbl = m.querySelector('.lbl');
+  lbl.tabIndex = 0; lbl.setAttribute('role', 'button'); lbl.setAttribute('aria-haspopup', 'menu'); lbl.setAttribute('aria-expanded', 'false');
+  m.querySelector('.menu').setAttribute('role', 'menu');
+  lbl.addEventListener('mousedown', e => {
+    e.stopPropagation(); e.preventDefault();
+    if (m.classList.contains('open')) closeMenus(); else openMenu(m);
   });
-  m.addEventListener('mouseenter', () => { if (document.querySelector('.menubar .m.open')) { closeMenus(); m.classList.add('open'); } });
+  m.addEventListener('mouseenter', () => { if (document.querySelector('.menubar .m.open')) openMenu(m); });
+  m.addEventListener('keydown', e => {
+    const open = m.classList.contains('open');
+    if (e.key === 'Escape' && open) { e.preventDefault(); closeMenus(); lbl.focus(); }
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      const to = MENUS[(n + (e.key === 'ArrowRight' ? 1 : MENUS.length - 1)) % MENUS.length];
+      if (open) openMenu(to, true); else to.querySelector('.lbl').focus();
+    }
+    else if (open && menuMove(e, m)) return;
+    else if (e.target === lbl && (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown')) { e.preventDefault(); openMenu(m, true); }
+    else if (e.target !== lbl && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); lbl.focus(); e.target.click(); }
+  });
 });
 document.addEventListener('mousedown', closeMenus);
-document.querySelectorAll('.menu .mi').forEach(mi => {
+document.addEventListener('focusin', e => { if (document.querySelector('.menubar .m.open') && !e.target.closest('.menubar .m.open')) closeMenus(); });      // Tab went past it
+document.querySelectorAll('.menubar .mi').forEach(mi => {
+  mi.tabIndex = -1; mi.setAttribute('role', 'menuitem');
   mi.addEventListener('mousedown', e => e.stopPropagation());
   mi.addEventListener('click', () => { const a = mi.dataset.a; closeMenus(); menuAction(a); });
 });
@@ -396,6 +548,9 @@ function menuAction(a) {
   if (a === 'togglemap') return toggleMap();
   if (a === 'toggleradar') return toggleRadar();
   if (a.indexOf('layer:') === 0) return viewMapLayer(a.slice(6));
+  if (a.indexOf('col:') === 0) return toggleCol(a.slice(4));
+  if (a === 'fit') { if (!mapShown) toggleMap(); ensureMap(); return fitPins(); }
+  if (a === 'showpicked') return sel ? locateRow(sel.row) : setMapStat('Pick a caller on the list first');
   // Feature-detected: an older shell may lack openMap. In a plain browser this is the same named tab
   // the PTT window's map commands use (there is no map.html - it was a dead link).
   if (a === 'popoutmap') return DESK && DESK.openMap ? DESK.openMap() : window.open('monitor.html?maponly=1', 'holdenDmrMap');
@@ -403,7 +558,8 @@ function menuAction(a) {
   if (a === 'resetlayout') return resetLayout();
   if (a === 'clear') return clearBoard();
   if (a === 'about') return alert('HoldenRadio Monitor\n\nLive last-heard across the hotspot, PNWDigital, BrandMeister, BC-TRBO and TGIF.\n' +
-                                  'Times are Pacific, as the feeds send them. Hover a time to see how long ago.\n' +
+                                  'HOLDEN 1, AllStar, EchoLink and Fusion calls, and how long a call was, come from the main window.\n' +
+                                  'Times are Pacific. Hover a time to see how long ago.\n' +
                                   'Weather radar is the US NEXRAD mosaic: Lower 48 only, nothing over BC.');
 }
 /* Plain browser: this tab names itself, so the PTT window's View > DMR Monitor reuses it instead of
@@ -423,27 +579,43 @@ function openBoard() {
 /* View-menu twins of the map's layers control (2026-10-11: the control is a small icon top right and
    was easy to miss). They drive the control's OWN inputs, so the control stays the single source of
    truth: same persistence, same events, nothing to keep in sync. Ticks are re-read whenever View opens. */
-const LYR_TICKS = [['Street', 'tickLyrStreet'], ['Satellite', 'tickLyrSatellite'], ['Topo', 'tickLyrTopo'], ['Dark', 'tickLyrDark'],
-                   ['Weather radar', 'tickLyrWx'], ['Repeater', 'tickLyrPins'], ['APRS', 'tickLyrAprs'],
-                   ['All APRS stations', 'tickLyrAllAprs'], ['Tracked stations', 'tickLyrTracked']];
+const LYR_TICKS = [['Street', 'tickLyrStreet'], ['Satellite photo', 'tickLyrSatellite'], ['Topo', 'tickLyrTopo'], ['Dark', 'tickLyrDark'],
+                   ['Weather radar', 'tickLyrWx'], ['Satellite clouds', 'tickLyrSat'], ['Talker pins', 'tickLyrPins'], ['Repeater sites', 'tickLyrReps'],
+                   ['APRS (Dad & me)', 'tickLyrAprs'], ['All APRS stations', 'tickLyrAllAprs'], ['Tracked stations', 'tickLyrTracked']];
+/* The buttons above the map (12-26). They drive the same inputs as the View menu. APRS is two layers, so its button
+   is pressed when either shows, takes both away, and brings back the ones it took. */
+const LYR_BTNS = { lbPins: ['Talker pins'], lbReps: ['Repeater sites'], lbWx: ['Weather radar'], lbAprs: ['All APRS stations', 'APRS (Dad & me)'], lbSat: ['Satellite clouds'] };
+let aprsOff = null;
+/* The whole label, not how it starts: "Satellite photo" and "Satellite clouds" are two things. */
 function mapLayerInput(label) {
-  const hit = [...document.querySelectorAll('#mapEl .leaflet-control-layers label')]
-    .find(l => l.textContent.trim().indexOf(label) === 0);
+  const hit = [...document.querySelectorAll('#mapEl .leaflet-control-layers label')].find(l => l.textContent.trim() === label);
   return hit ? hit.querySelector('input') : null;
 }
+function layerOn(label) { const inp = mapLayerInput(label); return !!(inp && inp.checked); }
 function syncLayerTicks() {
-  LYR_TICKS.forEach(([label, id]) => { const inp = mapLayerInput(label), t = $(id); if (t) t.innerHTML = inp && inp.checked ? '&#10003;' : ''; });
+  LYR_TICKS.forEach(([label, id]) => { const t = $(id), h = layerOn(label) ? '\u2713' : ''; if (t && t.textContent !== h) t.textContent = h; });
+  Object.keys(LYR_BTNS).forEach(id => { const v = String(LYR_BTNS[id].some(layerOn)); if ($(id).getAttribute('aria-pressed') !== v) $(id).setAttribute('aria-pressed', v); });
 }
 function viewMapLayer(label) {
   if (!mapShown) toggleMap();
   ensureMap();
   const inp = mapLayerInput(label);
-  if (!inp) { if ($('mapStat')) $('mapStat').textContent = 'Map still loading -- try again in a moment'; return; }
+  if (!inp) return setMapStat('The map is still loading. Try again in a moment.');
   if (inp.type === 'radio' && inp.checked) return;   // already the base map
   inp.click();
   syncLayerTicks();
 }
-document.querySelector('[data-m="view"]').addEventListener('mousedown', syncLayerTicks, true);
+Object.keys(LYR_BTNS).forEach(id => {
+  $(id).setAttribute('aria-pressed', 'false');
+  $(id).onclick = () => {
+    const all = LYR_BTNS[id], on = all.filter(layerOn);
+    if (id !== 'lbAprs') return viewMapLayer(all[0]);
+    (on.length ? on : aprsOff || all).forEach(viewMapLayer);
+    aprsOff = on.length ? on : null;
+  };
+});
+$('lbFit').onclick = () => { ensureMap(); fitPins(); };
+function setMapStat(t) { $('mapStat').textContent = t; }
 
 /* ---------- pop-out map mode ----------
    The "Pop out map" menu item opens a SECOND frameless Electron window loading
@@ -458,21 +630,24 @@ if (MAP_ONLY) {
   document.body.classList.add('maponly');
   document.title = 'HoldenRadio - Map only';
   $('wtitle').textContent = 'HoldenRadio - Map only';
-  document.querySelector('.toolbar').style.display = 'none';
-  document.querySelector('.tblwrap').style.display = 'none';
+  $('leftCol').style.display = 'none';
   $('splitter').style.display = 'none';
   $('mapCol').style.cssText = 'width:100%;flex:1;max-width:none';
   // Hide ONLY the "Show map" item. (Until 2026-10-11 this hid its parentElement -- the whole View
   // dropdown -- so View did nothing in the pop-out map: "view doesnt work".)
   document.querySelector('[data-m="view"] [data-a="togglemap"]').style.display = 'none';
+  document.querySelectorAll('.menubar .tbl').forEach(x => { x.style.display = 'none'; });   // no list, so no columns and nobody picked
   $('miReset').style.display = 'none';                      // no table or split in this window
   $('miClear').style.display = 'none';                      // ...and no board to clear
   $('miClearSep').style.display = 'none';
   $('miPopout').dataset.a = 'openboard';                    // "Pop out map..." here only re-focused itself
   $('miPopout').textContent = 'Open Last Heard board';
   $('miFileBoard').style.display = '';
-  $('mapHdrL').innerHTML = '<b>Map only</b> <button class="ambtn" id="openBoardBtn" style="margin-left:6px" ' +
-    'title="Open the Monitor window: the Last Heard table and this map">Open Last Heard board</button>';
+  const ob = document.createElement('button');
+  ob.type = 'button'; ob.className = 'btn'; ob.id = 'openBoardBtn'; ob.innerHTML = 'List<span class="w"> of calls</span>'; ob.title = 'Open the Monitor window: the list and this map';
+  $('layerBar').appendChild(ob);
+  $('statCell').after($('mapStrip'));                       // one line under the map, not two: this window can be 300 px high
+  $('mapStrip').classList.add('cell');
   $('openBoardBtn').onclick = openBoard;
 }
 
@@ -483,6 +658,7 @@ function toggleMap() {
   $('mapCol').classList.toggle('hidden', !mapShown);
   $('splitter').classList.toggle('hidden', !mapShown);
   $('tickMap').innerHTML = mapShown ? '&#10003;' : '';
+  if (mapShown) setTimeout(safeRender, 0);              // the pins were not kept up while it was hidden
   applySplit();          // re-clamp: the window may have changed size while the map was hidden
   if (mapShown) setTimeout(() => { if (mapObj) mapObj.invalidateSize(); }, 50);
   if (mapVisible()) mapRevealed();
@@ -535,17 +711,17 @@ function showMapFor(what) {
      - the table always keeps TABLE_MIN px; the map gives way first and hides itself when there is no
        room for MAP_MIN, coming back when the window widens;
      - double-click the splitter, or View > Reset layout, to get the default split AND column widths back.
-   TABLE_MIN 480: pip + Time + Call + Name + Net take ~310 px, and at 360 that left ~50 px for Location,
-   Talkgroup and Repeater together (1-2 letters each). 480 leaves ~170 px. It is also the most that still
-   fits both panes in the app's smallest Monitor (minWidth 720: 718 - 5 splitter - 220 map = 493). */
+   TABLE_MIN 478: the triangle + Time + Call + Length take ~215 px, which leaves ~250 for Name, Town and Channel.
+   It also still fits both panes in the app's smallest Monitor (minWidth 720: 706 inside - 8 splitter - 220 map = 478). */
 const SPLIT_KEY = 'dmrmonitor_mapfrac', SPLIT_OLD_KEY = 'dmrmonitor_mapw';
-const SPLIT_DEFAULT = 0.46, TABLE_MIN = 480, MAP_MIN = 220, SPLIT_W = 5;
+const SPLIT_DEFAULT = 0.46, TABLE_MIN = 478, MAP_MIN = 220, SPLIT_W = 8;
 let splitFrac = SPLIT_DEFAULT, mapSqueezed = false;
+function bodyW() { const b = document.querySelector('.body'), cs = getComputedStyle(b); return b.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); }
 function applySplit() {
   if (MAP_ONLY) return;
-  const bodyEl = document.querySelector('.body'), col = $('mapCol'), split = $('splitter');
-  const W = bodyEl.clientWidth;
-  if (!W) return;                                   // not laid out yet
+  const col = $('mapCol'), split = $('splitter');
+  const W = bodyW();
+  if (!(W > 0)) return;                             // not laid out yet
   const room = W - SPLIT_W - TABLE_MIN;             // the most the map may take
   const squeeze = mapShown && room < MAP_MIN;
   const was = mapSqueezed, oldW = col.style.width;
@@ -556,7 +732,23 @@ function applySplit() {
   if (!squeeze) col.style.width = Math.round(Math.max(MAP_MIN, Math.min(room, splitFrac * W))) + 'px';
   if (mapObj && mapShown && !squeeze && (was || col.style.width !== oldW)) mapObj.invalidateSize();
   if (was && !squeeze && mapShown) mapRevealed();
+  fitText();
 }
+/* The same words at every size: tighter buttons in a narrow list, a shorter hint in a narrow box. */
+let filtersReady = false;
+function fitText() {
+  const w = $('leftCol').clientWidth;
+  $('leftCol').classList.toggle('narrow', w > 0 && w < 590);
+  $('mapCol').classList.toggle('tiny', $('mapCol').clientWidth > 0 && $('mapCol').clientWidth < 330);
+  $('mapEl').classList.toggle('small', $('mapEl').clientWidth > 0 && ($('mapEl').clientWidth < 420 || $('mapEl').clientHeight < 300));
+  $('mapEl').style.setProperty('--room', Math.max(60, $('mapEl').clientHeight - 60) + 'px');     // for the Track panel on a small map
+  if (filtersReady) moreText();
+  $('q').placeholder = $('q').clientWidth < 175 ? 'Find' : 'Find a call, name or town';
+}
+/* The map's box changed size: the window (the pop-out has no split, so applySplit does not see it), the split, or a line more
+   under the map. The display's names are fitted
+   again too. In the next frame, so that a change made here is not measured in the middle. */
+if (window.ResizeObserver) new ResizeObserver(() => requestAnimationFrame(() => { fitText(); if (mapObj && mapVisible()) { mapObj.invalidateSize(); drawPicked(); } renderBanner(filtered()); })).observe($('mapEl'));
 function saveSplit() { try { localStorage.setItem(SPLIT_KEY, splitFrac.toFixed(4)); } catch (e) {} }
 function resetSplit() {
   splitFrac = SPLIT_DEFAULT;
@@ -571,7 +763,6 @@ function resetLayout() {
   setTimeout(() => { if (mapObj) mapObj.invalidateSize(); }, 50);
 }
 if (!MAP_ONLY) (function () {
-  const bodyEl = document.querySelector('.body');
   const split = $('splitter');
   const col = $('mapCol');
 
@@ -582,7 +773,7 @@ if (!MAP_ONLY) (function () {
     // only a hint: kept between 20% and 60% so a migrated value can never start the table squeezed.
     let px = 0;
     try { px = parseInt(localStorage.getItem(SPLIT_OLD_KEY), 10) || 0; } catch (e) {}
-    const W = bodyEl.clientWidth;
+    const W = bodyW();
     f = NaN;
     if (px > 0 && W > 0) { splitFrac = Math.max(0.2, Math.min(0.6, px / W)); saveSplit(); }
     try { localStorage.removeItem(SPLIT_OLD_KEY); } catch (e) {}
@@ -599,15 +790,15 @@ if (!MAP_ONLY) (function () {
   });
   window.addEventListener('mousemove', (e) => {
     if (!dragging) return;
-    const W = bodyEl.clientWidth;
-    if (W > 0) { splitFrac = (bodyEl.getBoundingClientRect().right - e.clientX) / W; applySplit(); }
+    const W = bodyW();
+    if (W > 0) { splitFrac = (col.getBoundingClientRect().right - e.clientX) / W; applySplit(); }
   });
   window.addEventListener('mouseup', () => {
     if (!dragging) return;
     dragging = false;
     split.classList.remove('drag');
     document.body.style.cursor = '';
-    const W = bodyEl.clientWidth;
+    const W = bodyW();
     if (W > 0) { splitFrac = col.getBoundingClientRect().width / W; saveSplit(); }   // what was actually applied
     if (mapObj) mapObj.invalidateSize();
   });
@@ -630,11 +821,14 @@ onAuthStateChanged(auth, user => {
     $('signinScrim').classList.add('on');
     stopSse();                       // never leave a stream, or a pending reconnect, running signed out
     sseState = 'signedout'; streamData = false;
-    updateStatus(); safeRenderIfEmpty();
+    callsRaw = null; callsRows = []; callsAt = 0;       // the calls are for whoever is signed on
+    FEEDS.forEach(f => { feeds[f.key] = null; feedRows[f.key] = []; }); feedSeen = {}; feedErr = {}; esLostAt = 0; anyData = false; sel = null;
+    updateStatus(); rebuild(); updateFeedCells();
     return;
   }
   $('signinScrim').classList.remove('on');
   startSse(user);
+  readCalls();
 });
 
 /* ---------- row model - same shape as svr/dmr/index.html's norm*() ----------
@@ -691,13 +885,13 @@ function normTgif(d) { const nowSec = bmNowSec(d); return mapRows(d, 'rows', r =
 
 /* The five feeds. ev = the SSE event name on the wire (dmr = the hotspot); key = where its rows live. */
 const FEEDS = [
-  { key: 'hs',     ev: 'dmr',    label: 'HS',  name: 'Hotspot',      norm: normHS },
+  { key: 'hs',     ev: 'dmr',    label: 'Hotspot', name: 'Hotspot',  norm: normHS },
   { key: 'net',    ev: 'pnw',    label: 'PNW', name: 'PNWDigital',   norm: normNET },
   { key: 'bm',     ev: 'bm',     label: 'BM',  name: 'BrandMeister', norm: normBM },
-  { key: 'bctrbo', ev: 'bctrbo', label: 'BCT', name: 'BC-TRBO',      norm: normBctrbo },
+  { key: 'bctrbo', ev: 'bctrbo', label: 'BC-TRBO', name: 'BC-TRBO',      norm: normBctrbo },
   { key: 'tgif',   ev: 'tgif',   label: 'TGIF', name: 'TGIF',        norm: normTgif }];
-const NET_NAME = { hs: 'Hotspot', pnw: 'PNWDigital', bm: 'BrandMeister', bctrbo: 'BC-TRBO', tgif: 'TGIF' };
-const NET_SHORT = { hs: 'HS', pnw: 'PNW', bm: 'BM', bctrbo: 'BCT', tgif: 'TGIF' };
+const NET_NAME = { hs: 'Hotspot', pnw: 'PNWDigital', bm: 'BrandMeister', bctrbo: 'BC-TRBO', tgif: 'TGIF', holden: 'HOLDEN', asl: 'AllStar', el: 'EchoLink', ysf: 'Fusion' };
+const NET_SHORT = { hs: 'HS', pnw: 'PNW', bm: 'BM', bctrbo: 'BCT', tgif: 'TGIF', holden: 'HOLDEN', asl: 'AllStar', el: 'Echo', ysf: 'Fusion' };
 
 let feeds = { hs: null, net: null, bm: null, bctrbo: null, tgif: null };     // last raw payload per feed
 let feedRows = { hs: [], net: [], bm: [], bctrbo: [], tgif: [] };            // last READABLE rows per feed
@@ -740,6 +934,10 @@ function pacificSecNow() {               // seconds since Pacific midnight, reco
 function rowAgeSec(r) {
   if (!r) return null;
   if (r.now) return 0;
+  return clockAge(r);
+}
+function clockAge(r) {                   // the same, but from its own time even while it is on the air
+  if (typeof r.callT === 'number' && r.own) return Math.max(0, Math.round((Date.now() - r.callT) / 1000));
   if (typeof r.startEpoch === 'number') return Math.max(0, Math.round(Date.now() / 1000 - r.startEpoch));
   const m = S(r.t).match(/^(\d{1,2}):(\d{2}):(\d{2})/);
   if (!m) return null;
@@ -763,26 +961,175 @@ function fmtAge(s) {
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
   return h + 'h' + (m ? ' ' + m + ' min' : '');
 }
-/* A clock time for things this PC did (Clear board, the radar frame), in the same 24 h Pacific the table
-   uses, so one screen never mixes "10:53 PM" (this PC's zone) with "22:53:10" (Pacific). */
+/* A clock time for things this PC did (Clear board, the radar frame), in the same Pacific time the table
+   uses, so one screen never mixes this PC's zone with Pacific. */
 const PT_HM = (() => {
   try { return new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }); }
   catch (e) { return null; }
 })();
 function ptClock(ms) {
   try { if (PT_HM) return PT_HM.format(new Date(ms)) + ' Pacific'; } catch (e) {}
-  return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return new Date(ms).toLocaleTimeString('en-US', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' });
 }
+function ago(s) { return s < 60 ? Math.max(0, Math.round(s)) + ' s ago' : fmtAge(s) + ' ago'; }
+/* 24-hour time (his word, 12-26): "14:47" on the list, as the main window's call log, and "14:47:05" where there is room. */
+function clock24(t, long) {
+  const m = S(t).match(/^(\d{1,2}):(\d{2})(:\d{2})?/);
+  return !m || +m[1] > 23 ? S(t) : m[1].padStart(2, '0') + ':' + m[2] + (long ? m[3] || '' : '');
+}
+function mmss(s) { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+function ptHMS(ms) { try { return PT_FMT.format(new Date(ms)); } catch (e) { return new Date(ms).toTimeString().slice(0, 8); } }
 function timeTip(r) {
-  if (r.now) return 'On air now';
+  if (r.now) return 'On the air now';
   const a = rowAgeSec(r);
   if (a == null) return 'Time not readable' + (r.t ? ': ' + r.t : '');
-  return 'Heard ' + fmtAge(a) + ' ago (' + r.t + ' Pacific' + (typeof r.startEpoch === 'number' ? ', when the over started' : '') + ')';
+  return 'Heard ' + ago(a) + ' (' + clock24(r.t, true) + ' Pacific' + (r.own || typeof r.startEpoch === 'number' ? ', when the call started' : '') + ')';
+}
+
+/* ---------- channels ----------
+   net and tg are filled in only when they are known for sure, because "Go to channel" uses them. A PNWDigital row
+   carries a name and no number, so it has neither. The hotspot writes TGIF 33611 as 5033611 and the private
+   33611 as 7033611 (the main window's own channel names say the same); any other number on it could be more
+   than one network. id is what two rows are compared by. */
+function chanOf(src, num) {
+  const n = /^\d{1,8}$/.test(num) ? +num : 0;
+  if (!n) return { net: '', tg: 0, id: '' };
+  if (src !== 'hs' && src !== 'pnw') return { net: src, tg: n, id: src + ':' + n };
+  if (src === 'hs' && n > 5000000 && n < 6000000) return { net: 'tgif', tg: n - 5000000, id: 'tgif:' + (n - 5000000) };
+  if (src === 'hs' && n === 7033611) return { net: 'holden', tg: 33611, id: 'holden:33611' };
+  if (src === 'hs' && n > 7000000 && n < 8000000) return { net: '', tg: 0, id: 'holden:' + (n - 7000000) };
+  return { net: '', tg: 0, id: '' };
+}
+/* One name per channel. The private 33611 is HOLDEN 1 and TGIF 33611 is HOLDEN 2, whatever the feed calls them. */
+function chanName(net, tg, name, num) {
+  if (tg === 33611 && net === 'holden') return 'HOLDEN 1';
+  if (tg === 33611 && net === 'tgif') return 'HOLDEN 2';
+  name = S(name).replace(/\s*\([^)]*\)?\s*$/, '').trim() || S(name).trim();
+  if (/^(TGIF )?HOLDEN ?1$/i.test(name) && net !== 'holden') return 'HOLDEN 2';
+  if (/^HOLDEN DMR$/i.test(name)) return 'HOLDEN 1';
+  if (name) return /^\d+$/.test(name) ? 'TG ' + name : name;
+  return num || tg ? 'TG ' + (num || tg) : '';
+}
+function normCh(s) { return S(s).toUpperCase().replace(/[^A-Z0-9]+/g, ''); }
+function sameChan(a, b) {
+  if (a.cid && b.cid && a.cid === b.cid) return true;
+  if (a.cid && b.cid && a.cid.split(':')[0] === b.cid.split(':')[0]) return false;      // two numbers on one network
+  if (a.src === 'hs' ? !a.cid && a.tgnum === String(b.tg) : b.src === 'hs' && !b.cid && b.tgnum === String(a.tg)) return true;
+  const x = normCh(a.ch), y = normCh(b.ch);
+  if (x && x === y) return true;
+  // PNWDigital sends no numbers: a channel the main window has no name for ("TG 3141") can only be compared by network
+  return a.src === 'pnw' && b.src === 'pnw' && (/^TG\d+$/.test(x) || /^TG\d+$/.test(y));
+}
+
+/* ---------- calls the main window heard (12-26) ----------
+   localStorage dmr_calls = {v:1, who, at, rows:[{id, t (ms, start), s (seconds, 0 = not known), live, net, tg, ch, call, name, town,
+   me, play}]}, newest first, written by calls.js in the main window. It is the only source here of HOLDEN 1, AllStar, EchoLink and
+   Fusion calls, and of how long a call was. Missing, old or broken: the list simply does without. */
+const CALLS_KEY = 'dmr_calls', CALLS_LIVE_MS = 30000;
+let callsRaw = null, callsAt = 0, callsRows = [];
+function parseCalls(raw) {
+  let d = null;
+  try { d = JSON.parse(raw); } catch (e) {}
+  if (!d || typeof d !== 'object' || d.v !== 1 || !Array.isArray(d.rows)) return { at: 0, rows: [] };
+  const now = Date.now(), ids = {}, out = [], at = typeof d.at === 'number' && isFinite(d.at) && d.at > 0 ? Math.min(d.at, now) : 0;
+  d.rows.slice(0, 500).forEach(x => {
+    try {
+      if (!x || typeof x !== 'object' || typeof x.t !== 'number' || !(x.t > now - 864e5) || x.t > now + 60000) return;
+      const id = T(x.id, 60), net = T(x.net, 8), num = /^\d{1,8}$/.test(S(x.tg)) ? +x.tg : 0, s = +x.s;
+      if (!id || ids[id]) return;
+      ids[id] = 1;
+      const known = Object.prototype.hasOwnProperty.call(NET_NAME, net) && net !== 'hs';
+      out.push({ own: true, callId: id, callT: x.t, t: ptHMS(x.t), s: s > 0 && s < 864e5 ? Math.round(s) : 0, live: !!+x.live, me: !!+x.me, play: !!+x.play,
+                 call: T(x.call, 32).toUpperCase(), name: T(x.name, 64), loc: T(x.town, 96), src: known ? net : '', rep: '', tgnum: num ? String(num) : '',
+                 net: known && num ? net : '', tg: known ? num : 0, cid: known && num ? net + ':' + num : '', ch: chanName(net, num, T(x.ch, 64), num ? String(num) : '') });
+    } catch (e) {}
+  });
+  return { at, rows: out };
+}
+function readCalls() {
+  let raw = null;
+  try { raw = localStorage.getItem(CALLS_KEY); } catch (e) {}
+  if (raw === callsRaw || !auth.currentUser) return;
+  callsRaw = raw;
+  const p = parseCalls(raw);
+  callsAt = p.at; callsRows = p.rows;
+  rebuild();
+}
+/* Is the main window open and connected? It says so every 10 s (dmr_calls_at); a hidden window's timer can slow to once a minute. */
+function callsLive() {
+  const fresh = (t, ms) => t > 0 && Date.now() - t <= ms && t < Date.now() + 60000;
+  let beat = 0; try { beat = auth.currentUser ? +localStorage.getItem('dmr_calls_at') : 0; } catch (e) {}
+  return fresh(callsAt, CALLS_LIVE_MS) || fresh(beat, 75000);
+}
+
+/* Who is on the air can only be said while news comes in: 30 s after the connection drops, or after a feed's last update that
+   could be read, or when one feed has been silent for 15 min, its "on the air" rows are only the last thing it said. */
+let esLostAt = 0;
+function feedLive(key) { const s = feedSeen[key]; return !!s && (!esLostAt || Date.now() - esLostAt < 30000) && Date.now() - s.okAt < (feedErr[key] ? 30000 : STALL_MS); }
+function liveState() { return FEEDS.map(f => +feedLive(f.key)).join('') + +callsLive(); }
+let lastLiveState = '';
+const liveSince = {};           // who is on the air -> when this window first saw it
+
+const NEAR_MS = 20000;          // the same call on the same channel within this is one over
+/* Every row on the list: the feeds, then the main window's calls laid over them. One over is one row. */
+function buildRows() {
+  const now = Date.now(), out = [], by = {};
+  const put = r => { out.push(r); (by[r.call] = by[r.call] || []).push(r); };
+  FEEDS.forEach(f => {
+    const live = feedLive(f.key);
+    feedRows[f.key].forEach(x => {
+      const c = chanOf(x.src, x.tgnum), a = clockAge(x), key = x.src + '|' + x.call + '|' + x.t + '|' + (x.startEpoch == null ? '' : x.startEpoch) + '|' + x.tgnum;
+      const r = Object.assign({}, x, { now: x.now && live, net: c.net, tg: c.tg, cid: c.id, ch: chanName(c.net, c.tg, x.tg, x.tgnum), srcs: [x.src], keys: [key],
+                                       ms: a == null ? null : now - a * 1000, s: 0, me: false, play: false, callId: '' });
+      // The hotspot, or a linked network, can carry the same over as another feed.
+      const twin = r.call && (by[r.call] || []).find(o => o.srcs.indexOf(r.src) < 0 && sameChan(o, r) &&
+                             ((o.now && r.now) || (o.ms != null && r.ms != null && Math.abs(o.ms - r.ms) <= NEAR_MS)));
+      if (!twin) return put(r);
+      twin.srcs.push(r.src); twin.keys.push(key); twin.now = twin.now || r.now;
+      ['name', 'loc', 'rep'].forEach(k => { if (!twin[k]) twin[k] = r[k]; });
+      if (!twin.net && r.net) { twin.net = r.net; twin.tg = r.tg; twin.cid = r.cid; twin.ch = r.ch; }
+      if (twin.startEpoch == null && r.startEpoch != null) { twin.startEpoch = r.startEpoch; twin.t = r.t; twin.ms = r.ms; }
+    });
+  });
+  const live = callsLive(), pairs = [];
+  const calls = callsRows.map(x => Object.assign({}, x, { now: x.live && live, ms: x.callT, srcs: [x.src || x.net || 'call'], keys: ['call|' + x.callId] }));
+  calls.forEach(c => {
+    const end = c.now ? now : c.callT + c.s * 1000;
+    (c.call ? by[c.call] || [] : out).forEach(r => {
+      if (!sameChan(r, c)) return;
+      const d = c.now && r.now ? 0 : r.ms == null ? Infinity : r.ms < c.callT ? c.callT - r.ms : r.ms > end ? r.ms - end : 0;
+      if (d <= (c.call ? NEAR_MS : 5000)) pairs.push({ c, r, d, e: Math.abs((r.ms || 0) - c.callT) });
+    });
+  });
+  pairs.sort((a, b) => a.d - b.d || a.e - b.e).forEach(({ c, r }) => {
+    if (r.callId || c.used) return;
+    c.used = true;
+    Object.assign(r, { callId: c.callId, callT: c.callT, s: c.s, me: c.me, play: c.play, now: r.now || c.now });
+    r.keys.push(c.keys[0]);
+    if (r.srcs.indexOf(c.src) < 0 && c.src) r.srcs.push(c.src);
+    if (c.net) { r.net = c.net; r.tg = c.tg; r.cid = c.cid; if (!/^TG \d+$/.test(c.ch)) r.ch = c.ch; }
+    if (!r.name) r.name = c.name;
+    if (!r.loc) r.loc = c.loc;
+  });
+  calls.forEach(c => { if (!c.used) out.push(c); });
+  const on = {};
+  out.forEach(r => {
+    if (!r.now) return;
+    const k = r.call + '|' + normCh(r.ch);
+    on[k] = 1;
+    if (!liveSince[k]) liveSince[k] = now;
+    r.start = Math.min(now, r.callT || (r.startEpoch ? r.startEpoch * 1000 : liveSince[k]));
+    r.startSure = !!(r.callT || r.startEpoch);
+  });
+  Object.keys(liveSince).forEach(k => { if (!on[k]) delete liveSince[k]; });
+  return out;
 }
 function rebuild() {
-  const all = [].concat(feedRows.hs, feedRows.net, feedRows.bm, feedRows.bctrbo, feedRows.tgif);
+  lastLiveState = liveState();
+  const all = buildRows();
   all.forEach(r => { r._age = rowAgeSec(r); });     // once per row, not once per comparison
   all.sort((a, b) => {
+    if (a.now || b.now) return (b.now ? b.start : 0) - (a.now ? a.start : 0);   // on the air first, the newest on top
     const aa = a._age, ba = b._age;
     if (aa == null && ba == null) return 0;
     if (aa == null) return 1;    // unparseable timestamps sink to the bottom, never claim "newest"
@@ -801,42 +1148,83 @@ function rebuild() {
    against the moment of the clear hid a station heard just after it whenever the hotspot's clock ran a
    few seconds behind this PC. Someone on air at the clear is not hidden (they are heard after it too). */
 let clearedKeys = null;
-function rowKey(r) { return r.src + '|' + r.call + '|' + r.t + '|' + (r.startEpoch == null ? '' : r.startEpoch) + '|' + r.tgnum; }
+/* A row has one key per place it came from (r.keys, buildRows), so it stays the same row when the main window's copy
+   of the call arrives after the feed's, or before it. The main window can take two overs within 20 s for one, so its key alone
+   does not hide a feed's row that began after the clear. */
 function applyClear() {
   if (!clearedAt || !clearedKeys) { rows = allRows; return; }
-  rows = allRows.filter(r => r.now || !clearedKeys.has(rowKey(r)));
+  const cleared = k => clearedKeys.has(k), own = k => k.startsWith('call|');
+  rows = allRows.filter(r => r.now || !(r.keys.some(k => !own(k) && cleared(k)) || (r.keys.some(cleared) && (r.keys.every(own) || r.ms == null || r.ms <= clearedAt))));
 }
-function clearBoard() { clearedAt = Date.now(); clearedKeys = new Set(allRows.filter(r => !r.now).map(rowKey)); applyClear(); safeRender(); }
+function clearBoard() { clearedAt = Date.now(); clearedKeys = new Set([].concat(...allRows.filter(r => !r.now).map(r => r.keys))); applyClear(); if (sel && !findSel()) sel = null; safeRender(); }
 function undoClear() { clearedAt = 0; clearedKeys = null; applyClear(); safeRender(); }
 
 /* ---------- filters ---------- */
+/* 12-26: five buttons for the groups people think in, and the single networks behind More. The choice is remembered on
+   this PC (dmrmonitor_filter), under the same short names as before. The pop-out map has no buttons, so it always shows all. */
 let netFilter = 'all';
-const CHIPS = { fAll: 'all', fHs: 'hs', fPnw: 'pnw', fBm: 'bm', fBctrbo: 'bctrbo', fTgif: 'tgif' };
+const FILTER_KEY = 'dmrmonitor_filter';
+const CHIPS = { fAll: 'all', fHolden: 'holden', fDmr: 'dmr', fAsl: 'asl', fEl: 'el', fHs: 'hs', fPnw: 'pnw', fBm: 'bm', fBctrbo: 'bctrbo', fTgif: 'tgif', fYsf: 'ysf' };
+const MORE = ['fHs', 'fPnw', 'fBm', 'fBctrbo', 'fTgif', 'fYsf'];
+const FILTER_NAME = Object.assign({}, NET_NAME, { all: 'All', dmr: 'DMR' });
+const DMR_NETS = ['hs', 'pnw', 'bm', 'bctrbo', 'tgif', 'holden'];
+function moreText() { const id = Object.keys(CHIPS).find(i => CHIPS[i] === netFilter), n = $('leftCol').classList.contains('narrow') ? NET_SHORT : FILTER_NAME; $('fMoreTxt').textContent = MORE.indexOf(id) >= 0 ? n[netFilter] : 'More'; }
 function setNetFilter(id) {
   netFilter = CHIPS[id];
-  Object.keys(CHIPS).forEach(i => $(i).classList.toggle('on', i === id));
+  Object.keys(CHIPS).forEach(i => {
+    const on = i === id, m = MORE.indexOf(i) >= 0;
+    $(i).setAttribute(m ? 'aria-checked' : 'aria-pressed', String(on));
+    if (m) $(i).querySelector('.tick').textContent = on ? '\u2713' : '';
+  });
+  const more = MORE.indexOf(id) >= 0;
+  $('fMore').setAttribute('aria-pressed', String(more));
+  moreText();
+  $('fMore').title = more ? 'Only ' + FILTER_NAME[netFilter] + ' now. Click for the others.' : 'One network at a time';
+  if (!MAP_ONLY) try { localStorage.setItem(FILTER_KEY, netFilter); } catch (e) {}
 }
-Object.keys(CHIPS).forEach(id => { $(id).onclick = () => { setNetFilter(id); safeRender(); }; });
-$('q').oninput = safeRender;
+Object.keys(CHIPS).forEach(id => { $(id).onclick = () => { closeMenus(); setNetFilter(id); safeRender(); }; });
+MORE.forEach(id => { $(id).setAttribute('role', 'menuitemradio'); $(id).tabIndex = -1; });
+$('moreBox').addEventListener('mousedown', e => e.stopPropagation());
+function openMore(focus) {
+  const was = $('moreBox').classList.contains('open');
+  closeMenus();
+  if (was) return;
+  $('moreBox').classList.add('open'); $('fMore').setAttribute('aria-expanded', 'true');
+  if (focus) $(MORE.find(i => CHIPS[i] === netFilter) || MORE[0]).focus();
+}
+$('fMore').onclick = e => openMore(e.detail === 0);          // detail 0 = from the keyboard
+$('moreBox').addEventListener('keydown', e => {
+  const open = $('moreBox').classList.contains('open');
+  if (e.key === 'Escape' && open) { e.preventDefault(); closeMenus(); $('fMore').focus(); }
+  else if (open && menuMove(e, $('moreMenu'))) return;
+  else if (!open && e.key === 'ArrowDown') { e.preventDefault(); openMore(true); }
+});
+$('moreBox').addEventListener('focusout', e => { if ($('moreBox').classList.contains('open') && e.relatedTarget && !$('moreBox').contains(e.relatedTarget)) closeMenus(); });
+$('q').oninput = () => safeRender();
+$('q').addEventListener('keydown', e => {
+  if (e.key === 'Escape' && $('q').value) { e.preventDefault(); $('q').value = ''; safeRender(); }
+  else if (e.key === 'ArrowDown') { e.preventDefault(); $('tblWrap').focus(); if (!sel) moveSel(0); }
+});
+function family(r) { return r.net === 'holden' || r.srcs.indexOf('holden') >= 0 || (r.net === 'tgif' && r.tg === 33611) || /^HOLDEN( [12])?$/.test(r.ch); }
+function inFilter(r) {
+  if (netFilter === 'all') return true;
+  if (netFilter === 'holden') return family(r);
+  if (netFilter === 'dmr') return r.srcs.some(s => DMR_NETS.indexOf(s) >= 0);
+  return r.srcs.indexOf(netFilter) >= 0;
+}
 function qText() { return ($('q').value || '').trim(); }
 function filtered() {
   const q = qText().toLowerCase();
   return rows.filter(r => {
-    if (netFilter !== 'all' && r.src !== netFilter) return false;
-    if (q && !((r.call + ' ' + r.name + ' ' + r.loc + ' ' + r.tg + ' ' + r.tgnum).toLowerCase().includes(q))) return false;
+    if (!inFilter(r)) return false;
+    if (q && !((r.call + ' ' + r.name + ' ' + r.loc + ' ' + r.ch + ' ' + (r.tg || '') + ' ' + r.tgnum).toLowerCase().includes(q))) return false;
     return true;
   });
 }
 function showAll() { setNetFilter('fAll'); $('q').value = ''; safeRender(); }
 
-/* Talkgroup cell: the NUMBER first, in normal ink - it is what you dial and what you match against the
-   radio - then the name, so a narrow column cuts the name, not the number: "31779 HOLDEN1". */
-function tgCell(r) {
-  const name = String(r.tg || '').trim(), num = String(r.tgnum || '').trim();
-  if (!name) return '<bdi>' + esc(num) + '</bdi>';
-  if (!num || name === num) return '<bdi>' + esc(name) + '</bdi>';
-  return '<bdi>' + esc(num) + '</bdi> <bdi>' + esc(name) + '</bdi>';   // <bdi>: a right-to-left name can't move the number (2026-11-10)
-}
+/* The channel's number is not on the list; hovering the name gives it, and it can be searched for. */
+function chanTip(r) { const n = r.tg || (/^\d+$/.test(r.tgnum) ? r.tgnum : ''); return r.ch + (n && r.ch !== 'TG ' + n ? ', ' + (['asl', 'el'].indexOf(r.net) >= 0 ? 'node ' : r.net === 'ysf' ? 'room ' : 'TG ') + n : '') + (NET_NAME[r.src] ? ' (' + r.srcs.map(s => NET_NAME[s] || s).join(' and ') + ')' : ''); }
 
 /* ---------- ON AIR banner ---------- */
 /* Fill the banner with as many talkers as fit in `lines` lines, then "+N more". Each try is a layout
@@ -860,75 +1248,144 @@ function fitBanner(b, lbl, items, lines) {
   }
   b.innerHTML = html(best);
 }
-/* At least one feed has delivered rows it could read: until then "nobody" would be a guess. */
-function feedsReadable() { return FEEDS.some(f => feedSeen[f.key] && !feedErr[f.key]); }
-function lastHeardHtml(list) {
-  const r = list.find(x => rowAgeSec(x) != null);
+/* At least one feed has delivered rows it could read. */
+function feedsReadable() { return FEEDS.some(f => feedSeen[f.key] && feedSeen[f.key].okAt); }
+/* The feeds behind the picked button. HOLDEN 2 is TGIF's; HOLDEN 1, AllStar, EchoLink and Fusion have none, only the main window. */
+const MAIN_ONLY = ['asl', 'el', 'ysf'], NOBODY = 'Nobody on the air', MAIN_TIP = 'HOLDEN 1, AllStar, EchoLink and Fusion calls only come in while the main HoldenRadio window is open.';
+function pickedFeeds() { const one = FEEDS.filter(f => (f.key === 'net' ? 'pnw' : f.key) === (netFilter === 'holden' ? 'tgif' : netFilter)); return one.length ? one : FEEDS; }
+/* What the display says with no caller to show. "Nobody" only when this window would know: the connection is up, the picked feed
+   comes in, and the main window is there for the channels that only it hears (HOLDEN 1 counts for All and DMR too). */
+function quietText() {
+  if (sseState === 'signedout') return 'Signed out';
+  if (MAIN_ONLY.indexOf(netFilter) >= 0) return callsLive() ? NOBODY : 'No call reported';
+  if (esLostAt && Date.now() - esLostAt >= 30000) return 'The feed is down';
+  const pool = pickedFeeds(), one = pool.length === 1 && netFilter !== 'holden' ? pool[0].name : '';
+  if (netFilter === 'holden') return callsLive() ? NOBODY : 'No call reported';
+  if (pool.some(f => feedLive(f.key))) return one || callsLive() ? NOBODY : 'No call reported';
+  if (!pool.some(f => feedSeen[f.key])) return 'Waiting for the feed';
+  return (one || 'The feeds') + (pool.some(f => feedErr[f.key]) ? ' cannot be read' : one ? ' is not updating' : ' are not updating');
+}
+const who = r => (r.call || 'Unknown') + (r.name ? ' ' + r.name : '');
+function lastCaller(list) {
+  const r = list.find(x => !x.me && !x.now && rowAgeSec(x) != null);
   if (!r) {
-    if (list.length) return 'nobody with a readable time';           // rows, but no clock that parses
-    if (rows.length) return 'nobody that matches your filter';      // list is empty only through the tab / search
-    if (clearedAt && allRows.length) return 'nobody since you cleared the board';
-    if (feedsReadable()) return 'nobody yet';
-    return sseState === 'signedout' ? '-' : 'waiting for the feed';
+    if (list.length || sseState === 'signedout') return '';
+    if (MAIN_ONLY.indexOf(netFilter) >= 0) return 'These calls come from the main HoldenRadio window, while it is open';
+    if (rows.length) return 'Nobody on the list matches your filter';      // empty only through the buttons / search
+    if (clearedAt && allRows.length) return 'Nobody since you cleared the board';
+    return feedsReadable() ? 'Nobody heard yet' : '';
   }
-  const tg = r.tg || r.tgnum;
-  return '<span class="oa-c">' + esc(r.call) + '</span>' + (tg ? ' (<bdi>' + esc(tg) + '</bdi>)' : '') +
-         ' <span class="oa-net">[' + esc(NET_SHORT[r.src] || r.src) + ']</span> ' + fmtAge(rowAgeSec(r)) + ' ago';
+  return 'Last: ' + [who(r), r.loc, r.ch, ago(rowAgeSec(r))].filter(Boolean).join(', ');
 }
-/* ⚠ This used to read `rows` (every source), so with the PNWDigital tab selected the
-   banner still announced BrandMeister traffic - the table said one thing and the
-   biggest text in the window said another. The banner describes what you are LOOKING
-   at, so it honours the same source tab and search box the table does.
-   2026-11-01: deduped by call + TG (the same over could show twice), capped at 2 lines with "+N more"
-   (full list in the tooltip), and the slot never collapses: idle it shows "Last: CALL (TG) [NET] 2 min ago".
-   In the map-only pop-out it is one compact fixed-height "ON AIR:" line, which says only "nobody" while
-   nobody is on air (never the board's "Last:" line). */
+/* As many "also on the air" names as fit on the display's second line, then "+N more". Found by halving, as fitBanner does. */
+function fitAlso(el, head, items) {
+  const put = k => { el.innerHTML = '<bdi>' + esc(head) + '</bdi>' + (items.length ? ' &nbsp; Also: ' + items.slice(0, k).map(x => '<bdi>' + esc(x) + '</bdi>').join(', ') +
+                     (k < items.length ? (k ? ' ' : '') + '<span class="oa-more">+' + (items.length - k) + ' more</span>' : '') : ''); return el.scrollWidth <= el.clientWidth; };
+  if (put(items.length) || !items.length) return;
+  let lo = 1, hi = items.length - 1, best = 0;
+  while (lo <= hi) { const mid = (lo + hi) >> 1; if (put(mid)) { best = mid; lo = mid + 1; } else hi = mid - 1; }
+  put(best);
+}
+let onAir = null;               // the caller the display's timer counts for
+function tickAir() { const t = onAir ? mmss((Date.now() - onAir.start) / 1000) : ''; if ($('lcdTime') && $('lcdTime').textContent !== t) $('lcdTime').textContent = t; }
+setInterval(tickAir, 1000);
+/* The display says what you are LOOKING at, so it follows the same buttons and search box as the list. It used to read
+   every row, and with PNWDigital picked it still announced BrandMeister. His own calls (me) are on the list, not here.
+   One caller big, the newest; the others on the second line with "+N more" (all of them in the tooltip). The same call on the
+   same channel counts once. The pop-out map has one compact line of a fixed height instead, which says only "nobody"
+   while nobody is on the air, so it can't be taken for the list. */
 function renderBanner(list) {
-  const b = $('activeBanner');
-  const seen = {}, items = [];
-  list.forEach(r => {
-    if (!r.now) return;
-    const k = r.call + '|' + (r.tgnum || r.tg);
-    if (seen[k]) return;
-    seen[k] = 1;
-    const tg = r.tg || r.tgnum || '??';
-    items.push({ html: '<span class="oa-c">' + esc(r.call) + '</span> (<bdi>' + esc(tg) + '</bdi>) <span class="oa-net">[' + esc(NET_SHORT[r.src] || r.src) + ']</span>',
-                 text: r.call + ' (' + tg + ') - ' + (NET_NAME[r.src] || r.src) });
-  });
-  if (items.length) {
-    b.className = 'sunken oabanner' + (MAP_ONLY ? ' compact' : '');
-    fitBanner(b, MAP_ONLY ? 'ON AIR:' : '[ON AIR NOW]', items, MAP_ONLY ? 1 : 2);
-    b.title = 'On air now (' + items.length + '):\n' + items.map(x => x.text).join('\n');
-  } else if (MAP_ONLY) {
-    b.className = 'sunken oabanner compact idle';
-    b.innerHTML = '<span class="oa-lbl">ON AIR:</span> <span id="activeList" class="oa-idle">' + (feedsReadable() ? 'nobody' : 'waiting for the feed') + '</span>';
-    b.title = 'Nobody is on air.';
-  } else {
-    b.className = 'sunken oabanner idle';
-    b.innerHTML = '<span class="oa-lbl">Last:</span> <span id="activeList" class="oa-idle">' + lastHeardHtml(list) + '</span>';
-    b.title = !list.some(x => rowAgeSec(x) != null) ? 'Nobody is on air.' :
-              'Nobody is on air. This is the last station heard' + (netFilter !== 'all' || qText() ? ' that matches your filter.' : '.');
+  const b = $('activeBanner'), seen = {};
+  const items = list.filter(r => { const k = r.call + '|' + normCh(r.ch); if (!r.now || r.me || seen[k]) return false; seen[k] = 1; return true; }).sort((x, y) => y.start - x.start);
+  const tip = items.length ? 'On the air now (' + items.length + '):\n' + items.map(r => who(r) + ', ' + (r.ch || 'channel not known')).join('\n') : '';
+  const quiet = items.length ? '' : quietText();
+  if (MAP_ONLY) {
+    b.className = 'sunken oabanner compact' + (items.length ? '' : ' idle');
+    if (items.length) fitBanner(b, 'ON AIR:', items.map(r => ({ html: '<span class="oa-c">' + esc(r.call || 'Unknown') + '</span>' + (r.ch ? ' (<bdi>' + esc(r.ch) + '</bdi>)' : '') })), 1);
+    else b.innerHTML = '<span class="oa-lbl">ON AIR:</span> <span id="activeList" class="oa-idle">' + (quiet === NOBODY ? 'nobody' : quiet.charAt(0).toLowerCase() + quiet.slice(1)) + '</span>';
+    b.title = tip || quiet + '.';
+    return;
   }
+  onAir = items[0] || null;
+  b.classList.toggle('idle', !onAir);
+  const set = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
+  if (onAir) {
+    set('lcdName', who(onAir)); set('lcdTown', onAir.loc);
+    fitAlso($('activeList'), onAir.ch ? 'On ' + onAir.ch + ' now' : 'On the air now', items.slice(1).map(r => (r.call || 'Unknown') + (r.ch ? ' (' + r.ch + ')' : '')));
+  } else {
+    set('lcdName', quiet); set('lcdTown', '');
+    set('activeList', lastCaller(list));
+  }
+  tickAir();
+  b.title = tip ? tip + (onAir.startSure ? '' : '\nTimed from when this window first saw the call.') : quiet === 'No call reported' ? MAIN_TIP : '';
 }
+
+/* ---------- the picked caller (12-26) ----------
+   sel.row is the row as last seen. The list is rebuilt on every feed event, so the row is found again by its keys; failing
+   that, the same call on the same channel close in time; failing that, the feed's one line for that caller there (a feed moves
+   the line's time on when they talk again). A row that has left the list stays in the panel until another is picked. */
+let sel = null;
+function pick(r) { sel = r ? { row: r, keys: r.keys.slice() } : null; $('cNote').dataset.said = ''; }
+function findSel() {
+  if (!sel) return null;
+  const o = sel.row, ch = normCh(o.ch);
+  let r = rows.find(x => x.keys.some(k => sel.keys.indexOf(k) >= 0));
+  if (!r) {
+    const same = rows.filter(x => x.call === o.call && x.call && normCh(x.ch) === ch);
+    r = same.find(x => (x.now && o.now) || (x.ms != null && o.ms != null && Math.abs(x.ms - o.ms) <= NEAR_MS)) ||
+        (same.length === 1 && same[0].src === o.src && same[0].ms >= o.ms ? same[0] : null);
+  }
+  if (r) { sel.row = r; r.keys.forEach(k => { if (sel.keys.indexOf(k) < 0) sel.keys.push(k); }); if (sel.keys.length > 40) sel.keys = r.keys.slice(); }
+  return r || null;
+}
+/* What Replay would play: this call if the main window kept its sound, else this caller's newest one that has it. */
+function replayRow() {
+  if (!sel) return null;
+  const o = sel.row;
+  return o.play && o.callId && callsRows.some(c => c.callId === o.callId && c.play) ? o : o.call ? rows.find(r => r.call === o.call && r.play && r.callId) || null : null;
+}
+function renderCaller(list) {
+  if (MAP_ONLY) return;
+  const o = sel && sel.row, note = $('cNote'), rp = replayRow();
+  const set = (el, t) => { if (el.textContent !== t) el.textContent = t; };
+  $('cGo').hidden = !(o && o.net && o.tg > 0); $('cReplay').hidden = !rp; $('cMap').hidden = !o;
+  if (!o) { set($('cName'), 'Nobody picked'); set($('cTimes'), ''); set(note, 'Click a caller on the list to see them on the map.'); return; }
+  const n = o.call ? list.filter(r => r.call === o.call).length : 0;
+  set($('cName'), who(o) + (o.loc ? ', ' + o.loc : ''));
+  set($('cTimes'), n ? (n === 1 ? 'once' : n + ' times') + ' on this list' : 'not on this list now');
+  $('cGo').title = 'The main window goes to ' + o.ch;
+  if (rp) $('cReplay').title = 'The main window plays the call of ' + clock24(rp.t) + (rp.ch ? ' on ' + rp.ch : '');
+  if (Date.now() - (note.dataset.said || 0) > 8000) set(note, [o.ch, o.now ? 'on the air now' : clock24(o.t), o.now ? '' : o.s ? mmss(o.s) + ' long' : ''].filter(Boolean).join(', '));
+}
+/* One message to the main window, and only from a click here. It acts within 10 s or not at all. */
+function tellMain(key, m, said) {
+  try { m.at = Date.now(); localStorage.setItem(key, JSON.stringify(m)); }
+  catch (e) { said = 'Could not reach the main window.'; }
+  sayNote(said);
+}
+function sayNote(t) { $('cNote').textContent = t; $('cNote').dataset.said = Date.now(); }        // stays 8 s (renderCaller)
+$('cGo').onclick = () => { const o = sel && sel.row; if (o && o.net && o.tg > 0) tellMain('dmr_goto', { net: o.net, tg: o.tg, name: o.ch }, 'Asked the main window to go to ' + o.ch + '.'); };
+$('cReplay').onclick = () => { const r = replayRow(); if (r) tellMain('dmr_replay', { id: r.callId }, 'Asked the main window to play the call of ' + clock24(r.t) + '.'); };
+$('cMap').onclick = () => { if (sel) locateRow(sel.row); };
 
 /* ---------- the board ---------- */
 /* The one full-width row shown instead of a blank table: it says WHY there is nothing to show. */
 function emptyRow() {
   const tr = document.createElement('tr'), td = document.createElement('td');
-  tr.className = 'empty'; td.colSpan = 8; tr.appendChild(td);
+  tr.className = 'empty'; td.colSpan = colCount(); tr.appendChild(td);
   let why, sub = '', btn = null, bad = false;
   const errs = FEEDS.filter(f => feedErr[f.key]);
   const q = qText();
   if (rows.length) {
     const what = [];
-    if (netFilter !== 'all') what.push('the ' + NET_NAME[netFilter] + ' tab');
+    if (netFilter !== 'all') what.push(FILTER_NAME[netFilter]);
     if (q) what.push('the search "' + q.slice(0, 30) + '"');
-    why = 'Nothing matches ' + (what.join(' and ') || 'your filter');
-    sub = rows.length + (rows.length === 1 ? ' station is' : ' stations are') + ' hidden.';
+    why = q ? 'Nothing matches ' + what.join(' and ') : 'No ' + FILTER_NAME[netFilter] + ' calls on the list';
+    sub = (!q && MAIN_ONLY.indexOf(netFilter) >= 0 ? 'These calls come from the main HoldenRadio window, while it is open. ' : !q && netFilter === 'holden' ? 'HOLDEN 1 calls come from the main HoldenRadio window, while it is open. ' : '') + rows.length + (rows.length === 1 ? ' other call is' : ' other calls are') + ' hidden.';
     btn = ['Show all', showAll];
   } else if (allRows.length && clearedAt) {
     why = 'Board cleared - new traffic will appear here';
-    sub = allRows.length + ' older station' + (allRows.length === 1 ? '' : 's') + ' hidden.';
+    sub = allRows.length + ' older call' + (allRows.length === 1 ? '' : 's') + ' hidden.';
     btn = ['Undo clear', undoClear];
   } else if (errs.length) {
     bad = true;
@@ -943,7 +1400,7 @@ function emptyRow() {
   } else if (!anyData) {
     why = sseState === 'open' ? 'Connected - waiting for the first update' : 'Connecting to the feed...';
   } else {
-    why = 'No stations heard yet';
+    why = 'No calls heard yet';
     sub = 'The feed is connected - new traffic will appear here.';
   }
   td.innerHTML = '<span class="why">' + esc(why) + '</span>' + (sub ? '<span class="sub">' + esc(sub) + '</span>' : '');
@@ -960,9 +1417,9 @@ function emptyRow() {
    keeps the way back visible instead of only in a tooltip. */
 function clearNoteRow(hidden) {
   const tr = document.createElement('tr'), td = document.createElement('td');
-  tr.className = 'empty note'; td.colSpan = 8; tr.appendChild(td);
+  tr.className = 'empty note'; td.colSpan = colCount(); tr.appendChild(td);
   td.innerHTML = '<span class="sub">Board cleared at ' + esc(ptClock(clearedAt)) +
-                 ' - ' + hidden + ' older station' + (hidden === 1 ? '' : 's') + ' hidden.</span>';
+                 ' - ' + hidden + ' older call' + (hidden === 1 ? '' : 's') + ' hidden.</span>';
   const b = document.createElement('button');
   b.className = 'ebtn'; b.textContent = 'Undo clear';
   b.onclick = e => { e.stopPropagation(); undoClear(); };
@@ -970,39 +1427,104 @@ function clearNoteRow(hidden) {
   return tr;
 }
 
+const colCount = () => [...document.querySelectorAll('table.cad thead th')].filter(t => getComputedStyle(t).display !== 'none').length;
+const cell = (c, html, tip) => '<td role="gridcell" class="c-' + c + '"' + (tip ? ' title="' + esc(tip) + '"' : '') + '>' + html + '</td>';
+const bdi = t => t ? '<bdi>' + esc(t) + '</bdi>' : '';
+let trSeq = 0;
+/* A row's element is kept while the row is on the list, and rewritten only where it changed: a click that began before a feed
+   event still lands on the row it began on. */
+function fillRow(tr, r) {
+  const html =
+    cell('pip', r.now ? '<span class="livepip"></span>' : r.play ? '<span class="rep-ok">&#9654;</span>' : '', r.now ? 'On the air now' : r.play ? 'The main window can replay this call' : '') +
+    cell('time', esc(clock24(r.t))) +
+    cell('call', r.call ? '<b>' + bdi(r.call) + '</b>' : 'Unknown', r.call) +
+    cell('name', bdi(r.name), r.name) + cell('town', bdi(r.loc), r.loc) + cell('chan', bdi(r.ch), chanTip(r)) +
+    cell('len', r.now ? 'now' : r.s ? mmss(r.s) : '', r.now || r.s ? '' : 'Not known. Only calls the main window heard have a length.') +
+    cell('rep', bdi(r.rep), r.rep) +
+    cell('net', NET_NAME[r.src] ? '<span class="netbadge ' + esc(r.src) + '">' + esc(NET_SHORT[r.src]) + '</span>' : '', NET_NAME[r.src] || '');
+  if (tr._h !== html) { tr._h = html; tr.innerHTML = html; }
+  tr._r = r;                                   // the 5 s age tick re-tiers rows without a full redraw
+  const on = !!sel && sel.row === r, c = rowTier(r) + (on ? ' sel' : ''), tip = timeTip(r);
+  if (tr.className !== c) tr.className = c;
+  if (tr.getAttribute('aria-selected') !== String(on)) tr.setAttribute('aria-selected', String(on));
+  if (tr.children[1].title !== tip) tr.children[1].title = tip;
+}
 function render() {
+  findSel();
   const list = filtered();
   renderBanner(list);
-  const tb = $('tbody');
-  tb.innerHTML = '';
-  if (!list.length) tb.appendChild(emptyRow());
+  const tb = $('tbody'), old = {}, used = {};
+  [...tb.children].forEach(tr => { if (tr._k) old[tr._k] = tr; else tr.remove(); });
+  let at = tb.firstChild;
   list.slice(0, 500).forEach(r => {
-    const tr = document.createElement('tr');
-    tr._r = r;                                   // the 5 s age tick re-tiers rows without a full redraw
-    tr.className = rowTier(r);
-    tr.style.cursor = 'pointer';
-    tr.title = 'Click to center this station on the map';
-    tr.onclick = () => locateOnMap(r.call);
-    tr.innerHTML =
-      '<td>' + (r.now ? '<span class="livepip"></span>' : '') + '</td>' +
-      '<td title="' + esc(timeTip(r)) + '">' + esc(r.t) + '</td>' +
-      '<td><b>' + esc(r.call) + '</b></td>' +
-      '<td>' + esc(r.name) + '</td>' +
-      '<td>' + esc(r.loc) + '</td>' +
-      '<td>' + tgCell(r) + '</td>' +
-      '<td>' + esc(r.rep) + '</td>' +
-      '<td><span class="netbadge ' + esc(r.src) + '" title="' + esc(NET_NAME[r.src] || r.src) + '">' + esc(NET_SHORT[r.src] || r.src.toUpperCase()) + '</span></td>';
-    tb.appendChild(tr);
+    let k = r.keys.find(x => old[x] && !used[x]);
+    let tr = k && old[k];
+    if (!tr) { tr = document.createElement('tr'); tr.setAttribute('role', 'row'); tr.id = 'row' + (++trSeq); k = r.keys[0]; while (used[k]) k += '+'; }
+    used[k] = 1; tr._k = k;
+    fillRow(tr, r);
+    if (tr === at) at = at.nextSibling; else tb.insertBefore(tr, at);
   });
+  while (at) { const n = at.nextSibling; at.remove(); at = n; }
+  if (!list.length) tb.appendChild(emptyRow());
   if (list.length && clearedAt && allRows.length > rows.length) tb.appendChild(clearNoteRow(allRows.length - rows.length));
-  // "N stations" counts what the board holds; with a tab or a search on, "X of N (BM, "k7")".
-  const tags = [], q = qText(), n = rows.length, st = x => x + ' station' + (x === 1 ? '' : 's');
-  if (netFilter !== 'all') tags.push(NET_SHORT[netFilter]);
-  if (q) tags.push('"' + q.slice(0, 20) + '"');
-  $('rowCount').textContent = tags.length ? list.length + ' of ' + st(n) + ' (' + tags.join(', ') + ')' : st(n);
-  $('rowCount').title = clearedAt ? 'Board cleared at ' + ptClock(clearedAt) + ' - older stations are hidden' : '';
+  markActive();
+  renderCaller(list);
+  // How many calls the board holds; with a button or a search on, "X of N".
+  const n = rows.length;
+  $('rowCount').textContent = (netFilter !== 'all' || qText() ? list.length + ' of ' : '') + n + (n === 1 ? ' call' : ' calls');
+  $('rowCount').title = clearedAt ? 'Board cleared at ' + ptClock(clearedAt) + '. Older calls are hidden.' : '';
   plotPins(list);
 }
+/* ---- picking a row: click, or Up / Down / Home / End / Page Up / Page Down with the list in focus ---- */
+function markActive() {
+  const tr = $('tbody').querySelector('tr.sel');
+  if (tr) $('tblWrap').setAttribute('aria-activedescendant', tr.id); else $('tblWrap').removeAttribute('aria-activedescendant');
+  return tr;
+}
+function pickRow(r) {
+  pick(r);
+  [...$('tbody').children].forEach(tr => { if (tr._r) fillRow(tr, tr._r); });
+  renderCaller(filtered());
+  drawPicked();
+  return markActive();
+}
+function moveSel(to) {
+  const trs = [...$('tbody').children].filter(t => t._r);
+  if (!trs.length) return;
+  const tr = trs[Math.max(0, Math.min(trs.length - 1, to))];
+  pickRow(tr._r); tr.scrollIntoView({ block: 'nearest' });
+}
+$('tbody').addEventListener('click', e => {
+  const tr = e.target.closest('tr');
+  if (!tr || !tr._r) return;
+  pickRow(tr._r);
+  peek(tr._r);
+});
+$('tbody').addEventListener('dblclick', e => { const tr = e.target.closest('tr'); if (tr && tr._r) locateRow(tr._r); });
+$('tblWrap').addEventListener('keydown', e => {
+  if (e.target !== $('tblWrap') || e.ctrlKey || e.altKey || e.metaKey) return;
+  const trs = [...$('tbody').children].filter(t => t._r), i = trs.findIndex(t => t.classList.contains('sel'));
+  const page = Math.max(1, Math.floor(($('tblWrap').clientHeight - 30) / 27));
+  const to = { ArrowDown: i + 1, ArrowUp: i < 0 ? 0 : i - 1, Home: 0, End: trs.length - 1, PageDown: i + page, PageUp: i - page }[e.key];
+  if (to != null) { e.preventDefault(); moveSel(to); }
+  else if (e.key === 'Enter' && sel) { e.preventDefault(); locateRow(sel.row); }
+});
+/* ---- the two columns that are off unless asked for (View menu) ---- */
+const COLS_KEY = 'dmrmonitor_cols';
+let extraCols = [];
+try { extraCols = S(localStorage.getItem(COLS_KEY)).split(',').filter(c => c === 'rep' || c === 'net'); } catch (e) {}
+function showCols() {
+  const t = document.querySelector('table.cad');
+  [['rep', 'tickColRep'], ['net', 'tickColNet']].forEach(([c, id]) => { const on = extraCols.indexOf(c) >= 0; t.classList.toggle('show' + c, on); t.classList.toggle('more', extraCols.length > 0); $(id).textContent = on ? '\u2713' : ''; });
+}
+function toggleCol(c) {
+  extraCols = extraCols.indexOf(c) >= 0 ? extraCols.filter(x => x !== c) : extraCols.concat(c);
+  try { localStorage.setItem(COLS_KEY, extraCols.join(',')); } catch (e) {}
+  showCols();
+  if (fitColumns) fitColumns();
+  safeRender();
+}
+showCols();
 let renderErr = '';
 function safeRender() {
   try { render(); renderErr = ''; }
@@ -1012,17 +1534,14 @@ function safeRender() {
 function safeRenderIfEmpty() { if (!rows.length) safeRender(); }
 function shortErr(e) { return S(e && e.message || e).replace(/\s+/g, ' ').slice(0, 80) || 'unknown error'; }
 
-/* Ages grow with no new data: every 5 s re-tier the rows, refresh the Time tooltips and the "Last:" line. */
+/* Ages grow with no new data: every 5 s re-tier the rows, refresh the Time tooltips and the "Last:" line. A call that is
+   only "on the air" because the news stopped comes off (liveState). */
 setInterval(() => {
   try {
-    document.querySelectorAll('#tbody tr').forEach(tr => {
-      const r = tr._r;
-      if (!r) return;
-      const c = rowTier(r);
-      if (tr.className !== c) tr.className = c;
-      if (tr.children[1]) tr.children[1].title = timeTip(r);
-    });
+    if (liveState() !== lastLiveState) return rebuild();
+    document.querySelectorAll('#tbody tr').forEach(tr => { if (tr._r) fillRow(tr, tr._r); });
     if ($('activeBanner').classList.contains('idle')) renderBanner(filtered());
+    renderCaller(filtered());
   } catch (e) {}
 }, 5000);
 
@@ -1037,7 +1556,7 @@ let sseState = 'idle';      // idle | connecting | open | retrying | autherr | s
 let sseErr = '';            // the last transport problem, in words
 let anyData = false;        // a feed event has arrived this session
 let streamData = false;     // ...on the CURRENT stream: "Connected" means data is flowing, not just a socket
-let feedSeen = {};          // feed key -> {at, sig, changedAt}
+let feedSeen = {};          // feed key -> {at, sig, changedAt, okAt}
 let feedErr = {};           // feed key -> why its last payload could not be read ('' = fine)
 
 function feedSig(d) {       // svr/dmr's _feedSig: order-independent hash of every row's time + call
@@ -1079,7 +1598,7 @@ function onFeed(f, raw) {
   if (err) console.error('[monitor] ' + f.name + ' feed: ' + err);
   feedErr[f.key] = err;
   const prev = feedSeen[f.key];
-  const seen = { at: now, sig: prev ? prev.sig : '', changedAt: prev ? prev.changedAt : now };
+  const seen = { at: now, sig: prev ? prev.sig : '', changedAt: prev ? prev.changedAt : now, okAt: err ? (prev ? prev.okAt : 0) : now };      // okAt: the last one that could be read
   if (!err) {
     const sig = feedSig(d);
     if (!prev || prev.sig !== sig) seen.changedAt = now;
@@ -1104,19 +1623,19 @@ async function startSse(user) {
   try { tok = await user.getIdToken(); }
   catch (e) {
     if (seq !== esSeq) return;
-    sseState = 'autherr'; sseErr = 'could not get a sign-in token (' + shortErr(e) + '), retrying in 30 s';
+    esLostAt = esLostAt || Date.now(); sseState = 'autherr'; sseErr = 'could not get a sign-in token (' + shortErr(e) + '), retrying in 30 s';
     updateStatus(); safeRenderIfEmpty();
     esRetryT = setTimeout(() => { esRetryT = null; if (auth.currentUser) startSse(auth.currentUser); }, 30000);
     return;
   }
   if (seq !== esSeq) return;                 // signed out, or restarted, while the token was on its way
   const s = es = new EventSource(FEED_BASE + '/stream?token=' + encodeURIComponent(tok));
-  s.onopen = () => { if (es !== s) return; esFails = 0; sseState = 'open'; sseErr = ''; updateStatus(); safeRenderIfEmpty(); };
+  s.onopen = () => { if (es !== s) return; esFails = 0; esLostAt = 0; sseState = 'open'; sseErr = ''; updateStatus(); safeRenderIfEmpty(); };
   FEEDS.forEach(f => s.addEventListener(f.ev, e => { if (es === s) onFeed(f, e.data); }));
   s.onerror = () => {
     if (es !== s) return;
     try { s.close(); } catch (e) {}
-    es = null; esFails++;
+    es = null; esFails++; esLostAt = esLostAt || Date.now();
     const wait = Math.min(30000, 2000 * esFails);
     sseState = 'retrying'; streamData = false;
     sseErr = 'lost the feed connection, retrying in ' + Math.round(wait / 1000) + ' s';
@@ -1129,15 +1648,46 @@ function updateStatus() {
   let t = 'Starting...', cls = 'off';
   if (sseState === 'signedout') { t = 'Signed out'; cls = 'off'; }
   else if (sseState === 'connecting') { t = 'Connecting to the feed...'; cls = 'warn'; }
-  else if (sseState === 'open') { if (streamData) { t = 'Connected'; cls = 'ok'; } else { t = 'Connected - waiting for the first update'; cls = 'warn'; } }
+  else if (sseState === 'open') { if (streamData) { t = 'Feeds live'; cls = 'ok'; } else { t = 'Connected - waiting for the first update'; cls = 'warn'; } }
   else if (sseState === 'retrying') { t = 'Reconnecting... (' + sseErr + ')'; cls = 'warn'; }
   else if (sseState === 'autherr') { t = 'Feed error: ' + sseErr; cls = 'bad'; }
   const errs = FEEDS.filter(f => feedErr[f.key]).map(f => f.label + ' feed error: ' + feedErr[f.key]);
   if (renderErr) errs.push('display error: ' + renderErr);
   if (errs.length) { t += ' - ' + errs.join('; '); cls = 'bad'; }
   setStatus(t, cls);
+  if (filtersReady) renderFresh();
 }
-/* Status bar "HS 4s · PNW 12s · BM 31s · BCT - · TGIF 3s": time since each feed's last payload. */
+/* "updated 3 s ago" over the list. It is about the list you are looking at: one network's own feed, the main window for the
+   networks only it hears, both for HOLDEN, else the newest of the feeds. What is wrong comes first and short; the tooltip has the rest. */
+function renderFresh() {
+  const el = $('fresh'), now = Date.now(), pool = pickedFeeds(), since = f => feedSeen[f.key] ? feedSeen[f.key].okAt : 0, age = ms => ago((now - ms) / 1000).replace(/^(\d+h) .*/, '$1 ago');
+  const at = Math.max(0, ...pool.map(since)), a = (now - at) / 1000, errs = pool.filter(f => feedErr[f.key]), late = pool.filter(f => !feedErr[f.key] && feedSeen[f.key] && now - feedSeen[f.key].at > STALL_MS), off = errs.concat(late);
+  const wide = !$('leftCol').classList.contains('narrow'), said = f => f.name + (feedErr[f.key] ? ' cannot be read' : ' not updating') + (since(f) ? ', last update ' + ago((now - since(f)) / 1000) : '');
+  let t, tip = '', cls = '';
+  if (sseState === 'signedout') t = 'signed out';
+  else if (MAIN_ONLY.indexOf(netFilter) >= 0) {
+    t = callsAt ? 'last call news ' + (wide ? 'from the main window ' : '') + age(callsAt) : 'nothing from the main window yet';
+    tip = (callsAt ? 'Last call news from the main window: ' + ago((now - callsAt) / 1000) + '.\n' : '') + MAIN_TIP;
+  }
+  else if (esLostAt) { t = 'Feed is down' + (at ? ', last update ' + ago(a) : ', trying again'); cls = 'bad'; }
+  else if (netFilter === 'holden') {
+    t = 'HOLDEN 2' + (errs.length ? ' cannot be read' : late.length ? ' not updating' : at ? ': ' + age(at) : ': no news yet') + ', HOLDEN 1: ' + (callsAt ? age(callsAt) : 'no news yet');
+    if (off.length) cls = errs.length ? 'bad' : 'warn';
+    tip = 'HOLDEN 2, from the TGIF feed: ' + (at ? 'last update ' + ago(a) : 'nothing yet') + '\nHOLDEN 1, from the main window: ' + (callsAt ? 'last call news ' + ago((now - callsAt) / 1000) : 'nothing yet') + '\n' + MAIN_TIP;
+  }
+  else if (!at && !errs.length) t = 'waiting for the feed';
+  else if (a > 300 && !errs.length) { t = 'No news for ' + fmtAge(a); cls = 'warn'; }
+  else if (off.length) {
+    t = off.length === 1 ? off[0].name + (errs.length ? ' cannot be read' : ' not updating') : off.length + ' of ' + pool.length + ' feeds not updating';
+    tip = off.map(said).join('\n') + (off.length < pool.length && at ? '\nNewest update of the others: ' + ago(a) : ''); cls = errs.length ? 'bad' : 'warn';
+  }
+  else t = 'updated ' + ago(a);
+  tip = tip || t;
+  if (el.textContent !== t) el.textContent = t;
+  if (el.title !== tip) el.title = tip;
+  if (el.className !== 'end ' + cls) el.className = 'end ' + cls;
+}
+/* Status bar "Hotspot 4s · PNW 12s · BM 31s · BC-TRBO - · TGIF 3s": time since each feed's last payload. */
 let _faEls = null;
 function updateFeedCells() {
   const cell = $('feedAge');
@@ -1164,6 +1714,7 @@ function updateFeedCells() {
     if (el.className !== cls) el.className = cls;
     if (el.title !== tip) el.title = tip;
   });
+  renderFresh();
 }
 setInterval(updateFeedCells, 1000);
 
@@ -1197,7 +1748,6 @@ if (!MAP_ONLY) {
 }
 
 /* ---------- map ---------- */
-let repMks = [];
 let radarCenter = [44.2476, -121.0175]; // Powell Butte center
 let radarCircles = [];
 let radarRadials = [];
@@ -1294,6 +1844,7 @@ function ensureMap() {
   initMapLayers();
   $('tickRadar').innerHTML = radarShown ? '&#10003;' : '';
   if (radarShown) addRadarOverlay();
+  syncLayerTicks();
 }
 
 /* ---------- map layers (2026-10-11, Christian: "other map layers we can toggle between?") ----------
@@ -1311,7 +1862,7 @@ function ensureMap() {
 const BASEMAPS = {
   street:    { label: 'Street', layers: [['https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
                { attribution: '&copy; OpenStreetMap', maxZoom: 19 }]] },
-  satellite: { label: 'Satellite', layers: [
+  satellite: { label: 'Satellite photo', layers: [
                ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
                 { attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics', maxZoom: 19, maxNativeZoom: 18 }],
                ['https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
@@ -1326,7 +1877,7 @@ const BASEMAPS = {
                ['https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
                 { maxZoom: 19, maxNativeZoom: 16, zIndex: 3 }]] },   // town + road names over the dark canvas
 };
-let pinLayer = null, wxLayer = null, wxTiles = null, wxLastTry = 0;
+let pinLayer = null, repLayer = null, pinDots = null, pinTop = null, wxLayer = null, wxTiles = null, wxLastTry = 0;
 // Satellite clouds + the radar/satellite Loop (see the block after wxChip). Declared up here so initMapLayers can use them.
 const NOWCOAST_SAT = 'https://nowcoast.noaa.gov/geoserver/satellite/ows';
 const SAT_ATTR = 'Satellite: <a href="https://nowcoast.noaa.gov/" target="_blank" rel="noopener" title="NOAA nowCOAST GOES imagery">NOAA</a>';
@@ -1349,20 +1900,23 @@ function initMapLayers() {
     amBaseGroups[k] = g;              // so a map/street|sat|topo|dark chat command can switch it (dmr_map_cmd)
     if (k === current) g.addTo(mapObj);
   });
-  pinLayer = L.layerGroup();
+  pinDots = L.layerGroup(); pinTop = L.layerGroup();          // the pins; and over them the names and the ring
+  pinLayer = L.layerGroup([pinDots, pinTop]);
+  repLayer = L.layerGroup();
   aprsLayer = L.layerGroup();
   wxLayer = L.layerGroup();
   // All APRS stations + tracked stations: see the block after the family APRS layer below.
   amLayer = L.layerGroup([], { attribution: AM_ATTR });
   amTrkLayer = L.layerGroup([], { attribution: AM_ATTR });
   if (mapPref('dmr_ovl_pins', '1') === '1') pinLayer.addTo(mapObj);
+  if (mapPref('dmr_ovl_reps', '0') === '1') { repLayer.addTo(mapObj); drawSites(); }
   if (mapPref('dmr_ovl_aprs', '1') === '1') aprsLayer.addTo(mapObj);
   if (mapPref('dmr_ovl_wx', '0') === '1') wxLayer.addTo(mapObj);
   satLayer = satWms({ layers: satName(), _b: bucket5(), attribution: SAT_ATTR });
   if (mapPref('dmr_ovl_sat', '0') === '1') satLayer.addTo(mapObj);
   if (amMaxAge() !== 0) amLayer.addTo(mapObj);                       // dmr_aprs_maxage '0' = off
   if (mapPref('dmr_ovl_track', '1') === '1') amTrkLayer.addTo(mapObj);
-  const ovl = { 'Weather radar': wxLayer, 'Satellite clouds': satLayer, 'Repeater &amp; talker pins': pinLayer, 'APRS (Dad &amp; me)': aprsLayer,
+  const ovl = { 'Weather radar': wxLayer, 'Satellite clouds': satLayer, 'Talker pins': pinLayer, 'Repeater sites': repLayer, 'APRS (Dad &amp; me)': aprsLayer,
                 'All APRS stations': amLayer, 'Tracked stations': amTrkLayer };
   L.control.layers(bases, ovl, { position: 'topright' }).addTo(mapObj);
   mapObj.on('baselayerchange', e => { if (e.layer && e.layer._holdenKey) setMapPref('dmr_basemap', e.layer._holdenKey); });
@@ -1371,10 +1925,12 @@ function initMapLayers() {
     if ((e.layer === wxLayer || e.layer === satLayer) && loopTimer) stopLoop();   // the loop's frames belong to the old set
     if (e.layer === wxLayer) { setMapPref('dmr_ovl_wx', on); if (on === '1') wxRefresh(true); wxChip(); loopUi(); }
     else if (e.layer === satLayer) { setMapPref('dmr_ovl_sat', on); if (on === '1') satSync(); loopUi(); }
-    else if (e.layer === pinLayer) setMapPref('dmr_ovl_pins', on);
+    else if (e.layer === pinLayer) { setMapPref('dmr_ovl_pins', on); drawPicked(); }
+    else if (e.layer === repLayer) { setMapPref('dmr_ovl_reps', on); if (on === '1') drawSites(); drawPicked(); }
     else if (e.layer === aprsLayer) { setMapPref('dmr_ovl_aprs', on); if (on === '1' && !aprsBusy) aprsPoll(); amRenderStations(); }
     else if (e.layer === amLayer) amOnLayer(on === '1');
     else if (e.layer === amTrkLayer) amOnTrkLayer(on === '1');
+    syncLayerTicks(); drawKey();       // the buttons above the map and the ticks in View, whoever switched it
   });
   if (mapObj.hasLayer(wxLayer)) wxRefresh(true);
   mapObj.on('moveend', wxChip);      // "Radar: none here" follows the view (US-only mosaic, see RADAR_BOX)
@@ -1382,7 +1938,7 @@ function initMapLayers() {
   const LoopCtl = L.Control.extend({
     options: { position: 'topleft' },
     onAdd: function () {
-      const d = L.DomUtil.create('div', 'amctl');
+      const d = L.DomUtil.create('div', 'amctl loopctl');
       d.innerHTML = '<div class="amrow"><button class="ambtn" id="loopBtn"></button>' +
                     '<span id="loopTxt" style="display:inline-block;min-width:7.5em"></span></div>';
       L.DomEvent.disableClickPropagation(d);
@@ -1394,6 +1950,9 @@ function initMapLayers() {
   $('loopBtn').addEventListener('click', () => { if (loopTimer) stopLoop(); else startLoop(); });
   setTimeout(loopUi, 0);         // after the script's consts (RADAR_BOX) exist
   amInitMap();
+  const Key = L.Control.extend({ options: { position: 'bottomright' }, onAdd: function () { const k = L.DomUtil.create('div', 'mapkey'); k.id = 'mapKey'; return k; } });
+  new Key().addTo(mapObj);
+  mapObj.on('moveend resize', placeNames);
 }
 
 const RADAR_TILES = 'https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png';
@@ -1482,6 +2041,7 @@ function wxChip() {
     tip = 'US NEXRAD radar mosaic (Lower 48 only, nothing over BC) from ' + hhmm(wxValid) + ', ' + fmtAge(a) + ' old' +
           (a > RADAR_OLD_S ? ' - older than 15 min, the radar feed may be behind' : '');
   }
+  if ($('radarGap')) tip += '\n' + $('radarGap').textContent;        // a low window has no room for that line
   if (el.textContent !== txt) el.textContent = txt;
   if (el.className !== cls) el.className = cls;
   if (el.title !== tip) el.title = tip;
@@ -1654,99 +2214,206 @@ function resolveLL(r){
   return repLL(r)||homeLL(r)||stateLL(r)||countryLL(r);
 }
 
+/* ---------- pins ----------
+   One pin per place. A pin stays the same marker while its place is on the list and is only restyled when it changed, so an open
+   popup is not shut by the next feed event (12-26: every event used to clear and redraw them all). A popup's text is built from
+   the newest rows whenever it opens or changes. */
+const PIN_VAR = { hs: '--hs', pnw: '--pnw', bm: '--bm', bctrbo: '--bctrbo', tgif: '--tgif', holden: '--holden', asl: '--asl', el: '--el', ysf: '--ysf' };
+const cssVar = n => (getComputedStyle(document.documentElement).getPropertyValue(n) || '').trim();
+const placeKey = ll => ll[0].toFixed(3) + ',' + ll[1].toFixed(3);
+let pinMks = {};                // place key -> {mk, g, look}
 function plotPins(list) {
   if (!mapShown) return;
   ensureMap();
   if (!mapObj) return;
-  pinLayer.clearLayers();      // pins live in their own layer so the layers control can hide them
-  repMks = [];
-  let mapped = 0, total = list.length;
+  let mapped = 0;
   const seen = {};
   list.forEach(r => {
     const p = resolveLL(r);
     if (!p) return;
     mapped++;
-    const key = p.ll[0].toFixed(3) + ',' + p.ll[1].toFixed(3);
+    const key = placeKey(p.ll);
     if (!seen[key]) seen[key] = { p, rows: [] };
     seen[key].rows.push(r);
   });
-  // Pin colours are the legend's own CSS variables (BC-TRBO pins were grey: it was missing from this list).
-  const css = getComputedStyle(document.documentElement), cv = (n, d) => (css.getPropertyValue(n) || '').trim() || d;
-  const PIN = { hs: cv('--hs', '#1084d0'), pnw: cv('--pnw', '#008000'), bm: cv('--bm', '#a06000'), bctrbo: cv('--bctrbo', '#8a4fc0'), tgif: cv('--tgif', '#00737a') };
-  const LIVE = cv('--live', '#c00000');
-  Object.values(seen).forEach(g => {
-    const live = g.rows.some(r => r.now);
-    const col = live ? LIVE : (PIN[g.rows[0].src] || '#808080');
-    const mk = L.circleMarker(g.p.ll, {
-      radius: live ? 8 : 6, color: '#000', weight: 1, fillColor: col, fillOpacity: (live || g.p.exact) ? 1 : 0.55
-    }).addTo(pinLayer);
+  Object.keys(pinMks).forEach(k => { if (!seen[k]) { pinDots.removeLayer(pinMks[k].mk); delete pinMks[k]; } });
+  Object.keys(seen).forEach(key => {
+    const g = seen[key], live = g.rows.some(r => r.now);
+    const look = { radius: live ? 9 : 7, color: '#000', weight: 1, fillColor: live ? cssVar('--live') : cssVar(PIN_VAR[g.rows[0].src] || '') || '#808080', fillOpacity: live || g.p.exact ? 1 : 0.55 };
+    let m = pinMks[key];
+    if (!m) {
+      m = pinMks[key] = { g, look: '', mk: L.circleMarker(g.p.ll, look) };
+      m.mk.bindPopup(() => pinMks[key] ? pinPopup(pinMks[key].g) : '', { maxWidth: 280 });
+      m.mk.addTo(pinDots);
+    }
+    m.g = g;
+    if (m.look !== JSON.stringify(look)) { m.look = JSON.stringify(look); m.mk.setRadius(look.radius); m.mk.setStyle(look); if (live && m.mk.bringToFront && mapObj.hasLayer(m.mk)) m.mk.bringToFront(); }
+    amPopupRefresh(m.mk);
     if (live && radarShown) {
-      const coordKey = g.p.ll[0].toFixed(4) + ',' + g.p.ll[1].toFixed(4);
       const nowTs = Date.now();
-      if (!lastPulseTime[coordKey] || nowTs - lastPulseTime[coordKey] > 4000) {
-        lastPulseTime[coordKey] = nowTs;
+      if (!lastPulseTime[key] || nowTs - lastPulseTime[key] > 4000) {
+        lastPulseTime[key] = nowTs;
         const halo = L.circle(g.p.ll, {
           radius: 100, color: '#30d080', fill: false, weight: 2, opacity: 0.8, interactive: false
         }).addTo(mapObj);
         pulsingCircles.push({ halo, radius: 100, maxRadius: 30000, step: 800 });
       }
     }
-    /* Per-station detail (2026-08-19, Christian's ask): dedupe by callsign keeping the
-       FRESHEST row, and show last-heard time + TG per station - same data svr/dmr's
-       pinPopup() already shows, minus its listen/log links (that machinery lives there). */
-    const byCall = {};
-    g.rows.forEach(r => {
-      const k = r.call || '?', a = rowAgeSec(r);
-      if (!byCall[k] || (a != null && (byCall[k].age == null || a < byCall[k].age))) byCall[k] = { r, age: a };
-    });
-    const ago = a => a == null ? '' : a < 60 ? Math.round(a) + 's ago' : a < 3600 ? Math.round(a / 60) + 'm ago' : (a / 3600).toFixed(1) + 'h ago';
-    const ents = Object.values(byCall).sort((x, y) => (x.age == null) - (y.age == null) || x.age - y.age);
-    const lines = ents.slice(0, 8).map(e => {
-      const r = e.r;
-      const tg = r.tg ? '<bdi>' + esc(r.tg) + '</bdi>' + (r.tgnum && String(r.tgnum) !== String(r.tg) ? ' (' + esc(r.tgnum) + ')' : '') : '?';   // HTML now, escaped here
-      const when = r.now ? '<span style="color:#c00000;font-weight:bold">&#9679; on air now</span>'
-                         : esc(r.t || '?') + (e.age != null ? ' <span style="color:#888">(' + ago(e.age) + ')</span>' : '');
-      return '<b><bdi>' + esc(r.call || '?') + '</bdi></b>' + (r.name ? ' <bdi>' + esc(r.name) + '</bdi>' : '') +
-             '<br><span style="color:#555">' + when + ' &middot; TG ' + tg + '</span>';
-    });
-    if (ents.length > 8) lines.push('<span style="color:#888">+' + (ents.length - 8) + ' more...</span>');
-    mk.bindPopup('<b><bdi>' + esc(g.p.place) + '</bdi></b>' + (g.p.exact ? '' : ' <span style="color:#888">(approx - ' + esc(g.p.via) + ')</span>') +
-                 '<div style="margin-top:2px">' + lines.join('<div style="border-top:1px solid #ddd;margin:3px 0"></div>') + '</div>', { maxWidth: 280 });
-    repMks.push(mk);
   });
-  $('mapStat').textContent = mapped + '/' + total + ' plotted';
+  setMapStat(list.length ? mapped + ' of ' + list.length + ' on the map' : '');
+  drawPicked();
+}
+/* Everybody heard at one place, each caller once with the newest call. */
+function pinPopup(g) {
+  const byCall = {};
+  g.rows.forEach(r => {
+    const k = r.call || '?', a = rowAgeSec(r);
+    if (!byCall[k] || (a != null && (byCall[k].age == null || a < byCall[k].age))) byCall[k] = { r, age: a };
+  });
+  const ents = Object.values(byCall).sort((x, y) => (x.age == null) - (y.age == null) || x.age - y.age);
+  const lines = ents.slice(0, 8).map(e => {
+    const r = e.r, when = r.now ? '<span style="color:#c00000;font-weight:bold">On the air now</span>' : esc(clock24(r.t) || '?') + (e.age != null ? ' (' + ago(e.age) + ')' : '');
+    return '<b>' + bdi(r.call || 'Unknown') + '</b>' + (r.name ? ' ' + bdi(r.name) : '') + '<br>' + when + (r.ch ? ', ' + bdi(r.ch) : '');
+  });
+  if (ents.length > 8) lines.push('+' + (ents.length - 8) + ' more');
+  return '<b>' + bdi(g.p.place) + '</b>' + (g.p.exact ? '' : ' (about here: only the ' + (g.p.via === 'state' ? 'state' : 'country') + ' is known)') +
+         '<div style="margin-top:2px">' + lines.join('<div style="border-top:1px solid #bbb;margin:4px 0"></div>') + '</div>';
+}
+/* PNWDigital's repeater sites, from the same table that places the talkers (PNWREP). Off unless asked for. A square is
+   where a repeater stands; it does not say that it is on the air. */
+let sites = null;
+function drawSites() {
+  if (sites) return;
+  sites = {};
+  PNWREP.forEach(r => { const k = placeKey(r.ll); if (!sites[k]) sites[k] = { ll: r.ll, name: r.site || r.city, city: r.city + ', ' + r.st, calls: [] }; if (sites[k].calls.indexOf(r.c) < 0) sites[k].calls.push(r.c); });
+  Object.keys(sites).forEach(k => {
+    const s = sites[k];
+    L.marker(s.ll, { icon: L.divIcon({ className: '', html: '<div class="repsq"></div>', iconSize: [15, 15], iconAnchor: [7, 7] }), keyboard: false, zIndexOffset: -500 })
+      .bindPopup('<b>' + esc(s.name) + '</b><br>' + esc(s.city) + '<br>PNWDigital repeater ' + esc(s.calls.join(', ')) + '<br>From a fixed list. It does not show if the repeater is working.', { maxWidth: 260 }).addTo(repLayer);
+  });
+}
+/* ---- names beside the pins, where there is room: the picked caller first, then who is on the air, then the newest, then the
+   repeater sites. A name never lies over another name, a pin or the map's own buttons. ---- */
+let nameSig = '', nameCtx = null;
+function nameWidth(t) {
+  if (!nameCtx) { nameCtx = document.createElement('canvas').getContext('2d'); nameCtx.font = 'bold 15px Tahoma, sans-serif'; }
+  return Math.ceil(nameCtx.measureText(t).width) + 4;
+}
+function placeNames() {
+  if (!mapObj || !pinTop) return;
+  const size = mapObj.getSize(), box = mapObj.getContainer().getBoundingClientRect(), used = [], cand = [], out = [];
+  document.querySelectorAll('#mapEl .leaflet-control').forEach(c => { const r = c.getBoundingClientRect(); if (r.width) used.push([r.left - box.left, r.top - box.top, r.right - box.left, r.bottom - box.top]); });
+  const add = (ll, text, pri, cls) => {
+    const p = mapObj.latLngToContainerPoint(ll);
+    if (p.x < 0 || p.y < 0 || p.x > size.x || p.y > size.y) return;
+    cand.push({ ll, text, pri, cls, x: p.x, y: p.y });
+    used.push([p.x - 7, p.y - 7, p.x + 7, p.y + 7]);
+  };
+  const pk = pickedPlace();
+  if (mapObj.hasLayer(pinLayer)) Object.keys(pinMks).forEach(k => {
+    const g = pinMks[k].g, live = g.rows.find(r => r.now), own = pk && pk.key === k ? sel.row : null, r = own || live || g.rows[0];
+    const n = new Set(g.rows.map(x => x.call)).size;
+    if (r.call) add(g.p.ll, r.call + (r.now ? ', now' : '') + (n > 1 ? ' +' + (n - 1) : ''), own ? 0 : live ? 1 : 2, r.now ? ' live' : '');
+  });
+  if (sites && mapObj.hasLayer(repLayer)) Object.keys(sites).forEach(k => add(sites[k].ll, sites[k].name, 3, ''));
+  cand.sort((a, b) => a.pri - b.pri);
+  const free = b => b[0] >= 0 && b[1] >= 0 && b[2] <= size.x && b[3] <= size.y && !used.some(u => b[0] < u[2] && b[2] > u[0] && b[1] < u[3] && b[3] > u[1]);
+  cand.forEach(c => {
+    if (out.length >= 60) return;
+    const w = nameWidth(c.text), gap = c.pri === 0 ? 20 : 12;
+    for (const lt of [false, true]) {
+      const b = lt ? [c.x - gap - w, c.y - 10, c.x - gap, c.y + 10] : [c.x + gap, c.y - 10, c.x + gap + w, c.y + 10];
+      if (!free(b)) continue;
+      used.push(b); out.push({ c, lt, gap }); return;
+    }
+  });
+  const sig = JSON.stringify([out.map(o => [o.c.ll, o.c.text, o.c.cls, o.lt, o.gap]), pk && [pk.key, pk.live]]);
+  if (sig === nameSig) return;
+  nameSig = sig;
+  pinTop.clearLayers();
+  if (pk) {                             // the ring on the picked caller: white under it, so it shows on any map
+    const ring = (color, weight) => L.circleMarker(pk.ll, { radius: 15, color, weight, fill: false, interactive: false }).addTo(pinTop);
+    ring('#ffffff', 7); ring(pk.live ? cssVar('--live') : '#000080', 3);
+  }
+  out.forEach(o => L.marker(o.c.ll, { interactive: false, keyboard: false, zIndexOffset: 2000,
+    icon: L.divIcon({ className: '', iconSize: [0, 0], html: '<div class="pinlbl' + (o.lt ? ' lt' : '') + o.c.cls + '" style="margin:0 ' + o.gap + 'px">' + esc(o.c.text) + '</div>' }) }).addTo(pinTop));
+}
+function pickedPlace() {
+  const p = sel && resolveLL(sel.row);
+  return p ? { ll: p.ll, key: placeKey(p.ll), live: sel.row.now } : null;
+}
+/* The small key in the corner: only what is on the map now, and only the first line on a small map. */
+function drawKey() {
+  const k = $('mapKey');
+  if (!k) return;
+  const L1 = (c, t) => '<div><i' + c + '></i>' + t + '</div>', pins = mapObj.hasLayer(pinLayer), roomy = !$('mapEl').classList.contains('small');
+  let h = pins ? L1(' style="background:var(--live)"', '<span><b>Red</b> talking now</span>') : '';
+  if (pins && roomy) {
+    if (pickedPlace()) h += L1(' class="pick"', 'Picked caller');
+    const nets = {};
+    Object.keys(pinMks).forEach(x => { const g = pinMks[x].g; if (!g.rows.some(r => r.now)) nets[g.rows[0].src] = 1; });
+    Object.keys(PIN_VAR).forEach(n => { if (nets[n]) h += L1(' style="background:var(' + PIN_VAR[n] + ')"', NET_NAME[n]); });
+  }
+  if (mapObj.hasLayer(repLayer) && (roomy || !pins)) h += L1(' class="site"', 'Repeater');
+  if (roomy && aprsLayer && mapObj.hasLayer(aprsLayer) && Object.keys(aprsFixes).length) h += L1(' class="aprs"', 'Dad &amp; me (APRS)');
+  if (k._h !== h) { k._h = h; k.innerHTML = h; k.style.display = h ? '' : 'none'; }
+}
+function drawPicked() { if (!mapObj || !pinTop) return; drawKey(); placeNames(); }
+/* Fit: every talker whose place is really known. One heard only as "Japan" would show the whole world, so those count only
+   when there is nobody else. With the talkers off it fits the repeater sites. */
+function fitPins() {
+  if (!mapObj) return setMapStat('The map is still loading. Try again in a moment.');
+  const pins = Object.keys(pinMks).map(k => pinMks[k].g.p), exact = pins.filter(p => p.exact);
+  let pts = (exact.length ? exact : pins).map(p => p.ll);
+  if (sites && mapObj.hasLayer(repLayer) && (!mapObj.hasLayer(pinLayer) || !pts.length)) pts = Object.keys(sites).map(k => sites[k].ll);
+  if (!pts.length) return setMapStat('Nobody on the map to fit');
+  const b = L.latLngBounds(pts), z = mapObj.getSize(), small = $('mapEl').classList.contains('small');
+  if (b.getNorthEast().equals(b.getSouthWest())) mapObj.setView(b.getCenter(), 9);
+  else mapObj.fitBounds(b, { maxZoom: 10, paddingTopLeft: [small ? 20 : 60, Math.min(small ? 84 : 126, Math.round(z.y * 0.45))], paddingBottomRight: small ? [40, Math.min(66, Math.round(z.y * 0.3))] : [110, 40] });
 }
 
-/* Center + highlight one station on the map by callsign (2026-08-22). Driven by:
-   (a) clicking a table row, (b) the `map <call>` chat command in the MAIN PTT window,
-   which hands the callsign across via a shared-origin localStorage key we poll below. */
+/* ---------- finding somebody on the map ----------
+   locateRow: this very call, where it was made (Show on map, a double click, Enter). locateOnMap: the newest call of a
+   callsign, for `map <call>` in the main window (dmr_map_locate). peek: a single click only moves the map when the caller is
+   outside it. */
+function peek(r) {
+  if (!mapObj || !mapVisible()) return;
+  const p = resolveLL(r);
+  if (!p) setMapStat((r.call || 'Unknown') + ': place not known');
+  else if (!mapObj.getBounds().contains(p.ll)) mapObj.panTo(p.ll);
+}
+function locateRow(r) {
+  const call = r.call || 'this call';
+  showMapFor(call);          // shows a hidden map; says so when the window is too narrow for it
+  // The answer to somebody picked goes in their panel: the line under the map is rewritten by every feed event.
+  const no = t => { setMapStat(t); if (sel && sel.row === r) sayNote(t); };
+  if (!mapObj) return no('The map is still loading. Try again in a moment.');
+  // Locating someone shows the layer they're on, even if it was switched off in the layers control.
+  if (pinLayer && !mapObj.hasLayer(pinLayer)) mapObj.addLayer(pinLayer);
+  // A live APRS fix is where they actually ARE; the tiers below only know a repeater or home city.
+  const af = r.call ? aprsFixFor(r.call) : null;
+  if (af) {
+    if (aprsLayer && !mapObj.hasLayer(aprsLayer)) mapObj.addLayer(aprsLayer);
+    mapObj.setView([af.lat, af.lon], 11, { animate: true });
+    af.mk.openPopup(); $('cNote').dataset.said = '';
+    return setMapStat('Found ' + af.call + ' (APRS)');
+  }
+  const pt = resolveLL(r);
+  if (!pt) return no('No known place for ' + call + '.');
+  mapObj.setView(pt.ll, pt.exact ? 11 : 6, { animate: true });
+  const m = pinMks[placeKey(pt.ll)];
+  if (m) m.mk.openPopup();
+  $('cNote').dataset.said = '';
+  setMapStat('Found ' + call + (pt.exact ? '' : ', about here'));
+}
 function locateOnMap(rawCall) {
   const call = String(rawCall || '').toUpperCase().replace(/[^A-Z0-9\-]/g, '');
   if (!call) return;
-  showMapFor(call);          // shows a hidden map; says so when the window is too narrow for it
-  // Locating someone shows the layer they're on, even if it was switched off in the layers control.
-  if (mapObj && pinLayer && !mapObj.hasLayer(pinLayer)) mapObj.addLayer(pinLayer);
-  if (mapObj && aprsLayer && !mapObj.hasLayer(aprsLayer) && aprsFixFor(call)) mapObj.addLayer(aprsLayer);
-  // A live APRS fix is where they actually ARE; the DMR tiers below only know a repeater or home city.
-  const af = aprsFixFor(call);
-  if (af && mapObj) {
-    mapObj.setView([af.lat, af.lon], 11, { animate: true });
-    af.mk.openPopup();
-    if ($('mapStat')) $('mapStat').textContent = 'Located ' + af.call + ' (APRS)';
-    return;
-  }
   // rows is age-sorted (rebuild), so the first match is the freshest sighting.
   const r = rows.find(x => (x.call || '').toUpperCase() === call);
-  if (!r) { if ($('mapStat')) $('mapStat').textContent = call + ' \u2014 not heard recently'; return; }
-  const pt = resolveLL(r);
-  if (!pt) { if ($('mapStat')) $('mapStat').textContent = call + ' \u2014 no mappable location'; return; }
-  if (mapObj) {
-    mapObj.setView(pt.ll, 12, { animate: true });
-    const key = pt.ll[0].toFixed(3) + ',' + pt.ll[1].toFixed(3);
-    const mk = repMks.find(m => { const ll = m.getLatLng(); return ll.lat.toFixed(3) + ',' + ll.lng.toFixed(3) === key; });
-    if (mk) mk.openPopup();
-  }
-  if ($('mapStat')) $('mapStat').textContent = 'Located ' + call + (pt.exact ? '' : ' (approx)');
+  if (r || aprsFixFor(call)) return locateRow(r || { call });
+  showMapFor(call);
+  setMapStat(call + ': not heard lately');
 }
 
 /* Cross-window locate: the main PTT window writes {call,ts} here; we act on a fresh one.
@@ -1763,6 +2430,7 @@ function pollShared() {
     const _nn = localStorage.getItem('dmr_night') === '1';
     if (_nn !== document.documentElement.classList.contains('night')) document.documentElement.classList.toggle('night', _nn);
   } catch (e) {}
+  try { readCalls(); } catch (e) {}
   // Tracked list / APRS age / one-shot map commands from the main window (or the other map window).
   // Its own try, and BEFORE the locate check, whose early return would otherwise skip it.
   try { amPollStorage(); } catch (e) {}
@@ -1784,7 +2452,7 @@ window.addEventListener('storage', e => { if (e.key !== 'dmr_monitor_alive') pol
    registered home city, so Dad showed at Corbett while on the road. aprs-pos on .151 (behind the
    Funnel at /aprspos) returns the freshest fix under 12 h per call from aprs.fi, with the WX
    beacon and other fixed stations already filtered out; the aprs.fi key never leaves the server.
-   Own layer, so plotPins() clearing repMks never touches these. Polled every 2 min, only while
+   Own layer, so plotPins() never touches these. Polled every 2 min, only while
    the map exists, is shown and the window is visible. Any failure is silent and leaves the last
    good markers; ages are recomputed from `ts` so a stale marker still reads honestly, and
    anything past 12 h is dropped client-side too. */
@@ -1855,7 +2523,7 @@ async function aprsPoll() {
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000);
   try {
     const r = await fetch(APRS_URL, { cache: 'no-store', signal: ctl.signal });
-    if (r.ok) { const d = await r.json(); if (Array.isArray(d)) { aprsDraw(d); try { render(); } catch (e) {} } }   // re-place DMR pins on the fresh APRS fix
+    if (r.ok) { const d = await r.json(); if (Array.isArray(d)) { aprsDraw(d); try { safeRender(); } catch (e) {} } }   // re-place DMR pins on the fresh APRS fix
   } catch (e) { /* endpoint down or unreachable: keep the last markers, try again next cycle */ }
   finally { clearTimeout(t); aprsBusy = false; }
 }
@@ -2393,7 +3061,7 @@ function amInitControl() {
     onAdd: function () {
       const d = L.DomUtil.create('div', 'amctl');
       d.innerHTML =
-        '<div class="amrow"><span title="All APRS stations layer: show stations heard within...">APRS</span>' +
+        '<div class="amrow"><span class="amname" title="All APRS stations layer: show stations heard within...">APRS</span>' +
         '<select id="amAge" title="Show APRS stations heard within...">' +
         AM_AGES.map(a => '<option value="' + a + '">' + AM_AGE_LBL[a] + '</option>').join('') + '<option value="0">Off</option></select>' +
         '<button class="ambtn" id="amTrkBtn" data-amact="panel" title="Track any APRS station on this PC">Track</button></div>' +
@@ -2498,7 +3166,7 @@ function amStatUpdate() {
   const parts = [];
   let bad = false;
   if (mapObj && amLayer && mapObj.hasLayer(amLayer)) {
-    if (amErr) { parts.push('APRS: server unreachable'); bad = true; }
+    if (amErr) { parts.push('APRS cannot be reached'); bad = true; }
     else if (amLastOk) {
       parts.push('APRS ' + Object.keys(amSta).length + (amLastTrunc ? '+' : '') + ' · ' + (AM_AGE_LBL[amMaxAge()] || ''));
       if (!amFeed.ok) { parts.push(amFeed.age != null ? 'feed down ' + Math.max(1, Math.round(amFeed.age / 60)) + ' min' : 'feed not connected'); bad = true; }
@@ -2595,64 +3263,61 @@ onAuthStateChanged(auth, u => { if (u && mapObj) { amKick(true); amTrkKick(); } 
    measured px first means the drag moves exactly one boundary, like a real CAD console.
    The table's width is then tracked explicitly so .tblwrap's overflow-x can scroll when
    the total is wider than the pane - that is what makes real "compress to taste" work. */
-let resetColumnWidths = null;   // set below; View > Reset layout calls it
+let resetColumnWidths = null, fitColumns = null;   // set below; View > Reset layout and the column switches call them
 (function initColResize() {
-  const KEY = 'dmrmonitor_colw';
+  // 12-26: a new key, by column name. The old dmrmonitor_colw was a plain list for eight other columns.
+  const KEY = 'dmrmonitor_colw2';
   const tbl = document.querySelector('table.cad');
   const ths = Array.prototype.slice.call(document.querySelectorAll('table.cad thead th'));
   if (!tbl || !ths.length) return;
-  /* The header's own inline widths (20px / 70px / ... / 25% / 20% / 20% / 55px), read before any saved
-     widths are applied. A reset puts THESE back. It used to blank them (style.width = ''), which left
-     table-layout:fixed splitting the table into 8 equal columns (a 79 px dot column) until a reload. */
+  /* The header's own inline widths, read before any saved widths are applied. A reset puts THESE back; blanking them left
+     table-layout:fixed splitting the table into equal columns until a reload. */
   const DFLT = ths.map(t => t.style.width);
+  const NEWCOL = { rep: 130, net: 70 };        // px for a column switched on after the others were sized by hand
+  const shown = t => getComputedStyle(t).display !== 'none';
+  let sized = null;                            // {column: px} once he has sized one, else null
 
-  function persist() {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(ths.map(t => Math.round(t.getBoundingClientRect().width))));
-    } catch (e) {}
-  }
-  function applySaved() {
-    let saved = null;
-    try { saved = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-    if (!Array.isArray(saved) || saved.length !== ths.length) return;
-    let total = 0;
-    ths.forEach((t, i) => {
-      const w = parseInt(saved[i], 10);
-      if (w > 0) { t.style.width = w + 'px'; total += w; }
-    });
-    if (total > 0) tbl.style.width = total + 'px';
+  function apply() {
+    ths.forEach((t, i) => { t.style.width = sized ? (sized[t.dataset.c] || NEWCOL[t.dataset.c] || 60) + 'px' : DFLT[i]; });
+    tbl.classList.toggle('sized', !!sized);
+    tbl.style.width = sized ? ths.filter(shown).reduce((a, t) => a + parseInt(t.style.width, 10), 0) + 'px' : '';
   }
   function resetAll() {
-    ths.forEach((t, i) => { t.style.width = DFLT[i]; });
-    tbl.style.width = '';
+    sized = null;
+    apply();
     try { localStorage.removeItem(KEY); } catch (e) {}
   }
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY)), o = {};
+    if (v && typeof v === 'object' && !Array.isArray(v)) ths.forEach(t => { const w = parseInt(v[t.dataset.c], 10); if (w >= 16 && w <= 2000) o[t.dataset.c] = w; });
+    if (Object.keys(o).length) sized = o;
+  } catch (e) {}
 
-  ths.forEach((th, i) => {
+  ths.forEach(th => {
     const grip = document.createElement('div');
     grip.className = 'colres';
-    grip.title = 'Drag to resize - double-click to reset all columns';
+    grip.title = 'Drag to resize. Double-click to reset all columns.';
     th.appendChild(grip);
 
     grip.addEventListener('mousedown', (e) => {
       e.preventDefault();
-      e.stopPropagation();                    // never let this reach the header/sort handlers
+      e.stopPropagation();
       /* Floor the pinned widths: a % column measures 0 when the pane is very narrow, and
          pinning it to literally 0px would leave it collapsed with no grip to drag back. */
-      const start = ths.map(t => Math.max(16, Math.round(t.getBoundingClientRect().width)));
-      ths.forEach((t, j) => { t.style.width = start[j] + 'px'; });
-      const total0 = start.reduce((a, b) => a + b, 0);
-      const x0 = e.clientX, w0 = start[i];
+      const now = Object.assign({}, sized);
+      ths.filter(shown).forEach(t => { now[t.dataset.c] = Math.max(16, Math.round(t.getBoundingClientRect().width)); });
+      const x0 = e.clientX, w0 = now[th.dataset.c];
+      let moved = false;
       const move = (ev) => {
-        const nw = Math.max(24, Math.round(w0 + (ev.clientX - x0)));   // 24px floor so a column can't vanish
-        th.style.width = nw + 'px';
-        tbl.style.width = Math.round(total0 - w0 + nw) + 'px';
+        moved = true;
+        now[th.dataset.c] = Math.max(24, Math.round(w0 + (ev.clientX - x0)));   // 24px floor so a column can't vanish
+        sized = now; apply();
       };
       const up = () => {
         document.removeEventListener('mousemove', move);
         document.removeEventListener('mouseup', up);
         document.body.style.cursor = '';
-        persist();
+        if (moved) try { localStorage.setItem(KEY, JSON.stringify(sized)); } catch (x) {}
       };
       document.addEventListener('mousemove', move);
       document.addEventListener('mouseup', up);
@@ -2663,7 +3328,17 @@ let resetColumnWidths = null;   // set below; View > Reset layout calls it
   });
 
   resetColumnWidths = resetAll;
-  applySaved();
+  fitColumns = apply;
+  apply();
+})();
+
+/* The buttons over the list start where he left them. */
+(function () {
+  let f = 'all';
+  if (!MAP_ONLY) try { f = localStorage.getItem(FILTER_KEY) || 'all'; } catch (e) {}
+  filtersReady = true;
+  setNetFilter(Object.keys(CHIPS).find(i => CHIPS[i] === f) || 'fAll');
+  fitText();
 })();
 
 /* First paint: the board says "Connecting to the feed..." straight away instead of sitting blank until

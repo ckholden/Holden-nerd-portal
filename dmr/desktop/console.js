@@ -47,18 +47,20 @@
     '.con2 .list .it{padding:4px 7px}#conLog table{width:100%;border-collapse:collapse;user-select:text}#conLog td,#conLog th{padding:4px 8px;text-align:left;white-space:nowrap}#conLog td{border-bottom:1px solid var(--rowline)}#conLog th{position:sticky;top:0;background:var(--face);border:1px solid;border-color:var(--hi) var(--shadow) var(--shadow) var(--hi)}#conLog tr.live td{background:var(--sel);color:#fff;font-weight:bold}#conLog p{margin:0;padding:10px;color:var(--hint)}',
     '#conCorbett:empty{display:none}.conhead{padding:4px 8px;font-weight:bold;background:#000080;color:#fff;flex:0 0 auto}#conRight{display:flex;flex-direction:column;gap:7px;min-height:0;min-width:0}#conRight>div:not(:empty){border:2px solid;border-color:var(--hi) var(--shadow) var(--shadow) var(--hi)}#conLink .rowf{gap:8px;padding:7px 8px}#conLink .rowf>span{min-width:0;flex:1 1 auto}.con2 #grizBtn{height:30px;font-weight:bold;padding:0 10px}#conPpl{flex:1;min-height:0;display:flex;flex-direction:column}#conPpl .in{flex:1;min-height:0;overflow-y:auto;padding:6px;display:flex}',
     '.con2 #leftStack{flex:1;max-width:none;min-width:0;gap:7px}#conPpl #leftStack{flex-direction:column}#conPeople #leftStack{flex-direction:row}.con2 #leftStack>.grp{flex:0 0 auto;max-height:none}#conPeople #leftStack>.grp{flex:1 1 0}.con2 #presence{min-height:32px}#conPpl #presence{max-height:130px}.con2 .fam .famrow{padding:4px 5px}.con2 .fam .famrow button{font-size:14px;padding:2px 7px}.con2 .dot.unk{font-size:8px}',
+    '#conFlt{display:flex;gap:4px;flex:0 0 auto;margin-bottom:5px}.con2 #conFlt button{padding:4px 12px;min-width:0}.con2 #conFlt button[aria-pressed=true]{background:#000080;color:#fff}.con2 #conFlt button.am:not([aria-pressed=true]){background:#ffb020;color:#000;font-weight:bold}#conTabs .tab.miss{color:#a04a00;font-weight:bold}.night #conTabs .tab.miss{color:#ffc246}',
+    '#conLog td:first-child,#conLog th:first-child{padding:2px 0 2px 5px;width:36px}.con2 #conLog .pl{min-width:0;width:30px;height:24px;padding:0;font-size:12px;line-height:1}#conLog td,#conLog th{padding-left:6px;padding-right:6px}#conLog td:nth-child(3){max-width:120px;overflow:hidden;text-overflow:ellipsis}#conLog td:nth-child(5){max-width:90px;overflow:hidden;text-overflow:ellipsis}#conLog td:nth-child(6){max-width:0;width:99%;overflow:hidden;text-overflow:ellipsis}.con2.night #conLog,.con2.night #conCh{color-scheme:dark}.con2.conwide #conLog{overflow-x:hidden}.con2.consmall #conClock div{display:none}.con2.consmall #conClock b{font-size:20px}#conLog tr.on td{background:#000080;color:#fff}#conLog tr.ms td{font-weight:bold}#conLcd.rep #conSay{color:#fff}#conRep{display:flex;align-items:center;gap:9px;margin-top:1px;max-width:340px;font-size:14px;line-height:17px;color:#a8f5bd}#conRep div{flex:1;height:6px;background:#1d3a24}#conRep[hidden]{display:none}#conRep i{display:block;height:100%;width:0;background:#5dff8a}',
     /* the key-up alert lies over the lower part: in the flow it would push the talk button down */
     '.con2 .window{position:relative}.con2 #kaBanner{position:absolute;left:8px;right:8px;bottom:78px;z-index:30;margin:0;box-shadow:0 0 0 2px #000}.con2 #conBar .tool.am{border-color:#ffb020 #a06000 #a06000 #ffb020}.con2 #conBar .tool.am svg{color:#c47800}.night #conBar .tool.am svg{color:#ffb020}',
     '.con2 .lamp{display:inline-block;flex:0 0 auto;width:13px;height:13px;margin-right:6px;border:1px solid #000;border-radius:50%;background:#3b3b3b;vertical-align:-2px}.con2 .on.am>.lamp{background:#ffb020;box-shadow:0 0 7px #ffb020}.con2 .statusbar{align-items:stretch}.con2 .statusbar .vu{width:120px;height:auto;margin:0!important;flex:0 0 auto}.con2 .vu::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 8px,#000 8px 10px)}',
     /* a wide window shows the messages beside the log; a small one is one column, with the people in a tab */
-    '.con2.conwide #conTabs [data-c=cmd]{display:none}.con2.conwide #conMsg{display:flex!important}.con2:not(.consmall) #conTabs [data-c=people]{display:none}.con2.consmall .window .body{grid-template-columns:minmax(0,1fr)}.con2.consmall #conBar,.con2.consmall #conLcd{grid-column:1}.con2.consmall #conRight{display:none}.con2.consmall #consoleGrid{grid-template-columns:repeat(3,minmax(0,1fr))!important}',
+    '.con2.conwide #conTabs [data-c=cmd]{display:none}.con2.conwide #conMsg{display:flex!important;flex:0 1 34%!important}.con2:not(.consmall) #conTabs [data-c=people]{display:none}.con2.consmall .window .body{grid-template-columns:minmax(0,1fr)}.con2.consmall #conBar,.con2.consmall #conLcd{grid-column:1}.con2.consmall #conRight{display:none}.con2.consmall #consoleGrid{grid-template-columns:repeat(3,minmax(0,1fr))!important}',
     '.con2.continy #consoleGrid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.con2.continy #conBar .opt,.con2.continy #conClock div,.con2.continy #conSay{display:none}.con2.continy #conClock b{font-size:18px}.con2.continy.hasphone #conClock{display:none}.con2 #phoneBack{background:#ffb020;color:#000}.con2 .acts [hidden]{display:none}.onphone #spkRow button{opacity:.5}.con2.continy #conLcd .acts{width:164px}.con2.continy #conLcd #rx.on{font-size:15px}.con2.conlow .window .body{gap:4px 8px;padding:4px 8px 2px}.con2.conlow #conLcd{height:72px}.con2.conlow #conLcd #aslLinks{max-height:17px}.con2.conlow #conCh{padding:4px;max-height:148px}.con2.conlow #consoleGrid{gap:4px!important}.con2.conlow #conPages{padding:5px}'
   ].join('\n'); document.head.appendChild(css);
 
   /* ---- move the panels ---- */
   var body = document.querySelector('.window .body'), oldL = body.querySelector('.left'), oldR = body.querySelector('.right'), hid = el('div'); hid.hidden = true;
   ['grizBtn', 'netHolden', 'leftStack', 'chatBox', 'tgsearch'].forEach($);      // found now: they move before the new boxes are in the page
-  var I = { home: 'M12 2 1 12h3v10h6v-7h4v7h6V12h3z', link: 'M9 7H6a5 5 0 0 0 0 10h3v-3H6a2 2 0 0 1 0-4h3zm6 0h3a5 5 0 0 1 0 10h-3v-3h3a2 2 0 0 0 0-4h-3zM8 10.5h8v3H8z', find: 'M10 2a8 8 0 1 0 4.9 14.3L20.6 22 22 20.6l-5.7-5.7A8 8 0 0 0 10 2zm0 3a5 5 0 1 1 0 10 5 5 0 0 1 0-10z', map: 'M9 3 2 6v15l7-3 6 3 7-3V3l-7 3zm1 3.2 4 2v9.6l-4-2z', phone: 'M6.6 2 3 4.2c-.8 5 1.6 9.600 4.800 12.800S15.600 21.800 20.600 21l2-3.700-5-3.300-2.700 2.200c-2.700-1.200-5-3.500-6.200-6.200l2.200-2.700z' };
+  var I = { replay: 'M12 5V1L6 6l6 5V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z', home: 'M12 2 1 12h3v10h6v-7h4v7h6V12h3z', link: 'M9 7H6a5 5 0 0 0 0 10h3v-3H6a2 2 0 0 1 0-4h3zm6 0h3a5 5 0 0 1 0 10h-3v-3h3a2 2 0 0 0 0-4h-3zM8 10.5h8v3H8z', find: 'M10 2a8 8 0 1 0 4.9 14.3L20.6 22 22 20.6l-5.7-5.7A8 8 0 0 0 10 2zm0 3a5 5 0 1 1 0 10 5 5 0 0 1 0-10z', map: 'M9 3 2 6v15l7-3 6 3 7-3V3l-7 3zm1 3.2 4 2v9.6l-4-2z', phone: 'M6.6 2 3 4.2c-.8 5 1.6 9.600 4.800 12.800S15.600 21.800 20.600 21l2-3.700-5-3.300-2.700 2.200c-2.700-1.200-5-3.500-6.200-6.200l2.200-2.700z' };
   function tool(k, text, tip, f, cls) { var b = el('button', 'tool' + (cls || '')); b.type = 'button'; b.title = tip; b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + I[k] + '"/></svg>'; b.appendChild(el('span', '', text)); b.onclick = function () { this.blur(); f(); }; return b; }
 
   var bar = el('div'); bar.id = 'conBar'; bar.appendChild($('ptt'));                  // the page's own talk button, moved: there is only one
@@ -66,12 +68,13 @@
   var links = tool('link', 'Links', 'Link repeaters', function () { $('grizBtn').click(); }); links.id = 'conGriz'; bar.appendChild(links);
   bar.appendChild(tool('find', 'Find', 'Find a channel or node', function () { show('find', true); $('tgsearch').focus(); }));
   bar.appendChild(tool('map', 'Heard', 'Last heard and the map, in their own window', function () { document.querySelector('.mi[data-a=monitor]').click(); }, ' opt'));
+  var C = window.DmrCalls, rep = tool('replay', 'Replay', 'Hear the last call again', function () { var l = C.last(); if (C.playing()) C.stop(); else if (l) C.play(l.id); }); rep.id = 'conReplay'; bar.appendChild(rep);
   var phone = tool('phone', 'Phone', 'Open Holden Phone. The radio holds until you are back.', function () { dmrPhone.go(); }); phone.id = 'conPhone'; phone.style.display = 'none'; bar.appendChild(phone);
   $('spkRow').style.marginTop = ''; bar.appendChild($('spkRow'));
   var clk = el('div'), clkT = el('b'), clkD = el('div'); clk.id = 'conClock'; clk.appendChild(clkT); clk.appendChild(clkD); bar.appendChild(clk);
 
   var lcd = el('div'), lm = el('div', 'main'), r1 = el('div', 'r1'), name = el('span'), out = el('div'), say = el('div'), acts = el('div', 'acts'); lcd.id = 'conLcd'; name.id = 'conName'; out.id = 'conOut'; say.id = 'conSay'; out.setAttribute('role', 'status');
-  r1.appendChild(name); r1.appendChild($('rx')); lm.appendChild(r1); lm.appendChild(out); lm.appendChild($('ptthint')); lm.appendChild($('aslLinks')); lm.appendChild($('patchBanner'));
+  r1.appendChild(name); r1.appendChild($('rx')); lm.appendChild(r1); var rbar = el('div'), rfill = el('i'); var rtime = el('span'), rtrack = el('div'); rbar.id = 'conRep'; rbar.hidden = true; rbar.setAttribute('aria-hidden', 'true'); rtrack.appendChild(rfill); rbar.appendChild(rtrack); rbar.appendChild(rtime); lm.appendChild(out); lm.appendChild(rbar); lm.appendChild($('ptthint')); lm.appendChild($('aslLinks')); lm.appendChild($('patchBanner'));
   $('disconnectBtn').style.cssText = $('netBtn').style.cssText = ''; acts.appendChild($('disconnectBtn')); acts.appendChild($('netBtn')); $('phoneBack').style.cssText = ''; acts.appendChild($('phoneBack')); lcd.appendChild(lm); lcd.appendChild(say); lcd.appendChild(acts);
 
   var ch = el('div'), cfg = $('consoleGrid').nextElementSibling; ch.id = 'conCh'; ch.appendChild($('consoleGrid')); hid.appendChild(cfg);
@@ -80,7 +83,9 @@
   [['log', 'Call log'], ['find', 'Find'], ['people', 'People'], ['cmd', 'Messages']].forEach(function (d) { var t = el('div', 'tab', d[1]); t.dataset.c = d[0]; t.tabIndex = 0; t.setAttribute('role', 'tab'); t.onclick = function () { show(d[0], true); }; t.onkeydown = function (e) { if (e.key === 'Enter') show(d[0], true); }; tabs.appendChild(t); P[d[0]] = el('div'); pages.appendChild(P[d[0]]); });
   P.people.id = 'conPeople'; P.cmd.id = 'conMsg'; P.cmd.appendChild($('chatBox'));
   P.find.appendChild(oldL.querySelector('.netrow')); P.find.appendChild($('tgsearch')); P.find.appendChild($('tglist'));
-  var log = el('div', 'list sunken'), tbl = el('table'), hd = el('tr'), tb = el('tbody'), empty = el('p', '', 'Calls on your channel show here as they happen.'); log.id = 'conLog'; ['Time', 'Channel', 'Call', 'Name', 'Town', 'Length'].forEach(function (h) { hd.appendChild(el('th', '', h)); });
+  var log = el('div', 'list sunken'), tbl = el('table'), hd = el('tr'), tb = el('tbody'), empty = el('p'), flt = el('div'), F = {}; log.id = 'conLog'; flt.id = 'conFlt';
+  [['all', 'All'], ['fam', 'HOLDEN'], ['miss', 'Missed']].forEach(function (d) { var b = el('button', '', d[1]); b.type = 'button'; b.onclick = function () { pick(d[0]); }; F[d[0]] = b; flt.appendChild(b); }); P.log.appendChild(flt);
+  ['', 'Time', 'Channel', 'Call', 'Name', 'Town', 'Length'].forEach(function (h) { hd.appendChild(el('th', '', h)); });
   var th = el('thead'); th.appendChild(hd); tbl.appendChild(th); tbl.appendChild(tb); log.appendChild(tbl); log.appendChild(empty); P.log.appendChild(log); work.appendChild(tabs); work.appendChild(pages);
 
   var right = el('div'), link = el('div'), lr = el('div', 'rowf'), lt = el('span'), ppl = el('div'), corb = el('div'), pin = el('div', 'in'); right.id = 'conRight'; link.id = 'conLink'; ppl.id = 'conPpl'; link.style.display = 'none'; corb.id = 'conCorbett';
@@ -111,11 +116,12 @@
     var num = $('sTg').textContent, net = $('sNet').textContent, up = /\bok\b/.test($('cdot').className), node = /^(Node|Reflector) \d/.test(num), none = /^(Not |TG -|-)/.test(num) || num === 'TG 4000' || num === 'TG 0', asl = /^AllStar/i.test(net), n = now(), dis = $('ptt').disabled, ph = false, has = false, tx = $('ptt').classList.contains('tx'), rx = $('rx').classList.contains('on'), h = n.heard;
     try { ph = dmrPhone.on(); has = dmrPhone.has(); } catch (e) {}
     phone.style.display = has ? '' : 'none'; phone.classList.toggle('am', ph); root.classList.toggle('hasphone', has);
-    set(name, none ? 'No channel' : short()); name.title = $('curTgName').textContent;
+    var rp = C.playing(); set(name, rp ? 'REPLAY' : none ? 'No channel' : short()); name.title = $('curTgName').textContent;
     var o = !up ? 'Not online' : none ? 'Pick a channel' : (dis ? 'Listen only, on ' : asl ? 'Your voice goes to this node and all it is linked to: ' : 'Your voice goes to ') + (node ? (asl ? '' : (/^R/.test(num) ? 'this reflector: ' : 'this node: ')) + num : net + ' ' + num);
-    set(out, o); lcd.classList.toggle('held', $('ptthint').classList.contains('held')); out.classList.toggle('am', up && node);
-    $('rx').classList.toggle('idle', !rx); var last = h ? 'Last: ' + h.w + (h.n ? ' ' + h.n : '') + ', ' + clock(new Date(h.t)) : ''; if ($('rx').dataset.last !== last) $('rx').dataset.last = last;
-    set(say, tx ? 'TALKING' : ph ? 'ON THE PHONE' : rx ? 'RECEIVING' : !up ? 'NOT READY' : none ? '' : lcd.classList.contains('held') ? 'WAIT' : dis ? 'LISTENING' : 'READY'); lcd.classList.toggle('tx', tx); lcd.classList.toggle('rx', rx && !tx && !ph); lcd.classList.toggle('warn', !tx && (!rx || ph) && (!up || lcd.classList.contains('held')));
+    if (rp) { o = (rp.wait && !rp.row.n ? 'Getting the recording. ' : 'Playing. ') + 'Press Stop to end it.'; rfill.style.width = Math.min(100, rp.at / rp.len * 100) + '%'; set(rtime, mmss(rp.at) + ' of ' + mmss(rp.len)); } rbar.hidden = !rp; lcd.classList.toggle('rep', !!rp);
+    set(out, o); lcd.classList.toggle('held', $('ptthint').classList.contains('held')); out.classList.toggle('am', up && node && !rp);
+    $('rx').classList.toggle('idle', !rx); var last = h ? 'Last: ' + h.w + (h.n ? ' ' + h.n : '') + ', ' + when(h.t) : ''; if (rp) last = (rp.row.me ? 'You' : (rp.row.call || 'Unknown') + (rp.row.name ? ' ' + rp.row.name : '')) + ', ' + rp.row.ch + ', ' + when(rp.row.t); if ($('rx').dataset.last !== last) $('rx').dataset.last = last;
+    set(say, tx ? 'TALKING' : ph ? 'ON THE PHONE' : rx ? 'RECEIVING' : rp ? 'PLAYING' : !up ? 'NOT READY' : none ? '' : lcd.classList.contains('held') ? 'WAIT' : dis ? 'LISTENING' : 'READY'); lcd.classList.toggle('tx', tx); lcd.classList.toggle('rx', rx && !tx && !ph); lcd.classList.toggle('warn', !tx && (!rx || ph) && (!up || lcd.classList.contains('held')));
     home.style.display = $('netHolden').style.display; home.disabled = /^HOLDEN/i.test(net) && num === 'TG 33611';
     var g = $('grizBtn').style.display === 'none'; links.style.display = g ? 'none' : ''; link.style.display = g ? 'none' : ''; var held = false; try { held = !!(window.HoldenGriz && HoldenGriz.linked && HoldenGriz.linked()); } catch (e) {}
     /* closing the link card gives the keyboard back to the button he can see */
@@ -124,18 +130,38 @@
     lt.className = held ? 'on am' : ''; if (lt.lastChild.data !== (held ? 'Repeaters linked' : 'Open to check')) lt.lastChild.data = held ? 'Repeaters linked' : 'Open to check';
   }
   ['curTgName', 'sTg', 'sNet', 'cdot', 'ptt', 'netHolden', 'grizBtn', 'miPhone', 'phoneBack'].forEach(function (i) { see($(i), paint); }); see($('ptthint'), paint); setInterval(paint, 5000);
-  function tick() { var d = new Date(); set(clkT, d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit' }).replace(/ [AP]M$/i, '')); set(clkD, d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).replace(/,/g, '') + '   ' + d.toISOString().slice(11, 16) + ' UTC'); }
+  function tick() { var d = new Date(); set(clkT, d.toLocaleTimeString('en-US', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit' })); set(clkD, d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).replace(/,/g, '') + '   ' + d.toISOString().slice(11, 16) + ' UTC'); }
   tick(); setInterval(tick, 1000);
 
-  /* ---- call log: each over heard here, and his own ---- */
-  var live = null;
-  function clock(d) { return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(/ [AP]M$/i, ''); }
-  function end(tail) { if (!live) return; var s = Math.max(1, Math.round((Date.now() - live.t - tail) / 1000)); live.row.className = ''; live.row.lastChild.textContent = Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); live = null; }
-  function start(key, call, who, town) { var r = el('tr', 'live'); [clock(new Date()), short(), call, who, town, 'now'].forEach(function (t) { r.appendChild(el('td', '', t)); }); empty.hidden = true; tb.insertBefore(r, tb.firstChild); while (tb.children.length > 200) tb.removeChild(tb.lastChild); live = { key: key, t: Date.now(), row: r }; }
-  function heard() { var on = $('rx').classList.contains('on'), m = /^(\S+)(?: \((.*)\))?$/.exec($('onair').textContent.trim()), q; paint();
-    if (!on) { if (live && live.key !== 'me') end(1600); return; } if (!m || m[1] === '-') return;
-    if (live && live.key === m[1]) return; q = m[1] + (m[2] ? ' - ' + m[2] : '') + ' - '; end(0); start(m[1], m[1], m[2] || '', $('rx').textContent.indexOf(q) === 0 ? $('rx').textContent.slice(q.length) : ''); }
-  see($('rx'), heard, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['class'] }); see($('onair'), heard);
-  see($('sTx'), function () { var on = $('sTx').textContent === 'TX'; if (on && !(live && live.key === 'me')) { end(0); start('me', 'You', '', ''); } else if (!on && live && live.key === 'me') end(0); });
+  /* ---- call log: calls.js keeps it, this draws it ---- */
+  var hmF = new Intl.DateTimeFormat('en-US', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }), wdF = new Intl.DateTimeFormat('en-US', { weekday: 'short' }), whens = {}, whenDay = '';      // made once: 400 new formatters per redraw would cut the sound
+  function when(t) { var n = new Date().toDateString(); if (n !== whenDay) { whenDay = n; whens = {}; } return whens[t] || (whens[t] = (new Date(t).toDateString() === n ? '' : wdF.format(t) + ' ') + hmF.format(t)); }
+  function mmss(s) { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); }
+  function fam(r) { return r.net === 'holden' || (r.net === 'tgif' && r.tg === 33611); }
+  var filt = 'all', repT = null, drawn = {};
+  function pick(f) { filt = f; if (f === 'miss') { C.seen(); C.pull(); } log.scrollTop = 0; drawLog(); }
+  function cell(tr, i, t) { var c = tr.children[i]; if (c.textContent !== t) c.textContent = t; }
+  function drawLog() {
+    var p = C.playing(), live = C.live(), miss = {}, n = C.missedCount(), list; C.missed().forEach(function (r) { miss[r.id] = 1; });
+    list = C.rows().filter(function (r) { return filt === 'all' || (filt === 'fam' ? fam(r) : r.sn || miss[r.id]); }).slice(0, 200);
+    for (var k in F) F[k].setAttribute('aria-pressed', String(k === filt)); set(F.miss, n ? 'Missed ' + n : 'Missed'); F.miss.classList.toggle('am', n > 0); F.miss.title = 'Calls on the HOLDEN channels that this app did not play for you, and you have not talked there since';
+    var tab = tabs.firstChild; set(tab, n ? 'Call log, ' + n + ' missed' : 'Call log'); tab.classList.toggle('miss', n > 0);
+    /* rows are kept and only changed where they differ: a button under the mouse must not be replaced */
+    var keep = {}; list.forEach(function (r, i) {
+      var tr = drawn[r.id]; keep[r.id] = 1;
+      if (!tr) { tr = drawn[r.id] = el('tr'); for (var q = 0; q < 7; q++) tr.appendChild(el('td')); var b = el('button', 'pl'); b.type = 'button'; tr.firstChild.appendChild(b);
+        b.onclick = function () { var x = C.playing(); if (x && x.id === r.id) C.stop(); else C.play(r.id); this.blur(); }; b.ondblclick = function (e) { e.stopPropagation(); };
+        tr.ondblclick = function () { if (r.tg) dmrGoto(r.net, r.tg); }; }
+      var on = !!(p && p.id === r.id), can = C.canReplay(r), b2 = tr.firstChild.firstChild, word = on ? 'Stop' : 'Play the call of ' + (r.me ? 'you' : r.call || 'an unknown caller') + ', ' + when(r.t);
+      b2.style.visibility = can || on ? '' : 'hidden'; set(b2, on ? '\u25A0' : '\u25B6'); if (b2.title !== word) { b2.title = word; b2.setAttribute('aria-label', word); }
+      cell(tr, 1, when(r.t)); cell(tr, 2, r.ch); var my = C.mine(r), tn = my ? '' : r.town; cell(tr, 3, my ? 'You' : r.call || (r.tg ? 'Unknown' : '')); cell(tr, 4, my ? '' : r.name); cell(tr, 5, tn); if (tr.children[5].title !== tn) tr.children[5].title = tn; cell(tr, 6, r === live ? 'now' : on ? 'playing' : r.s ? mmss(r.s) : '');
+      var cl = r === live ? 'live' : on ? 'on' : miss[r.id] ? 'ms' : ''; if (tr.className !== cl) tr.className = cl; var tip = r.tg ? 'Double-click to go to ' + r.ch : ''; if (tr.title !== tip) tr.title = tip;
+      if (tb.children[i] !== tr) tb.insertBefore(tr, tb.children[i] || null); });
+    for (var id in drawn) if (!keep[id]) { drawn[id].remove(); delete drawn[id]; }
+    empty.hidden = list.length > 0; set(empty, filt === 'miss' ? { ok: 'No missed calls on the HOLDEN channels.', off: 'None heard here. Calls while this app was closed are not listed.', wait: 'None heard here. The recordings cannot be reached right now, so calls while this app was closed may be missing.' }[C.known()] : 'Calls show here as they happen.');
+    var l = C.last(); rep.disabled = !p && !l; set(rep.lastChild, p ? 'Stop' : 'Replay'); rep.classList.toggle('am', !!p); rep.title = p ? 'Stop the replay' : l ? 'Hear the last call again: ' + (l.call || 'unknown') + ', ' + when(l.t) : 'No call to play yet';
+    if (p && !repT) repT = setInterval(paint, 250); else if (!p && repT) { clearInterval(repT); repT = null; } paint();
+  }
+  see($('rx'), paint); C.on(drawLog); drawLog();
   fit(); paint();
 })();
