@@ -12,7 +12,7 @@
     '.crb{display:inline-block;flex:0 0 auto;width:13px;height:13px;border:1px solid #000;border-radius:50%;background:#3b3b3b}.crb.rdy{background:#fff}.crb.wait,.crb.warn{background:#ffb020}.crb.ok{background:#2ee06f;box-shadow:0 0 6px #2ee06f}',
     '.crow{display:flex;align-items:center;gap:8px;padding:7px 8px;font-size:14px;line-height:1.25}.crow p{flex:1 1 auto;min-width:0;margin:0;overflow-wrap:anywhere}.window .crow button,#corbPop .crow button{flex:0 0 auto;width:76px;min-width:0;height:32px;padding:0;font-size:14px;font-weight:bold;border-width:2px}.window .crow button.on,#corbPop .crow button.on{background:var(--green);color:#fff}.window .crow button:disabled,#corbPop .crow button:disabled{background:var(--face);color:var(--hint);text-shadow:none}',
     '#corbPop{position:fixed;right:8px;bottom:32px;z-index:35;width:310px;box-shadow:3px 3px 0 rgba(0,0,0,.4)}html:not(.con2) #corbPop{right:auto;left:10px;width:252px}#corbPop .titlebar{height:24px;font-size:14px}#corbPop .tbtn{width:22px;height:19px}',
-    '.con2 #conBar #conCorb{width:112px;padding:1px 4px}#conCorb>span{display:flex;align-items:center;gap:5px;white-space:nowrap}#conCorb .crb{width:11px;height:11px}#conBar.cslim #conCorb{width:66px}#conBar.cslim #conCorb>span,#conBar.ctiny #conCorb>span{flex-direction:column;gap:4px}#conBar.cslim #conCorb b,#conBar.ctiny #conCorb b{display:none}.con2 #conBar.ctiny #conCorb{width:40px;min-width:0;padding:1px 0}#conBar.ctiny #conCorb u{display:none}#conBar.cnoday #conClock div,#conBar.cnoclk #conClock{display:none}#conCorb u{text-decoration:none}',
+    '.con2 #conBar #conCorb{width:112px;padding:1px 4px}#conCorb>span{display:flex;align-items:center;gap:5px;white-space:nowrap}#conCorb .crb{width:11px;height:11px}#conBar.cslim #conCorb{width:66px}#conBar.cslim #conCorb>span,#conBar.ctiny #conCorb>span{flex-direction:column;gap:4px}#conBar.cslim #conCorb b,#conBar.ctiny #conCorb b{display:none}.con2 #conBar.ctiny #conCorb{width:40px;min-width:0;padding:1px 0}#conBar.ctiny #conCorb u{display:none}.con2 #conBar.cpack .tool{min-width:0;padding:1px 2px}#conBar.cnone #conCorb{display:none!important}#conBar.cnoday #conClock div,#conBar.cnoclk #conClock{display:none}#conCorb u{text-decoration:none}',
     '.con2:not(.consmall) #conCorb,.con2:not(.consmall) #corbPop,.con2:not(.consmall) #miCorbett{display:none!important}'
   ].join('\n'); document.head.appendChild(css);
 
@@ -55,10 +55,11 @@
     set(mn, v.name + '...'); set(mk, v.chip);
     if (tool) { lampT.className = 'crb ' + v.lamp; set(stateT, v.chip); tool.title = v.name + ': ' + v.line + v.left; tool.setAttribute('aria-label', v.name + ': ' + v.chip); }
   }
-  /* room for the button: first the date goes, then the clock (as it already does in the smallest window with Phone), then the words on it */
+  /* room for the button: first the date goes, then the clock (as it already does in the smallest window with Phone), then the words on it,
+     then all the buttons get narrower, and at last this one goes (Radio > Corbett link stays) */
   function room(v) {
     var bar = $('conBar'); if (!bar || (!v && !bar.className)) return;
-    ['', 'cnoday', 'cnoclk', 'cslim cnoclk', 'ctiny cnoclk'].every(function (c) { bar.className = c; return v && root.classList.contains('consmall') && bar.scrollWidth > bar.clientWidth; });
+    ['', 'cnoday', 'cnoclk', 'cslim cnoclk', 'ctiny cnoclk', 'ctiny cnoclk cpack', 'cnone cnoclk cpack'].every(function (c) { bar.className = c; return v && root.classList.contains('consmall') && bar.scrollWidth > bar.clientWidth; });
   }
   addEventListener('resize', function () { room(link.view()); });
   if ($('conBar')) new MutationObserver(function () { room(link.view()); }).observe($('conBar'), { subtree: true, attributes: true, attributeFilter: ['style', 'hidden'] });      // another button came or went
