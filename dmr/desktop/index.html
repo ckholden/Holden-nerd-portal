@@ -773,9 +773,9 @@ try{(function(){var z=window.dmrZoomFor(localStorage.getItem('dmr_textsize')||'a
 </div>
 
 <script src="/dmrptt/asldir.js?v=hd2.31"></script>   <!-- hd2.21: AllStar node search + "linked to" (shared with the phone app) -->
-<script src="/dmrptt/grizlink.js?v=hd2.31"></script>   <!-- 12-25: Link repeaters, the phone app's own card (KJ7DTS only) -->
+<script src="/dmrptt/grizlink.js?v=hd2.31"></script>   <!-- 12-25: Link repeaters, the phone app's own card (KJ7DTS and KK7ION only) -->
 <script src="/dmrptt/faceid.js?v=fid1"></script>   <!-- faceid 12-14: Face ID lock on KJ7DTS (shared with the phone app) -->
-<script src="/dmr/desktop/console.js?v=c1"></script>   <!-- 12-25: the upgraded console look (View > Classic console goes back). Must stay before the module -->
+<script src="/dmr/desktop/console.js?v=c2"></script>   <!-- 12-25: the upgraded console look (View > Classic console goes back). Must stay before the module -->
 <script type="module">
 /* ============================================================================
    Holden DMR desktop renderer.
@@ -1591,11 +1591,18 @@ function openGriz() {
   const d = document.createElement('div');          // the module's own (phone size) button is only pressed, never shown
   HoldenGriz.button(d, me.call, HoldenGriz.page.token); if (d.firstChild) d.firstChild.click();
 }
-function grizMine() { return !!(window.HoldenGriz && auth.currentUser && me.approved && /^KJ7DTS$/i.test(me.call) && HoldenGriz.allowed(me.call)); }   // hd2.30: KK7ION has it on the phone only
+function grizMine() { return !!(window.HoldenGriz && auth.currentUser && me.approved && HoldenGriz.may(me.call)); }
+let grizLook = null;
+function paintGriz() {                              // KJ7DTS always; KK7ION as soon as the hub lets him in. Until then the module's own button waits, unseen, and asks
+  const m = grizMine(), wait = !m && !!(window.HoldenGriz && auth.currentUser && me.approved && HoldenGriz.allowed(me.call));
+  $('grizBtn').style.display = $('miGriz').style.display = m ? '' : 'none';
+  if (wait && !grizLook) { grizLook = document.createElement('div'); grizLook.hidden = true; document.body.appendChild(grizLook); HoldenGriz.button(grizLook, me.call, HoldenGriz.page.token); }
+  if (!wait && grizLook) { grizLook.remove(); grizLook = null; }
+}
 if (window.HoldenGriz) HoldenGriz.page = {
   call: function () { return me.approved ? me.call : ''; },
   asl: function () { return hasNet('asl'); },
-  hubnode: function (n) { try { if (!n) return localStorage.getItem('hd2_hubnode'); localStorage.setItem('hd2_hubnode', n); } catch (e) {} return 0; },   // hd2.30: the node of the link hub, as in the phone app
+  hubnode: function (n) { try { if (!n) return localStorage.getItem('hd2_hubnode'); localStorage.setItem('hd2_hubnode', n); } catch (e) {} setTimeout(paintGriz, 0); return 0; },   // hd2.30: the node of the link hub, as in the phone app
   token: function (f) { return auth.currentUser ? auth.currentUser.getIdToken(!!f) : null; },
   tuned: function () { return curNet === 'asl' ? Number(curTG) || 0 : 0; },
   name: function (n) { const r = ((cfg.myTgs && cfg.myTgs.asl) || []).find(t => t.n === n), b = CATALOGS.asl.find(x => x[1] === n); return r ? r.name : b ? b[0].replace(/\s*\(.*$/, '') : ''; },
@@ -2154,7 +2161,7 @@ function paintNet() {
   if (tka) tka.innerHTML = curNet === 'asl' ? '&#10003;' : '';
   if (nba) { nba.style.display = hasAsl ? '' : 'none'; nba.style.fontWeight = curNet === 'asl' ? 'bold' : 'normal'; }
   if (mia) mia.style.display = hasAsl ? '' : 'none';
-  $('grizBtn').style.display = $('miGriz').style.display = grizMine() ? '' : 'none';   // Link repeaters: KJ7DTS only
+  paintGriz();
   paintDc();
   const tgs = $('tgsearch'); if (tgs) tgs.placeholder = (curNet === 'el' && me && me.eldir) ? 'Search, a callsign, or a node number' : curNet === 'asl' ? 'Callsign, city, freq or node' : curNet === 'el' ? 'Search, or type a node number' : curNet === 'ysf' ? 'YSF reflector, or its 5-digit ID' : 'Search...';
   const ptg = $('parrotTg'); if (ptg) ptg.textContent = String(parrotTgFor(curNet));

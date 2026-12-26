@@ -499,7 +499,7 @@
     if (S.v && !S.busy && S.node !== hubNode()) { S.v = null; run(); return; }      // the hub has moved: read AllStar's page again with that in mind (its answers are kept 45 s)
     var now = Date.now(), wait = now - S.tried < AGAIN, h = H.view(), v = fresh() ? S.v : null, o = top(v, h), ready = h.net === 'ok' && h.ready;
     if (h.net === 'ok') holds().saw(h);
-    if (h.net === 'denied' && !first(page('call'))) { hubNode(APP); var gone = doc.querySelector('[data-fk="griz"]'); back(); if (gone) gone.remove(); return; }      // not for him (any more)
+    if (h.net === 'denied' && !first(page('call'))) { hubNode(APP); var gone = doc.querySelector('.gzgo[data-fk="griz"]'); back(); if (gone) gone.remove(); return; }      // not for him (any more)
     put(E.again, S.busy ? 'Checking\u2026' : wait ? 'Just checked' : 'Check again'); E.again.disabled = S.busy || !online() || wait;
     if (S.ask && !(o && o.btn === 'link')) S.ask = false;
     paintPair(o, h); paintPhone(o, h, ready); paintHub(h, ready); paintAdd(h, ready);
@@ -707,6 +707,12 @@
   };
   root.HoldenGriz.why = function (node) { var l = held && !own() && first(page('call')) ? held.list() : []; return l.length && !has(l, node) ? refused({ on: l, node: node }) + ' To hear them: ' + where() + '.' : ''; };
   root.HoldenGriz.holding = function () { return !!(held && !own() && first(page('call')) && held.list().length); };      // as far as this page knows, his node links something
+  root.HoldenGriz.may = function (call) { return allowed(call) && (first(call) || own()); };      // does this one get the button now
+  root.HoldenGriz.linked = function () {      // for a light: two or more linked, as far as this page knows. A hub on its own node is asked again (once a minute at most) while it says so
+    if (!held || !root.HoldenGriz.may(page('call'))) return false;
+    if (own() && held.list().length && !doc.hidden) held.ask(0);
+    return held.list().length > 1;
+  };
   /* index.html calls this before every tune of AllStar. true = wait, go() comes later or never */
   root.HoldenGriz.before = function (node, go, auto) {
     if (own() || !first(page('call'))) return false;
