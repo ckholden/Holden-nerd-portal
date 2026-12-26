@@ -758,7 +758,10 @@ try{(function(){var z=window.dmrZoomFor(localStorage.getItem('dmr_textsize')||'a
 <script src="/dmrptt/asldir.js?v=hd2.35"></script>   <!-- hd2.21: AllStar node search + "linked to" (shared with the phone app) -->
 <script src="/dmrptt/grizlink.js?v=hd2.35"></script>   <!-- 12-25: Link repeaters, the phone app's own card (KJ7DTS and KK7ION only) -->
 <script src="/dmrptt/faceid.js?v=fid1"></script>   <!-- faceid 12-14: Face ID lock on KJ7DTS (shared with the phone app) -->
-<script src="/dmr/desktop/console.js?v=c5"></script>   <!-- 12-25: the upgraded console look (View > Classic console goes back). Must stay before the module -->
+<script src="/dmr/desktop/calls.js?v=c6"></script>   <!-- 12-26: the call record, missed calls and replay. Before console.js, which draws it -->
+<script>/* the radio must work without the call log: if calls.js did not load, every call to it does nothing */
+if (!window.DmrCalls) { window.DmrCalls = {}; 'init hello bye talker pcm idle tx phone stop pull seen on playing live last'.split(' ').forEach(function (k) { DmrCalls[k] = function () { return null; }; }); DmrCalls.mine = function () { return false; }; DmrCalls.rows = DmrCalls.missed = function () { return []; }; DmrCalls.missedCount = function () { return 0; }; DmrCalls.play = DmrCalls.canReplay = function () { return false; }; DmrCalls.known = function () { return 'wait'; }; }</script>
+<script src="/dmr/desktop/console.js?v=c6"></script>   <!-- 12-25: the upgraded console look (View > Classic console goes back). Must stay before the module -->
 <script type="module">
 /* ============================================================================
    Holden DMR desktop renderer.
@@ -1584,7 +1587,7 @@ function paintPhone() {
   phoneShown = on; if (!on) phoneOffAt = Date.now();
   $('phoneBack').hidden = !on; $('netBtn').hidden = on;
   document.documentElement.classList.toggle('onphone', on);
-  applyVolume(); paintHold();
+  applyVolume(); paintHold(); DmrCalls.phone(onPhone());
   const what = me.listen_only ? 'radio sound is' : 'talk and radio sound are';
   addChat('', on ? 'On the phone: ' + what + ' off.' : 'Back to radio: ' + what + ' on again.', 0, true);
 }
@@ -1887,7 +1890,7 @@ function handle(m) {
   if (m.ev === 'eldir') { elDirShowD(m); return; }   // hd2.16: EchoLink callsign search
   if (m.ev === 'hello') {
     me = m;
-    if (!m.approved) { setStatus('Not approved - open ' + location.origin + '/dmrptt to request access', 'bad'); return; }
+    if (!m.approved) { DmrCalls.bye(); setStatus('Not approved - open ' + location.origin + '/dmrptt to request access', 'bad'); return; }
     setStatus('Connected as ' + (m.call || '?'), 'ok');
     $('wtitle').textContent = 'HoldenRadio - ' + (m.call || '');
     curTG = m.tg; curNet = m.net || 'tgif'; netPendAt = 0; talkWait('tune', 0); if (!LINKNET[curNet]) talkWait('link', 0);     // a short drop doesn't mean the old node is unlinked
@@ -1898,6 +1901,7 @@ function handle(m) {
     renderTGs();
     addChat('', 'Signed on as ' + (m.call || '?') + '.', 0, true);
     if (m.listen_only) updatePttHint();
+    DmrCalls.hello(m.call);
     paintNet(); paintTg(); renderPatch(); paintNetStatus();
     /* 2026-11-14 (Christian): every app START opens on HOLDEN DMR, not wherever he was last
        (an EchoLink/AllStar/YSF link used to relink on launch). Only the first hello after launch:
@@ -1930,7 +1934,7 @@ function handle(m) {
       $('last').textContent = m.who;
       bumpRxAlive();
     }
-    try { noteHeard(m.net, m.tg, m.who, m.name); updateConsoleModule(m.net, m.tg, true, m.who); } catch (e) {}
+    try { DmrCalls.talker(m, m.net === curNet && m.tg === curTG); noteHeard(m.net, m.tg, m.who, m.name); updateConsoleModule(m.net, m.tg, true, m.who); } catch (e) {}
   } else if (m.ev === 'presence') {
     (m.users || []).forEach(u => { if (u && u.net_label) u.net_label = holdenNames(u.net_label); }); prestonPresence(m.users || [], m.lnotif);
     kanePresence(m.users || [], m.lnotif);
@@ -2075,7 +2079,7 @@ function handle(m) {
 function bumpRxAlive() {
   $('rx').classList.add('on');
   clearTimeout(handle._t);
-  handle._t = setTimeout(() => { $('rx').classList.remove('on'); $('rx').textContent = 'Idle'; $('onair').textContent = '-'; tilesSoon(); }, 1600);
+  handle._t = setTimeout(() => { $('rx').classList.remove('on'); $('rx').textContent = 'Idle'; $('onair').textContent = '-'; DmrCalls.idle(); tilesSoon(); }, 1600);
 }
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -2231,6 +2235,7 @@ function paintNet() {
    identical for every one of them. */
 async function txOn(src) {
   if (keyed || $('ptt').disabled) return;
+  DmrCalls.stop('talk');          // a replay must not go out over his microphone
   if (onPhone()) { busyTone(); return; }          // the screen already says why; the tone is only heard while no call is up
   /* link down (it reconnects by itself): refuse, rather than show TRANSMITTING while nothing can go out */
   if (!ws || ws.readyState !== 1) { busyTone(); toast('Not connected - wait for it to reconnect'); return; }
@@ -2269,7 +2274,7 @@ async function txOn(src) {
   pttRejChatted = false;
   $('ptt').classList.add('tx');
   $('ptt').textContent = 'TRANSMITTING';
-  $('sTx').textContent = 'TX'; tilesSoon();
+  $('sTx').textContent = 'TX'; DmrCalls.tx(true, curNet, curTG); tilesSoon();
   if (DESK) DESK.setTx(true);
   send({ cmd: 'ptt', on: true, src: pttSource });
   clearTimeout(txGateT);
@@ -2337,7 +2342,7 @@ function txOff(reason) {
   txPending.length = 0;
   $('ptt').classList.remove('tx');
   $('ptt').textContent = 'PTT';
-  $('sTx').textContent = 'RX'; tilesSoon();
+  $('sTx').textContent = 'RX'; DmrCalls.tx(false); tilesSoon();
   if (DESK) DESK.setTx(false);
   send({ cmd: 'ptt', on: false, reason: reason });
   log('TX off (' + reason + ') after ' + held + 's');
@@ -2363,6 +2368,7 @@ function playPcm(buf) {
   if (!ctx) return;
   bumpRxAlive();
   const i16 = new Int16Array(buf);
+  try { DmrCalls.pcm(i16, curNet, curTG); } catch (e) {}
   if (playBuf.length === 0) rxPriming = true;   // starting fresh - use the cushion
   for (let i = 0; i < i16.length; i++) playBuf.push(i16[i] / 32768);
   /* Cap the backlog. Without this, a burst (or a tab that was throttled while
@@ -3143,7 +3149,7 @@ function showAbout() {
 
 async function doSignOff() {
   if (keyed) txOff('ui');
-  wantConnect = false;
+  wantConnect = false; DmrCalls.bye();
   try { if (ws) ws.close(); } catch (e) {}
   if (window.HoldenGriz) HoldenGriz.close();
   try { await signOut(auth); } catch (e) {}
@@ -4456,7 +4462,7 @@ function famClock(ts, now) {
   try {
     const t = new Date(ts * 1000), n = new Date(now * 1000);
     const day = function (d) { return d.toLocaleDateString('en-US', { timeZone: FAM_TZ }); };
-    const hm = t.toLocaleTimeString('en-US', { timeZone: FAM_TZ, hour: 'numeric', minute: '2-digit' }).replace(/\s+/g, ' ');
+    const hm = t.toLocaleTimeString('en-US', { timeZone: FAM_TZ, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }).replace(/\s+/g, ' ');
     return (day(t) === day(n) ? '' : t.toLocaleDateString('en-US', { timeZone: FAM_TZ, month: 'short', day: 'numeric' }) + ' ') + hm + ' PT';
   } catch (e) { return '?'; }
 }
@@ -5413,7 +5419,7 @@ buildCallList();
 
 onAuthStateChanged(auth, async (u) => {
   if (!u) {
-    setStatus('Not signed on', 'off');
+    DmrCalls.bye(); setStatus('Not signed on', 'off');
     $('signinScrim').classList.add('on');
     buildCallList();
     $('signinMsg').textContent = "You'll only be asked once on this computer.";
@@ -5785,7 +5791,7 @@ function kaAlert(m) {
   const label = kaStr(m.label) || kaPlaceLabel(place), title = kaStr(m.title) || ('Someone keyed up on ' + label);
   const at = Number(m.at) > 0 ? new Date(Number(m.at) * 1000) : new Date(), tail = ' on ' + label;
   const line = (label && m.kind !== 'test' && title.slice(-tail.length) === tail) ? title.slice(0, -tail.length) + ' keyed up' + tail : title;
-  addChat('', '[' + at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '] ' + line, 0, true);
+  addChat('', '[' + at.toLocaleTimeString('en-US', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }) + '] ' + line, 0, true);
   const a = { title: title, body: kaStr(m.body).replace(/\s*Tap to open Holden(?:DMR|Radio)\.?\s*$/, ''), place: place, label: label, pn: pn };
   if (kaFocused()) { kaShowBar(a); if (pn) send({ cmd: 'cwack', pn: pn }); return; }
   let n = null;
@@ -5902,7 +5908,27 @@ function noteHeard(net, tg, who, name) {
   Object.keys(heardAt).forEach(x => { if (!heardAt[x] || now - heardAt[x].t > HEARD_KEEP) delete heardAt[x]; });
   LS.set('heard', heardAt);
 }
-function clockHM(t) { return new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(/ [AP]M$/i, ''); }
+/* the call record (calls.js). Replay uses the volume and speakers of live sound. */
+DmrCalls.init({
+  chan: (net, tg) => { const b = cfg.consoleChannels.find(c => c.net === net && +c.tg === tg); return b ? b.label : chanName(net, tg).replace(/ *\([^)]*\)$/, ''); }, has: (net, tg) => hasNet(net) && (net !== 'holden' || tg === 33611 || (me.holden_tgs || []).some(t => t && +t.tg === tg)),
+  token: f => auth.currentUser ? auth.currentUser.getIdToken(f) : null, toast: toast,
+  ctx: async () => { const c = await ensureCtx(); if (c.state === 'suspended') { playBuf.length = 0; rp = 0; rxPriming = true; await c.resume(); } return c; }, out: () => outGain,       // old live sound that waited for his first click must not come out over the replay
+  loud: () => !!ctx && ctx.state === 'running' && +$('volume').value > 0 && (cfg.out1On !== false || (cfg.out2On === true && spk2Ok)),      // does this PC really play it?
+  up: () => !!(ws && ws.readyState === 1),
+  forget: () => { heardAt = {}; try { localStorage.removeItem('heard'); } catch (e) {} tilesSoon(); },
+  idle: () => DESK && typeof DESK.idleSeconds === 'function' ? DESK.idleSeconds() : null,       // app 0.1.11 and later: how long nobody has touched this PC
+  block: () => keyed || pttSource ? 'Not while you are talking' : onPhone() ? 'Not during a phone call' : $('rx').classList.contains('on') ? 'Not while someone is talking' : '',
+  heard: (net, tg, who, name, t) => { const k = net + '-' + tg, h = heardAt[k]; if (h && h.t >= t) return; heardAt[k] = { w: who, n: name || (h && h.w === who ? h.n : ''), t: t }; LS.set('heard', heardAt); tilesSoon(); }
+});
+/* The Monitor window asks with one click there: go to a channel, or play a call. Old or odd messages are ignored. */
+window.dmrGoto = (net, tg) => { if (keyed || pttSource) { toast('Not while you are talking'); return; } if (Number.isInteger(tg) && tg > 0) { if (net !== curNet || tg !== +curTG) tileMoved = Date.now(); selectConsoleChannel(net, tg); } };
+window.addEventListener('storage', e => {
+  if ((e.key !== 'dmr_goto' && e.key !== 'dmr_replay') || !e.newValue) return;
+  let m; try { m = JSON.parse(e.newValue); } catch (x) { return; }
+  if (!m || !(Math.abs(Date.now() - m.at) < 10000)) return;
+  if (e.key === 'dmr_goto') window.dmrGoto(String(m.net), +m.tg); else DmrCalls.play(String(m.id));
+});
+function clockHM(t) { return new Date(t).toLocaleTimeString('en-US', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }); }          // 24-hour, his word 12-26
 /* for console.js: where he is and who was heard there last */
 window.dmrNow = () => ({ name: curTG == null ? '' : chanName(curNet, +curTG), heard: heardAt[curNet + '-' + curTG] || null, say: con2() && $('consoleGrid').querySelector('.tile.sel .mod-say') ? $('consoleGrid').querySelector('.tile.sel .mod-say').textContent : '' });
 function tilesSoon() { if (tileT || !con2()) return; tileT = setTimeout(() => { tileT = null; paintTiles(); }, 0); }
