@@ -755,10 +755,12 @@ try{(function(){var z=window.dmrZoomFor(localStorage.getItem('dmr_textsize')||'a
   </div>
 </div>
 
-<script src="/dmrptt/asldir.js?v=hd2.35"></script>   <!-- hd2.21: AllStar node search + "linked to" (shared with the phone app) -->
-<script src="/dmrptt/grizlink.js?v=hd2.35"></script>   <!-- 12-25: Link repeaters, the phone app's own card (KJ7DTS and KK7ION only) -->
+<script src="/dmrptt/asldir.js?v=hd2.36"></script>   <!-- hd2.21: AllStar node search + "linked to" (shared with the phone app) -->
+<script src="/dmrptt/grizlink.js?v=hd2.36"></script>   <!-- 12-25: Link repeaters, the phone app's own card (KJ7DTS and KK7ION only) -->
 <script src="/dmrptt/faceid.js?v=fid1"></script>   <!-- faceid 12-14: Face ID lock on KJ7DTS (shared with the phone app) -->
 <script src="/dmr/desktop/console.js?v=c5"></script>   <!-- 12-25: the upgraded console look (View > Classic console goes back). Must stay before the module -->
+<script src="/dmrptt/corbett.js?v=hd2.36"></script>   <!-- 12-26: the Corbett link switch, words and rules (shared with the phone app) -->
+<script src="/dmr/desktop/corbett.js?v=b1"></script>   <!-- 12-26: its box in this window. Must stay after console.js and before the module -->
 <script type="module">
 /* ============================================================================
    Holden DMR desktop renderer.
@@ -1615,6 +1617,7 @@ if (DESK && typeof DESK.onPhone === 'function' && typeof DESK.phoneReady === 'fu
   }).catch(() => {}).then(paintPhone);
 }
 window.dmrPhone = { has: () => phoneHas, on: onPhone, go: goPhone };          // for console.js
+if (window.dmrCorbett) dmrCorbett.use({ up: () => !!(ws && ws.readyState === 1), send: send });
 let holdShown = '';
 function paintHold() {
   const t = holdMsg(); if (t === holdShown) return; holdShown = t; tilesSoon();
@@ -1862,7 +1865,7 @@ async function connect() {
 
   ws.onopen = () => { backoff = 800; lostAt = lastRx; lastRx = Date.now(); linkAuto = ''; };
   ws.onclose = () => {
-    const wasKeyed = keyed;
+    const wasKeyed = keyed; if (window.dmrCorbett) dmrCorbett.draw();
     if (wasKeyed) txOff('link-lost');
     setStatus(wasKeyed ? 'LINK LOST DURING TX - audio stopped going out; key up again after reconnect'
                        : 'Disconnected', 'bad');
@@ -1885,8 +1888,10 @@ function handle(m) {
   if (m.ev === 'locked') { fidLocked = true; if (keyed) txOff('locked'); $('ptt').disabled = true; HoldenFaceID.onLocked(fidTok, fidUnlocked, m); return; }   // faceid
   if (m.ev === 'dialauth') { HoldenFaceID.onDialAuth(fidTok, m.pending); return; }   // faceid: Radio held a call made from this app
   if (m.ev === 'eldir') { elDirShowD(m); return; }   // hd2.16: EchoLink callsign search
+  if (m.ev === 'corbett' || m.ev === 'corbettack') { if (window.dmrCorbett) dmrCorbett.frame(m); return; }   // 12-26: only KJ7DTS and KK7ION get these
   if (m.ev === 'hello') {
     me = m;
+    if (window.dmrCorbett) dmrCorbett.hello(m.approved ? m.corbett : null);
     if (!m.approved) { setStatus('Not approved - open ' + location.origin + '/dmrptt to request access', 'bad'); return; }
     setStatus('Connected as ' + (m.call || '?'), 'ok');
     $('wtitle').textContent = 'HoldenRadio - ' + (m.call || '');
@@ -3146,6 +3151,7 @@ async function doSignOff() {
   wantConnect = false;
   try { if (ws) ws.close(); } catch (e) {}
   if (window.HoldenGriz) HoldenGriz.close();
+  if (window.dmrCorbett) dmrCorbett.off();
   try { await signOut(auth); } catch (e) {}
   setStatus('Signed off', 'off');
   $('presence').innerHTML = '';

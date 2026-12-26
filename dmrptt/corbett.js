@@ -1,0 +1,86 @@
+/* The Corbett link switch, for the phone page (dmrptt/index.html) and the PC app (dmr/desktop/corbett.js): what the server says,
+   in words, and the only thing the app may ask for, on or off. The two pages only draw what view() says.
+   Server frames: hello.corbett, {ev:'corbett',corbett:C|null}, {ev:'corbettack',ok,reason,corbett:C}. Sent: {cmd:'corbett',on:true|false},
+   and only from a tap. C = {v:1,on,st:'off'|'linking'|'on'|'noresp',open,seen,flag,locked,target,left_s}.
+   No corbett field (every other account, and an older server) = nothing shown, no timer, nothing sent.
+   ON is shown only when the server says so. A tap means ON only when the switch is known to be off and the link is down; at any
+   other moment it means OFF, so an OFF is always one tap away while the server can be reached. */
+(function (root) {
+  'use strict';
+  var WAIT_MS = 5000, ERR_MS = 8000, AGAIN_MS = 1000;
+  function ok(c) { return !!c && typeof c === 'object' && c.v === 1 && typeof c.on === 'boolean' && ['off', 'linking', 'on', 'noresp'].indexOf(c.st) >= 0; }
+  function left(s) {
+    if (!(s >= 60)) return 'less than 1 min left';
+    var n = Math.ceil(s / 60), h = Math.floor(n / 60), m = n % 60;
+    return (h ? h + ' h' : '') + (h && m ? ' ' : '') + (m ? m + ' min' : '') + ' left';
+  }
+  function closing(c) { return !c.on && (c.st === 'linking' || c.st === 'on' || c.seen === true); }
+  /* pure: a server state in words. secs = seconds since it arrived. chip = the short one, lamp = off | rdy | wait | ok | warn */
+  function words(c, secs) {
+    var r = { name: c.target === 2002 ? 'Echo test (node 2002)' : 'Corbett link', chip: '', line: '', left: '', lamp: 'off' };
+    function say(chip, lamp, line) { r.chip = chip; r.lamp = lamp; r.line = line || chip; return r; }
+    if (c.st === 'noresp') return say('Not responding', 'warn', 'Not responding. The switch is ' + (c.on ? 'on.' : 'off.'));
+    if (c.locked) return say('Locked', 'warn', 'Locked, needs a look');
+    if (closing(c)) return say('Closing', 'warn', 'Off, closing the link\u2026');
+    if (!c.on) return say('Off', 'off');
+    if (c.flag === false) return say('Not allowed yet', 'warn', 'On, but the server does not allow connecting yet');
+    if (c.st === 'linking') return say('Connecting', 'wait', 'Connecting, wait');
+    if (c.st === 'on') {
+      if (!c.open) return say('Wait', 'wait', 'Connected, wait');
+      r.left = ', ' + left((c.left_s || 0) - (secs || 0)); return say('Connected', 'ok', 'Connected, go ahead');
+    }
+    if (c.seen === false) return say('Starting', 'wait', 'On, not ready yet');
+    return say('Ready', 'rdy', 'Ready. Key up on CORBETT to connect');
+  }
+  /* page = { up(): is the socket open, send(o), draw(view or null) } */
+  function make(page) {
+    var c = null, at = 0, want = null, doubt = false, err = '', tapAt = -1e9, waitT = 0, errT = 0, tick = 0;
+    function view() {
+      if (!c) return null;
+      var up = !!page.up(), v = words(c, (Date.now() - at) / 1000), maybe = want === true || doubt;
+      v.on = c.on; v.label = c.on ? 'ON' : 'OFF';
+      v.tap = up ? !(want !== null || doubt || c.on || closing(c)) : null;      // what a tap sends now; null = no tap
+      function say(chip, lamp, line) { v.chip = chip; v.lamp = lamp; v.line = line; v.left = ''; }
+      if (!up) say('No connection', 'warn', 'No connection to the server. ' + (maybe ? 'It may be on.' : 'It was ' + (c.on ? 'on.' : 'off.')));
+      else if (want !== null) { say(want ? 'Turning on' : 'Turning off', 'wait', want ? 'Turning on\u2026' : 'Turning off\u2026'); if (want) v.label = 'Cancel'; }
+      else if (doubt) { say('No answer', 'warn', 'No answer from the server. It may be on.'); v.label = 'Turn off'; }
+      else if (err) { v.line = err; v.lamp = 'warn'; v.left = ''; }
+      return v;
+    }
+    function draw() { page.draw(view()); }
+    function settle(text) {
+      clearTimeout(waitT); clearTimeout(errT); want = null; doubt = false; err = text || '';
+      if (err) errT = setTimeout(function () { err = ''; draw(); }, ERR_MS);
+    }
+    function state(x) {
+      c = ok(x) ? x : null; at = Date.now();
+      if (c && !tick) tick = setInterval(draw, 1000);
+      if (!c) { settle(); clearInterval(tick); tick = 0; }
+    }
+    return {
+      view: view, draw: draw,
+      hello: function (x) { if (!c && !ok(x)) return; settle(); state(x); draw(); },      // a new connection: only what the server says now counts
+      frame: function (m) {
+        if (m.ev === 'corbettack') {
+          if (!c) return;
+          if (ok(m.corbett)) state(m.corbett);
+          /* while an OFF is on its way, the answer to the ON before it says nothing about the OFF */
+          if (!(want === false && (m.ok === true) === c.on)) settle(m.ok === true ? '' : 'Not changed. ' + String(m.reason || 'The server refused.').slice(0, 120));
+        } else {
+          state(m.corbett); doubt = false;
+          if (c && c.on === want) settle();
+        }
+        draw();
+      },
+      tap: function () {
+        var v = view(), now = Date.now(); if (!v || v.tap === null) return;
+        if (v.tap && now - tapAt < AGAIN_MS) return;      // the second half of a double tap on OFF must not turn it on again
+        tapAt = now; settle(); want = v.tap; page.send({ cmd: 'corbett', on: want });
+        waitT = setTimeout(function () { var on = want; settle(on ? '' : 'No answer from the server. Try again.'); doubt = on === true; draw(); }, WAIT_MS);
+        draw();
+      },
+      off: function () { state(null); draw(); }      // signed off
+    };
+  }
+  root.HoldenCorbett = { ok: ok, left: left, words: words, make: make };
+})(typeof window !== 'undefined' ? window : globalThis);
