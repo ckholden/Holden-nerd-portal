@@ -35,7 +35,7 @@ const GATE = `(function(){ var g=window.__gw={sent:[],voice:0,net:'holden',tg:33
 })();`;
 
 async function run(kind) {
-  const PC = kind === 'pc', phone = kind === 'phone' || kind === 'small', [width, height] = { phone: [390, 844], small: [320, 568], computer: [1366, 768], pc: [1000, 720] }[kind];
+  const PC = kind === 'pc', phone = !PC && kind !== 'computer', [width, height] = { phone: [390, 844], classic: [390, 844], small: [320, 568], tablet: [1280, 800], tall: [800, 1280], computer: [1366, 768], pc: [1000, 720] }[kind];
   const B = await browser(), { targetId } = await B.send('Target.createTarget', { url: 'about:blank' }), { sessionId } = await B.send('Target.attachToTarget', { targetId, flatten: true });
   const cdp = (m, p) => B.send(m, p, sessionId), errors = [], failed = []; let done = 0;
   const reply = (id, body) => cdp('Fetch.fulfillRequest', { requestId: id, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'text/javascript' }, { name: 'access-control-allow-origin', value: '*' }], body: Buffer.from(body).toString('base64') }).catch(() => 0);
@@ -52,7 +52,7 @@ async function run(kind) {
   const talking = PC ? `document.getElementById('ptt').classList.contains('tx')` : `/TALKING/.test(document.getElementById('ptt').textContent)`, el = `document.getElementById('ptt')`;
   const last = `(__gw.sent.filter(function(m){return m.cmd==='ptt'||m.cmd==='closed'}).slice(-1)[0]||{})`, keys = `__gw.sent.filter(function(m){return m.cmd==='ptt'&&m.on}).length`;
   /* a fresh page, signed on and ready to talk */
-  const start = async (o = {}) => { await boot(); const store = { hd2_pc: phone ? 'off' : 'on', hd2_tour_done: '1', hd2_pcspace: '1', hd2_pedal: '1', ...o.store };
+  const start = async (o = {}) => { await boot(); const store = { hd2_pc: phone ? 'off' : 'on', hd2_tour_done: '1', hd2_pcspace: '1', hd2_pedal: '1', ...(kind === 'classic' ? { hd2_look: 'classic' } : {}), ...o.store };
     ({ identifier: pre } = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.clear();var __s=${JSON.stringify(store)};for(var k in __s)localStorage.setItem(k,__s[k]);` + GATE + (o.gate || '') }));
     await cdp('Page.navigate', { url: BASE + (PC ? '/dmr/desktop/index.html' : '/dmrptt/index.html') + '?' + Math.random() });
     if (PC) { await until(`document.readyState==='complete'&&__gw.sock&&/Connected as/.test(document.getElementById('status').textContent)`, 'the PC page', 15000); if (o.ready !== false) await until(`!${el}.disabled`, 'ready'); return; }
@@ -71,7 +71,7 @@ async function run(kind) {
   const say = m => js(`__gw.sock.say(${JSON.stringify(m)});0`);
   const over = async (what, micToo = true) => { await until(`!${talking}`, what + ': still says it is talking', 2500); assert.ok(await js(`${last}.cmd==='closed'||${last}.on===false`), what + ': "ptt off" was not sent');
     if (!PC && micToo) await until(`!__live()`, what + ': the microphone is still open', 1500); const v = await js('__gw.voice'); await sleep(120); assert.equal(await js('__gw.voice'), v, what + ': voice still goes out'); };
-  const check = async (name, f) => { try { await f(); done++; } catch (e) { failed.push(name + ': ' + e.message.split('\n')[0]); if (phone) await HOW.touch.up().catch(() => 0); } };
+  const check = async (name, f) => { try { await f(); done++; } catch (e) { failed.push(name + ': ' + e.message.split('\n').slice(0, /under 14/.test(e.message) ? 12 : 1).join(' ')); if (phone) await HOW.touch.up().catch(() => 0); } };
   const STOP = {
     'let go': null,
     'the radio refuses the talk': () => say({ ev: 'tgdenied', tg: 33611, reason: 'The radio link is restarting' }),
@@ -126,9 +126,32 @@ async function run(kind) {
     await check('console: Classic console and back', async () => { await start({ store: { dmr_console: 'classic' } }); assert.equal(await js(`!${T('#conTop')}&&!!${T('.left #consoleGrid')}`), true); await HOW.mouse.down(); await until(talking, 'talking in classic'); await HOW.mouse.up(); await over('let go'); assert.match(await js(`${T('#miConsole')}.textContent`), /Upgraded console/); });
     await check('Ctrl+F12 in a plain browser', async () => { await start(); await js(`document.getElementById('last').textContent='W7ABC';window.open=function(u){window.__open=u};document.dispatchEvent(new KeyboardEvent('keydown',{key:'F12',code:'F12',ctrlKey:true,bubbles:true}));0`); assert.match(await js('window.__open||""'), /qrz\.com\/db\/W7ABC/); });
   }
+  if (!PC && kind !== 'classic') {
+    /* the new look (dmrptt/look.js): the talk button is on the screen without scrolling and has the same place in every state */
+    const T = s => `document.querySelector(${JSON.stringify(s)})`, how = phone ? HOW.touch : HOW.mouse, pic = async n => { if (process.argv[3]) fs.writeFileSync(path.join(process.argv[3], `look-${kind}-${n}.png`), Buffer.from((await cdp('Page.captureScreenshot', { format: 'png' })).data, 'base64')); };
+    const rect = () => js(`(function(){var r=${el}.getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(Math.round).join()})()`); let r0 = '';
+    const same = async n => { await sleep(120); await pic(n); assert.equal(await rect(), r0, n + ' moved the talk button'); assert.equal(await js(`document.documentElement.scrollWidth>document.documentElement.clientWidth`), false, n + ': wider than the screen');
+      assert.deepEqual(await js(`[].filter.call(document.querySelectorAll('.hdr *,#tab-talk *,#tabbar *'),function(e){if(!e.offsetParent||e.classList.contains('sr'))return false;var r=e.getBoundingClientRect(),own=[].some.call(e.childNodes,function(c){return c.nodeType===3&&c.data.trim()});return own&&r.width>2&&r.height>2&&parseFloat(getComputedStyle(e).fontSize)<14&&parseFloat(getComputedStyle(e).fontSize)>0}).map(function(e){return (e.id||e.className||e.tagName)+' '+e.textContent.trim().slice(0,20)})`), [], n + ': text under 14 px'); };
+    await check('new look: same talk button in every state', async () => { await start(); r0 = await rect(); const [x, y, w, h] = r0.split(',').map(Number); assert.ok(y > 0 && y + h <= height && h >= 110 && x >= 0 && x + w <= width, 'talk button not on the screen: ' + r0); await same('idle');
+      await js(`__gw.sock.onmessage({data:new Int16Array(320).buffer});0`); await say({ ev: 'talker', who: 'W7ABC', name: 'Pat', qth: 'Bend', tg: 33611, net: 'holden' }); await same('receiving'); await sleep(2600);
+      await how.down(); await until(talking, 'talking'); await same('talking'); await how.up(); await over('let go');
+      await say({ ev: 'net', net: 'asl', tg: 551583, net_up: true }); await same('node'); assert.match(await js(`$('laout').textContent`), /Goes out on Grizzly 147.04 \+ all it links to/); assert.match(await js(`$('lago').textContent`), /Leave/);
+      await sleep(650); await js(`$('lago').click()`); await until(`curNet==='holden'&&Number(curTG)===33611`, 'Leave goes to HOLDEN'); assert.equal(await js(`$('lago').textContent`), 'Change');
+      await say({ ev: 'netstatus', up: false }); await same('down'); await js('__gw.sock.close();0'); await same('offline'); });
+    await check('new look: tabs, Find, channels, More', async () => { await start(); r0 = await rect(); const wide = await js('deskOn');
+      for (const t of ['heard', 'texts', 'set']) { await js(`$('tb-${t}').click()`); if (wide) await same(t); else { await sleep(80); await pic(t); } }
+      await js(`$('lahelp').click()`); assert.equal(await js('curTab'), 'help'); assert.ok(await js(`$('tb-set').classList.contains('on')`)); if (!wide) await js(`$('tb-talk').click()`);
+      await js(`$('tb-find').click()`); await sleep(150); await pic('find'); assert.ok(await js(`FD.open&&$('tb-find').classList.contains('on')`), 'Find is open'); if (wide) { await same('find'); await how.down(); await until(talking, 'talking beside Find'); await how.up(); await over('let go beside Find'); } else await js(`$('tb-talk').click()`);
+      if (!wide) assert.equal(await js('FD.open'), false); assert.ok(await js(`$('ptt').offsetParent&&$('qb3').offsetParent`));
+      if (kind !== 'computer') { if (wide) await js('closeFind()'); await js(`$('lago').click()`); await until(`!$('picker').hidden`, 'Change opens the channels'); await sleep(100); await pic('channels'); await js(`$('nettgif').click()`); await until(`curNet==='tgif'`, 'a network in the channel list'); await js('closePicker()'); } });
+    if (kind === 'phone') { await check('new look: a listen-only account gets no talk button', async () => { await start({ gate: `window.__gw.hello={listen_only:true};`, ready: false }); await until(`document.body.classList.contains('lisonly')`, 'listen only'); await sleep(150); await pic('listenonly'); assert.equal(await js(`${el}.offsetParent===null`), true, 'the talk button shows'); assert.ok(await js(`$('qb0').offsetParent`)); });
+      await check('new look: a phone on its side', async () => { await cdp('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 1, mobile: true }); await start(); r0 = await rect(); await pic('side'); const [x, y, w, h] = r0.split(',').map(Number); assert.ok(y > 50 && y + h <= 390 && x >= 0, r0); await how.down(); await until(talking, 'talking'); await how.up(); await over('let go'); await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: phone }); await sleep(250); });
+      await check('new look: signed out', async () => { await start(); await js(`wantConnect=false;__gw.sock.close();$('app').style.display='none';$('signin').style.display='';user=null;renderChrome();0`); await sleep(150); await pic('signedout'); assert.equal(await js(`document.documentElement.scrollWidth>innerWidth||${el}.offsetParent!==null`), false); }); }
+    await check('new look: a quick channel, and back to classic', async () => { await start(); await js(`$('qb2').click()`); await until(`curNet==='asl'&&Number(curTG)===551583`, 'the third channel'); assert.equal(await js(`$('qb2').querySelector('.qn').textContent`), 'Grizzly'); await start({ store: { hd2_look: 'classic' } }); assert.equal(await js(`!$('ladock')&&$('lalook').textContent==='Use the new look'`), true); });
+  }
   if (kind === 'computer') await check('the foot pedal keeps talking in the background, and stops when its helper goes quiet', async () => { await start(); await HOW.pedal.down(); await until(talking, 'talking', 4000); await js(`window.dispatchEvent(new Event('blur'));0`); await sleep(400); assert.ok(await js(talking)); await js('clearInterval(window.__pt);0'); await over('the helper went quiet'); });
   if (errors.length) failed.push('page errors: ' + [...new Set(errors.map(e => e.split('\n')[0]))].slice(0, 3).join(' | '));
   await B.stop(); console.log(`${kind}: ${done} passed, ${failed.length} failed` + failed.map(f => '\n   ' + f).join('')); return failed.length;
 }
-const bad = await Promise.all((process.argv[2] ? [process.argv[2]] : ['phone', 'small', 'computer', 'pc']).map(run)); site.close(); process.exitCode = bad.some(Boolean) ? 1 : 0;
+const bad = await Promise.all((process.argv[2] ? [process.argv[2]] : ['phone', 'small', 'tablet', 'tall', 'computer', 'classic', 'pc']).map(run)); site.close(); process.exitCode = bad.some(Boolean) ? 1 : 0;
 if (!process.exitCode) console.log('press: all passed');
