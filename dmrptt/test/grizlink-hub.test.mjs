@@ -64,7 +64,7 @@ const GUARD = { loop: 'Audio loop there right now. Nothing was linked.', doubt: 
 for (const [code, text] of Object.entries(GUARD)) for (const node of [0, 697846]) for (const his of [true, false]) {
   w = await start(x => { x.srv.node = node; x.srv.refuse.all = code; if (!his) x.srv.job = { rid: 'other-device-1', state: 'refused', code, nodes: [G, C], at: x.srv.s() - 5, hours: 4, by: 'KK7ION' }; }); if (his) { w.hub.link([G, C], 4, false, 'pair'); await w.go(6000); }
   o = w.top(w.v('free')); assert.deepEqual([o.head, o.cls, o.say[0], o.btn, o.code], ['Not linked', 'warn', text, 'link', ''], code); if (code !== 'loop') assert.ok(!/^Audio loop/.test(text)); o = w.top(null); assert.equal(o.say[0], text); noCode(o);
-  for (const s of ['hubs', 'direct', 'twice', 'unknown']) { o = w.top(w.v(s, { why: 'silent' })); assert.equal(o.say[0], text); noCode(o); assert.ok(!['force', 'link'].includes(o.btn), s); } }
+  for (const s of ['hubs', 'direct', 'twice', 'unknown']) { o = w.top(w.v(s, { why: 'silent' })); assert.equal(o.say[0], text); noCode(o); if (node && s === 'unknown') assert.equal(o.btn, 'link', 'the page can\u2019t be read: the hub decides'); else assert.ok(!['force', 'link'].includes(o.btn), s); } }
 w = await start(x => { x.srv.refuse.all = 'joined'; }); w.hub.link([G, C], 4, false, 'pair'); await w.go(6000); o = w.top(w.v('free')); assert.deepEqual([o.head, o.say, o.btn, o.code], ['Already joined another way', ['Linking again would make an audio loop.'], '', '']);
 /* ended by the hub itself: the code gets through, and the pair is not called linked */
 for (const code of ['loop', 'doubt', 'keyed', 'quiet']) { w = await start(x => { x.srv.node = 697846; if (code !== 'quiet') x.srv.put(G); x.srv.last = { code, nodes: code === 'quiet' ? [G, C] : [C], at: x.srv.s() - 5, by: null }; }); assert.equal(w.hub.view().last.code, code); o = w.top(w.v('free')); assert.equal(o.head, 'Not linked'); assert.equal(o.btn, 'link');
@@ -277,6 +277,7 @@ const RJ = { ...R1, join: true }, J0 = { ...R0, join: true }; assert.equal(A.sen
 
 /* nothing the card can say has a hole in it, and a link button or link code never shows without "not linked" from AllStar and a hub out of the way */
 let seed = 11, links = 0, codes = 0; const rnd = k => { let x = seed = seed + 0x6d2b79f5 | 0; x = Math.imul(x ^ x >>> 15, x | 1); x ^= x + Math.imul(x ^ x >>> 7, x | 61); return ((x ^ x >>> 14) >>> 0) % k; }, any = (...a) => a[rnd(a.length)];
+let blinds = 0;
 for (let i = 0; i < 100000; i++) {
   const now = 1e12, list = [G, C, X, Y].filter(() => rnd(2)), L = {}; for (const k of list) L[k] = { by: any('', '', 'KK7ION'), up: rnd(4) > 0, since: now - any(1e4, 1e6) };
   const nodes = any([G, C], [X]), st = any('checking', 'linking', 'refused'), H = { net: any('wait', 'ok', 'ok', 'ok', 'old', 'lost', 'signin', 'denied', 'nosignal'), at: now - any(1e3, 4e5), now, touched: now - any(1e3, 1e6), ready: rnd(4) > 0, why: any('', 'off'), links: L, list, own: !!rnd(2), newest: list.reduce((a, k) => Math.max(a, L[k].since), 0),
@@ -287,7 +288,7 @@ for (let i = 0; i < 100000; i++) {
   v = rnd(6) ? { s: any('free', 'free', 'direct', 'twice', 'hubs', 'unknown'), why: any('ours', 'silent', ''), ours: !!rnd(2), hub: !rnd(5), g: [], c: [], more: false, at: now - any(1e3, 1e5) } : null;
   o = Z.top(v, H); if (!o) { assert.equal(v, null); continue; }
   assert.ok(o.head && !/undefined|NaN|\[object/.test(JSON.stringify(o)), JSON.stringify(o)); assert.ok(H.own ? !/[Yy]our node|Leaving AllStar/.test(JSON.stringify(o)) : !/link node/.test(JSON.stringify(o)), 'the right words for the node: ' + JSON.stringify(o)); const both = H.list.includes(G) && H.list.includes(C), code = o.code.startsWith('*3');
-  if (o.btn === 'link' || code) { links += o.btn === 'link'; codes += code; assert.ok(v && v.s === 'free' && !v.hub && !H.busy && (!both || (H.net !== 'ok' && now > H.ends + 3e5)), JSON.stringify([o, H])); assert.ok(!(H.pend && ['link', 'unlink'].includes(H.pend.kind) && H.pend.where === 'pair')); }
+  if (o.btn === 'link' || code) { links += o.btn === 'link'; codes += code; const blind = !code && !!v && v.s === 'unknown' && v.why === 'silent' && H.own && H.net === 'ok' && H.ready; blinds += blind; assert.ok(v && (v.s === 'free' || blind) && !v.hub && !H.busy && (!both || (H.net !== 'ok' && now > H.ends + 3e5)), JSON.stringify([o, H])); assert.ok(!(H.pend && ['link', 'unlink'].includes(H.pend.kind) && H.pend.where === 'pair')); }
   if (H.net === 'ok' && H.last && ['loop', 'doubt', 'keyed'].includes(H.last.code) && now - H.last.at < 3e5) assert.ok(!code, 'a phone code right after a drop: ' + JSON.stringify([o, H]));
   if (v && v.hub) assert.ok(!/^Not linked$/.test(o.head) || (both && !H.links[G].up) || (both && !H.links[C].up), o.head); if (H.net === 'old') assert.ok(!code && o.cls !== 'ok' || !/node/.test(o.head)); if (o.btn === 'force' || o.btn === 'leave') assert.ok(H.net === 'ok' && H.job.mine && H.job.code === (o.btn === 'leave' ? 'tuned' : 'unknown') && (!v || v.s === 'free' || v.s === 'unknown')); if (o.listen) assert.ok(both && o.btn === 'unlink' && !H.list.includes(H.tuned));
   if (H.own && H.net !== 'ok') assert.ok(!code && o.head !== 'Not linked', 'the other one may have linked them: ' + JSON.stringify([o, H]));
@@ -295,4 +296,4 @@ for (let i = 0; i < 100000; i++) {
   const stale = H.net !== 'ok' && ((H.ends && now > H.ends + 6e4) || (v && v.at > H.at + 3e5));      // no answer from the hub, and what it last said has run out
   if (both && o.code && !stale) assert.fail('a phone code while his own node links them: ' + JSON.stringify([o, H, v]));
 }
-assert.ok(links > 800 && codes > 800, links + ' ' + codes); console.log('grizlink-hub: all passed (100000 random moments: ' + links + ' offered the Link button, ' + codes + ' a phone link code)');
+assert.ok(links > 800 && codes > 800 && blinds > 100, links + ' ' + codes + ' ' + blinds); console.log('grizlink-hub: all passed (100000 random moments: ' + links + ' offered the Link button, ' + codes + ' a phone link code)');

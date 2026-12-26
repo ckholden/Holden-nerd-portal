@@ -327,6 +327,11 @@
     function card(cls, head, say, btn) { return { cls: cls, head: head, say: say, btn: btn || '', label: '', code: '', act: '', v: false }; }
     function plain(btn) { var o = { v: true, btn: btn || '' }; Object.keys(w).forEach(function (k) { o[k] = w[k]; }); return o; }
     function bare(o) { o.code = o.label = o.act = ''; return o; }
+    /* 12-26: AllStar's site began to send a header that no browser accepts, so the app could read no node at all. A page that can't be read says nothing for or
+       against. The hub reads the same page from the server and links only on its own proof, so then the button is there and the hub decides. Never a phone code: by
+       phone nothing checks. Anything SEEN that speaks against it (one-way, private, our own node) still means no button. */
+    var blind = ok && H.own && H.ready && !H.busy && !p && !!v && v.s === 'unknown' && !v.hub && has(['silent', 'busy'], v.why) && H.list.length + need(H).length <= MOST;
+    function unread() { return card('', 'Not linked by your hub', ['The app can\u2019t read AllStar\u2019s page. Your hub checks for a loop, then links.'], 'link'); }
     if (p && p.kind === 'unlink' && (p.where === 'pair' || (on && (p.all || p.nodes.some(function (n) { return n === GRIZ || n === CORB; }))))) {
       return p.lost ? till(card('warn', 'Not sure it unlinked', ['The app lost contact with your hub. It is asking again.'], 'unlink')) : card('', 'Unlinking\u2026', p.slow ? ['Your hub is slow to answer. Still waiting.'] : []);
     }
@@ -351,7 +356,7 @@
       if (j.code === 'unknown') { if (!v || v.s === 'free' || v.s === 'unknown') return card('warn', 'Can\u2019t tell if this would make a loop', [REFUSE.unknown], j.mine ? 'force' : ''); }
       else if (j.code === 'tuned') { if (!v || v.s === 'free' || v.s === 'unknown') return card('warn', 'Your app is on ' + j.who, [REFUSE.tuned], j.mine ? 'leave' : ''); }
       else if (j.code === 'joined') { if (!v || v.at < j.at + 60000) return card('warn', 'Already joined another way', ['Linking again would make an audio loop.']); }
-      else { var o = v && v.s === 'free' ? plain(H.ready ? 'link' : '') : w ? plain() : card('', 'Not linked by ' + nd, []); o.cls = 'warn'; o.say = [REFUSE[j.code] || 'Your hub said no. Nothing was linked.'].concat(o.say); return H.list.length > 1 || (o.act === 'link' && (risky || has(GUARD, j.code))) ? bare(o) : o; }
+      else { var o = blind ? unread() : v && v.s === 'free' ? plain(H.ready ? 'link' : '') : w ? plain() : card('', 'Not linked by ' + nd, []); o.cls = 'warn'; o.say = [REFUSE[j.code] || 'Your hub said no. Nothing was linked.'].concat(o.say); return H.list.length > 1 || (o.act === 'link' && (risky || has(GUARD, j.code))) ? bare(o) : o; }
     }
     if (!v) return null;
     if (v.s === 'free') {
@@ -365,6 +370,7 @@
       if (H.list.length + need(H).length > MOST) { var f = plain(); f.say = f.say.concat(['Your hub is full. Remove a node below first.']); return f; }
       return risky ? bare(plain('link')) : plain('link');
     }
+    if (blind) return unread();
     if (ok && v.s === 'unknown' && v.why === 'ours') {
       if (H.list.length > 1) return card('warn', 'Can\u2019t tell if they are linked', ['Your hub is in the middle, and its links can\u2019t be followed from here. See your link hub below.']);
       if (H.last && has(H.last.nodes, GRIZ) && has(H.last.nodes, CORB) && H.now - H.last.at < LAG) return card('', ND + ' let go of them', [(H.last.by ? H.last.by + ' unlinked them at ' : 'That was at ') + clock(H.last.at) + '. AllStar\u2019s page can be a few minutes behind. The app looks again by itself.']);
