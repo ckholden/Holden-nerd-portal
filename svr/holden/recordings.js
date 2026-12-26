@@ -127,9 +127,31 @@ const P = (function(){
   /* Same as the archive's qso_name: 'HOLDEN1-2026-11-13-2117-QSO' (the first over's net, Pacific start). */
   function qsoFileName(blk){
     const r = blk && blk[0]; if(!r) return 'QSO';
-    const net = r.chan === 'B' ? 'HOLDEN-DMR' : (r.chan === 'H' || r.chan === 'P') ? 'PRESTONS-TG' : r.chan === 'C' ? 'C-AND-M' : 'HOLDEN1';
+    const net = r.chan === 'B' ? 'HOLDEN-DMR' : (r.chan === 'H' || r.chan === 'P') ? 'PRESTONS-TG' : r.chan === 'C' ? 'C-AND-M' : r.chan === 'L' ? 'LINKED-REPEATERS' : 'HOLDEN1';
     const p = {}; dtf.formatToParts(new Date(Math.round(startTs(r)) * 1000)).forEach(x => { p[x.type] = x.value; });
     return net + '-' + p.year + '-' + p.month + '-' + p.day + '-' + p.hour + p.minute + '-QSO';
+  }
+  /* (linkrec 2026-12-26) chan L = linked repeaters: who talked is not known, only which nodes were linked and, sometimes, which side it came from. */
+  function names(x){ return Array.isArray(x) ? x.filter(n => typeof n === 'string' && n) : []; }
+  function whoOf(r){ return r.chan === 'L' ? names(r.nodes).join(' + ') || 'nodes not known' : r.talker || 'unknown'; }
+  function sideOf(r){ const s = names(r.side).join(' + '); return r.chan === 'L' && s && s !== names(r.nodes).join(' + ') ? 'from ' + s : ''; }
+  /* Linked repeaters are in blocks of their own: they never join two HOLDEN QSOs into one, nor get into a saved one. */
+  function rowBlocks(rows, gapS){
+    const l = (rows || []).filter(r => r.chan === 'L');
+    if(!l.length) return qsoBlocks(rows, gapS);
+    return qsoBlocks(rows.filter(r => r.chan !== 'L'), gapS).concat(qsoBlocks(l, gapS)).sort((a, b) => startTs(a[0]) - startTs(b[0]));
+  }
+  /* The linked repeaters in the archive's status: a piece for the status line and warnings. An archive that does not know them: nothing. */
+  function linkHealth(s, ago){
+    const out = {bit: '', warn: []}, max = s.link_max_mb;
+    if(typeof max !== 'number' || !(s.link_rows > 0 || s.link_rec_installed)) return out;
+    out.bit = 'linked repeaters: ' + (s.link_rows || 0) + ' recordings · ' + (s.link_mb || 0) + ' MB of their own ' + Math.round(max) + ' MB';
+    if(s.link_stopped === 'limit') out.warn.push(['bad', 'The ' + Math.round(max) + ' MB for linked repeaters are used up: new linked overs are NOT being kept. The old ones and all other recordings stay. The limit needs raising on .151.']);
+    else if(s.link_stopped === 'disk') out.warn.push(['bad', 'Little room on the server (' + s.disk_free_mb + ' MB free): new overs of linked repeaters are NOT being kept. The other recordings go on.']);
+    else if(s.link_nearly_full) out.warn.push(['warn', 'Linked repeaters use ' + Math.round(100 * s.link_mb / max) + '% of their ' + Math.round(max) + ' MB. When it is full, new linked overs are not kept: the limit needs raising on .151.']);
+    if(s.link_rec_installed && !(typeof s.link_rec_age_s === 'number' && s.link_rec_age_s < 60)) out.warn.push(['bad', 'The recorder for linked repeaters on .151 is not running' + (typeof s.link_rec_age_s === 'number' ? ' (last sign of life ' + ago(s.link_rec_age_s) + ')' : '') + '. Linked overs are not being saved.']);
+    else if(s.link_rec_disk_low) out.warn.push(['bad', 'The recorder for linked repeaters has stopped keeping overs: too little room on the server.']);
+    return out;
   }
   /* The recorded days a range view covers, newest first: days from today-(n-1) through today (Pacific 'YYYY-MM-DD').
      n of 0 (or anything not a positive finite number) = every day. days: [{day: 'YYYY-MM-DD'}, ...], any order. */
@@ -142,7 +164,7 @@ const P = (function(){
     return list.filter(x => x >= cut && x <= today);
   }
   return {FAMILY, RATES, QSO_MAX_IDS, QSO_MAX_S, endTs, startTs, qsoBlocks, isToRadio, matchTalker, talkerChips,
-    parseRate, nextIndex, silenceBounds, applyPinResults, pinSummary, pinState, qsoFileName, rangeDays};
+    parseRate, nextIndex, silenceBounds, applyPinResults, pinSummary, pinState, qsoFileName, rangeDays, whoOf, sideOf, rowBlocks, linkHealth};
 })();
 if(typeof module === 'object' && module && module.exports) module.exports = P;
 if(typeof window === 'undefined' || typeof document === 'undefined') return;   // node: helpers only
@@ -203,6 +225,7 @@ const css = `
 #tab-rec .tag.hd{color:var(--ok);border-color:var(--ok)}
 #tab-rec .tag.ptg{color:var(--blue);border-color:var(--blue)}
 #tab-rec .tag.cm{color:#c08cff;border-color:#c08cff}
+#tab-rec .tag.lk{color:#e59a5c;border-color:#e59a5c}
 #tab-rec .tag.pin{color:var(--patch);border-color:var(--patch)}
 #tab-rec .empty{color:var(--dim);font-size:13px;padding:14px 4px}
 #tab-rec .rview{margin:0 0 10px}
@@ -280,7 +303,7 @@ function plural(n, w){ return n + ' ' + w + (n === 1 ? '' : 's'); }
 function ago(s){ s = Math.round(s); return s < 90 ? s + ' s ago' : s < 5400 ? Math.round(s / 60) + ' min ago' : s < 172800 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + ' days ago'; }
 function endTs(r){ return r.air_ts || r.ts; }
 function startTs(r){ return endTs(r) - (r.dur || 0); }
-function netTag(r){ return mk('span', 'tag ' + (r.chan === 'B' ? 'hd' : (r.chan === 'H' || r.chan === 'P') ? 'ptg' : r.chan === 'C' ? 'cm' : 'h1'), r.net || (r.chan === 'B' ? 'HOLDEN DMR' : r.chan === 'H' ? "PRESTON & KANE'S TG" : r.chan === 'P' ? "PRESTON'S TALK GROUP" : r.chan === 'C' ? 'C&M' : 'HOLDEN1')); }
+function netTag(r){ return mk('span', 'tag ' + (r.chan === 'B' ? 'hd' : (r.chan === 'H' || r.chan === 'P') ? 'ptg' : r.chan === 'C' ? 'cm' : r.chan === 'L' ? 'lk' : 'h1'), r.net || (r.chan === 'B' ? 'HOLDEN DMR' : r.chan === 'H' ? "PRESTON & KANE'S TG" : r.chan === 'P' ? "PRESTON'S TALK GROUP" : r.chan === 'C' ? 'C&M' : r.chan === 'L' ? 'LINKED REPEATERS' : 'HOLDEN1')); }
 
 /* ---------- network */
 async function token(force){
@@ -323,7 +346,7 @@ function build(){
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
   const note = mk('div', 'banner info'); note.id = 'recNote'; note.hidden = true; sec.appendChild(note);
   const p = mk('div', 'panel');
-  const h2 = mk('h2', '', "Recordings · HOLDEN1 + HOLDEN DMR + PRESTON & KANE'S TG + C&M");
+  const h2 = mk('h2', '', "Recordings · HOLDEN1 + HOLDEN DMR + PRESTON & KANE'S TG + C&M + LINKED REPEATERS");
   const kh = mk('span'); kh.id = 'recKeepH'; h2.appendChild(kh);              // filled by renderKeep() from the API
   p.appendChild(h2);
   const tool = mk('div', 'rtool');
@@ -333,7 +356,7 @@ function build(){
   q.addEventListener('keydown', ev => { if(ev.key === 'Escape'){ q.value = ''; runSearch(''); } });
   tool.appendChild(q);
   const chips = mk('div', 'chips');
-  [['', 'All'], ['A', 'HOLDEN1'], ['B', 'HOLDEN DMR'], ['H', "PRESTON & KANE'S TG"], ['C', 'C&M']].forEach(([v, label]) => {
+  [['', 'All'], ['A', 'HOLDEN1'], ['B', 'HOLDEN DMR'], ['H', "PRESTON & KANE'S TG"], ['C', 'C&M'], ['L', 'LINKED REPEATERS']].forEach(([v, label]) => {
     const b = mk('button', 'chip', label); b.dataset.net = v; b.setAttribute('aria-pressed', String(v === net));
     b.addEventListener('click', () => { net = v; chips.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.net === net))); mode === 'search' ? runSearch(query, true) : renderRows(); });
     chips.appendChild(b);
@@ -629,7 +652,7 @@ async function runSearch(v, keep){
 /* The net + no-speech filter. QSO blocks are built from this list, so a talker chip never splits a QSO. */
 function baseRows(){
   return rows.filter(r => (!net || r.chan === net || (net === 'H' && r.chan === 'P')) &&
-    (r.pinned || mode === 'search' || !hideNoise || !(NOISE.has(r.path) || (!r.text && (r.dur || 0) < 1.0))));
+    (r.pinned || r.chan === 'L' || mode === 'search' || !hideNoise || !(NOISE.has(r.path) || (!r.text && (r.dur || 0) < 1.0))));
 }
 function visibleRows(){ return baseRows().filter(r => P.matchTalker(r, who)); }
 function renderWho(base){
@@ -650,7 +673,7 @@ function renderRows(){
   box.textContent = '';
   const base = baseRows();
   renderWho(base);
-  const list = base.filter(r => P.matchTalker(r, who));
+  const list = (mode === 'day' ? P.rowBlocks(base, QSO_GAP_S).flat() : base).filter(r => P.matchTalker(r, who));   // in the order they are shown
   if(mode === 'search') box.appendChild(mk('div', 'qso', list.length + ' match' + (list.length === 1 ? '' : 'es') + ' for "' + query + '"' +
     (searchCapped ? ' (the newest ' + rows.length + ' only: add a word or pick a network to reach older ones)' : '')));
   if(mode === 'range') box.appendChild(rangeSum(list));
@@ -661,7 +684,7 @@ function renderRows(){
     return;
   }
   if(mode === 'day'){
-    P.qsoBlocks(base, QSO_GAP_S).forEach(blk => {
+    P.rowBlocks(base, QSO_GAP_S).forEach(blk => {
       const shown = blk.filter(r => P.matchTalker(r, who));
       if(!shown.length) return;                              // the chip hides a whole QSO it isn't in
       box.appendChild(qsoHead(blk, shown));
@@ -672,9 +695,9 @@ function renderRows(){
     base.forEach(r => { const d = rowDay.get(r.id) || ''; if(!byDay.has(d)) byDay.set(d, []); byDay.get(d).push(r); });
     rangeLoaded.forEach(day => {
       const db = byDay.get(day); if(!db) return;
-      const dl = db.filter(r => P.matchTalker(r, who)); if(!dl.length) return;
+      const dl = P.rowBlocks(db, QSO_GAP_S).flat().filter(r => P.matchTalker(r, who)); if(!dl.length) return;
       box.appendChild(dayHead(day, dl));
-      P.qsoBlocks(db, QSO_GAP_S).forEach(blk => {
+      P.rowBlocks(db, QSO_GAP_S).forEach(blk => {
         const shown = blk.filter(r => P.matchTalker(r, who));
         if(!shown.length) return;                            // the chip hides a whole QSO it isn't in
         box.appendChild(qsoHead(blk, shown));
@@ -708,7 +731,7 @@ function rangeMore(box){
   box.appendChild(b);
 }
 function qsoHead(blk, shown){
-  const names = [...new Set(blk.map(x => x.talker).filter(Boolean))];
+  const names = [...new Set(blk.flatMap(x => x.chan === 'L' ? x.nodes || [] : x.talker).filter(Boolean))];
   const h = mk('div', 'qso');
   h.appendChild(mk('b', '', fmtShort(startTs(blk[0])) + ' – ' + fmtShort(endTs(blk[blk.length - 1]))));
   h.appendChild(document.createTextNode(' · ' + plural(blk.length, 'over') + (names.length ? ' · ' + names.join(', ') : '') +
@@ -738,17 +761,19 @@ function qsoHead(blk, shown){
 function rowEl(r, list){
   const d = mk('div', 'ov' + (r.id === playingId ? ' playing' : '')); d.dataset.id = r.id;
   const pb = mk('button', 'pb', r.id === playingId && !audio.paused ? '■' : '▶');
-  pb.title = r.id === playingId && !audio.paused ? 'Stop' : 'Play'; pb.setAttribute('aria-label', pb.title + ' ' + (r.talker || 'over') + ' at ' + fmtTime(startTs(r)));
+  pb.title = r.id === playingId && !audio.paused ? 'Stop' : 'Play'; pb.setAttribute('aria-label', pb.title + ' ' + (r.chan === 'L' ? P.whoOf(r) : r.talker || 'over') + ' at ' + fmtTime(startTs(r)));
   pb.addEventListener('click', () => { if(r.id === playingId && !audio.paused){ stopAudio(); } else { unlockAudio(); play(r, list); } });
   d.appendChild(pb);
   const mid = mk('div', '');
   const meta = mk('div', 'meta');
-  const who = mk('span', 'who', r.talker || 'unknown');
+  const who = mk('span', 'who', P.whoOf(r));
   if(r.dmr_id) who.title = 'DMR ID ' + r.dmr_id;
   meta.appendChild(who);
   if(mode === 'search') meta.appendChild(mk('span', '', dayLabel(ptDay(r.ts * 1000))));   // says the year when not this year
   meta.appendChild(mk('span', '', fmtTime(startTs(r))));
   meta.appendChild(mk('span', '', fmtLen(r.dur)));
+  if(P.sideOf(r)) meta.appendChild(mk('span', '', '(' + P.sideOf(r) + ')'));
+  if(r.part > 0) meta.appendChild(mk('span', '', 'part ' + r.part));
   meta.appendChild(netTag(r));
   if(r.pinned){
     // kept forever, a pin still means something: it is never removed by the archive's size cap (or a shorter keep)
@@ -765,7 +790,7 @@ function rowEl(r, list){
     if(cut) t.title = 'Radio keeps only the start of a long transcript. Play the recording for the rest.';
     mid.appendChild(t);
   }
-  else mid.appendChild(mk('div', 'txt none', NOISE.has(r.path) ? 'no speech recognised' : r.state === 'pending' ? 'transcript pending…' : 'no transcript'));
+  else if(r.chan !== 'L') mid.appendChild(mk('div', 'txt none', NOISE.has(r.path) ? 'no speech recognised' : r.state === 'pending' ? 'transcript pending…' : 'no transcript'));
   if(r.answer){ const a = mk('div', 'ans'); a.appendChild(mk('b', '', 'Radio: ')); a.appendChild(document.createTextNode(r.answer)); mid.appendChild(a); }
   if(mode === 'search'){
     const go = mk('button', 'sm', 'Open day'); go.style.marginTop = '6px';
@@ -780,7 +805,7 @@ function rowEl(r, list){
     const pn = mk('button', 'pn', r.pinned ? 'Unpin' : 'Pin');
     pn.setAttribute('aria-pressed', String(!!r.pinned));
     pn.title = r.pinned ? 'Unpin (the recording is still kept forever)' : 'Pin: safe from the archive size cap';
-    pn.setAttribute('aria-label', pn.textContent + ' the over from ' + (r.talker || 'unknown') + ' at ' + fmtTime(startTs(r)));
+    pn.setAttribute('aria-label', pn.textContent + ' the over from ' + P.whoOf(r) + ' at ' + fmtTime(startTs(r)));
     pn.addEventListener('click', () => { if(r.pinned) confirmUnpin([r.id], 'this over'); else doPin([r.id], true, noteUi()); });
     side.appendChild(pn);
   }
@@ -900,8 +925,8 @@ function msMeta(r){
   if(!MS) return;
   try{
     if(typeof MediaMetadata === 'function') MS.metadata = new MediaMetadata({
-      title: (r.talker || 'unknown') + ' · ' + fmtTime(startTs(r)),
-      artist: r.net || (r.chan === 'B' ? 'HOLDEN DMR' : r.chan === 'H' ? "PRESTON & KANE'S TG" : r.chan === 'P' ? "PRESTON'S TALK GROUP" : r.chan === 'C' ? 'C&M' : 'HOLDEN1'),
+      title: P.whoOf(r) + ' · ' + fmtTime(startTs(r)),
+      artist: r.net || (r.chan === 'B' ? 'HOLDEN DMR' : r.chan === 'H' ? "PRESTON & KANE'S TG" : r.chan === 'P' ? "PRESTON'S TALK GROUP" : r.chan === 'C' ? 'C&M' : r.chan === 'L' ? 'LINKED REPEATERS' : 'HOLDEN1'),
       album: 'Recordings · ' + dayLabel(ptDay(r.ts * 1000))});
   }catch(e){}
 }
@@ -1011,7 +1036,7 @@ async function download(r){
     const day = new Intl.DateTimeFormat('en-CA', {timeZone: TZ}).format(new Date(r.ts * 1000));
     const hm = new Intl.DateTimeFormat('en-GB', {timeZone: TZ, hour: '2-digit', minute: '2-digit', second: '2-digit'}).format(new Date(r.ts * 1000)).replace(/:/g, '');
     const a = document.createElement('a');
-    a.href = u; a.download = [(r.chan === 'B' ? 'HOLDEN-DMR' : (r.chan === 'H' || r.chan === 'P') ? 'PRESTONS-TG' : r.chan === 'C' ? 'C-AND-M' : 'HOLDEN1'), day, hm, (r.talker || 'unknown').replace(/[^A-Za-z0-9]/g, '')].join('-') + b.ext;
+    a.href = u; a.download = [(r.chan === 'B' ? 'HOLDEN-DMR' : (r.chan === 'H' || r.chan === 'P') ? 'PRESTONS-TG' : r.chan === 'C' ? 'C-AND-M' : r.chan === 'L' ? 'LINKED-REPEATERS' : 'HOLDEN1'), day, hm, P.whoOf(r).replace(/[^A-Za-z0-9]/g, '')].join('-') + b.ext;
     document.body.appendChild(a); a.click(); a.remove();
   }catch(e){ fail(e, 'that recording'); }
 }
@@ -1029,6 +1054,8 @@ async function loadStatus(){
     if(s.last_over_ts) bits.push('last over ' + ago(s.now - s.last_over_ts));
     const wAge = s.watch_last_run_age_s, wStale = s.watch_installed === true && (typeof wAge !== 'number' || wAge > 180);   // (watch-banner 2026-10-24)
     if(s.watch_installed === true && !wStale) bits.push('recording watchdog checked ' + ago(wAge));
+    const lk = P.linkHealth(s, ago);
+    if(lk.bit) bits.push(lk.bit);
     h.appendChild(document.createTextNode('Archive: ' + bits.join(' · ') + ' · served by hdmr-archive on .151'));
     const warn = [];
     if(s.heartbeat_age_s === null || s.heartbeat_age_s > 300) warn.push(['bad', 'The archiver on .151 is not running' + (s.heartbeat_age_s ? ' (last heartbeat ' + ago(s.heartbeat_age_s) + ')' : '') + '. New overs are not being saved.']);
@@ -1045,6 +1072,7 @@ async function loadStatus(){
     else if(keep && keep.forever && atCap) warn.push(['warn', 'The archive is at ' + Math.round(100 * s.mb / cap) + '% of its ' + Math.round(cap) + ' MB size cap. At the cap the oldest unpinned recordings are deleted: the cap needs raising on .151.']);
     if(wStale) warn.push(['bad', 'The recording watchdog on .151 has ' + (typeof wAge === 'number' ? 'not checked in ' + ago(wAge).replace(' ago', '') : 'never checked in') + ': a missed recording would go unnoticed.']);
     if(s.watch_installed === true && s.watch_open) warn.push(['bad', 'The recording watchdog has an open alert: recordings are missing or the archive has stalled (see its email).']);
+    lk.warn.forEach(w => warn.push(w));
     warn.forEach(([k, t]) => { const w = mk('div', k === 'bad' ? 'warnbox' : 'patchbox', t); h.appendChild(w); });
   }catch(e){ if(!(e && e.code === 401)) h.textContent = 'Archive status unavailable (' + ((e && e.message) || e) + ').'; }
 }
