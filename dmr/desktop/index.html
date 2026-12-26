@@ -1078,6 +1078,7 @@ async function ensureCtx() {
       } else {
         while (txPending.length) ws.send(txPending.shift().buffer);
         if (out.length) ws.send(new Int16Array(out).buffer);
+        if (ws.bufferedAmount > 64000) setTimeout(() => { if (keyed) { txOff('link-lost'); toast('Your connection stopped - you are no longer transmitting'); } }, 0);   // 4 s of voice still in this PC
       }
     } else if (!keyed) {
       capCarry = 0;
@@ -1401,7 +1402,9 @@ async function openMic() {
      and the dropdown's own label can be stale if Windows reordered devices
      between enumerations. getSettings().deviceId is the one source of truth for
      which physical device is actually capturing right now. */
-  const track = micStream.getAudioTracks()[0];
+  const track = micStream.getAudioTracks()[0], live = micStream;
+  /* the default mic was unplugged or taken by Windows: devicechange below only sees a mic he picked by name. stop() from this page fires no 'ended' */
+  if (track) track.addEventListener('ended', () => { if (micStream !== live) return; if (keyed || pttSource) { txOff('mic-lost'); toast('Microphone stopped - you are no longer transmitting'); } micStream = null; });
   const gotId = track && track.getSettings ? track.getSettings().deviceId : null;
   const micStatus = $('micStatus');
   if (micStatus) {
@@ -1800,6 +1803,7 @@ async function connect() {
     setTimeout(connect, backoff + Math.random() * 800);
     return;
   }
+  if (fidLocked || !wantConnect || (ws && ws.readyState < 2)) return;   // changed while the sign-in was being refreshed
   setStatus('Connecting...', 'warn');
   ws = new WebSocket(WSS + '?token=' + encodeURIComponent(idToken) + HoldenFaceID.param());
   ws.binaryType = 'arraybuffer';
@@ -1889,12 +1893,15 @@ function handle(m) {
       l.appendChild(d);
     });
   } else if (m.ev === 'tuned') {
+    if ((keyed || pttSource) && +m.tg !== +curTG && !(tuneAsk.tg === +m.tg && Date.now() - tuneAsk.t < 15000)) { txOff('ui'); toast('Another device changed the channel - you are no longer transmitting'); }
     curTG = m.tg; paintTg(); renderTGs(); renderPatch(); paintNetStatus();
     try { updateSelectedConsoleModule(); } catch (e) {}
     /* Audio device choice is a static app setting, not per-TG - re-assert it on every
        tune so nothing (a stale sink, a driver hiccup) can quietly drift it back. */
     applySink().catch(() => {});
-  } else if (m.ev === 'tgdenied') { setStatus(((curNet === 'el' || curNet === 'asl') ? 'Node ' : curNet === 'ysf' ? 'Reflector ' : 'TG ') + m.tg + ' refused: ' + (m.reason || ''), 'bad'); }
+  } else if (m.ev === 'tgdenied') {
+    if (keyed || pttSource) { txOff('ui'); busyTone(); toast('Not sent: ' + (m.reason || 'the radio refused it')); }   // the gateway threw the over away
+    setStatus(((curNet === 'el' || curNet === 'asl') ? 'Node ' : curNet === 'ysf' ? 'Reflector ' : 'TG ') + m.tg + ' refused: ' + (m.reason || ''), 'bad'); }
   else if (m.ev === 'neterror') {
     netPendAt = 0; aimed = {};
     setStatus(m.reason || (netLabel(m.net) + ' unavailable for your account'), 'bad');
@@ -1908,6 +1915,7 @@ function handle(m) {
   }
   else if (m.ev === 'net') {
     if (m.net !== curNet) linkAuto = '';
+    if (m.net !== curNet && (keyed || pttSource)) { txOff('ui'); toast('Another device changed the network - you are no longer transmitting'); }
     curNet = m.net; curTG = m.tg; netPendAt = 0; if (curNet !== 'asl') aslOn = 0;
     /* TGIF's primary bridge never stops, so it's always immediately usable. BM/PNW go
        through the exclusive-lock handoff (stop the hotspot's leg, start the app's bridge,
@@ -1930,7 +1938,7 @@ function handle(m) {
     (m.items || []).forEach(function (c) { addChat(c.who || '?', c.text || '', c.ts); }); }
   else if (m.ev === 'smscleared') { onCleared(m); }
   else if (m.ev === 'netstatus') {
-    if (!m.up && keyed && curNet === 'asl') txOff('ui');   // 12-25: the AllStar link is gone or was refused: end the over, as the phone app does
+    if (!m.up && (keyed || pttSource)) { txOff('ui'); toast('Network dropped - you are no longer transmitting'); }   // on every network, as the phone app does
     netUp = !!m.up;
     paintNetStatus();
   }
@@ -2085,7 +2093,8 @@ function renderPatch() {
   }
 }
 
-function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+let tuneAsk = { tg: -1, t: 0 };          // the last channel THIS app asked for, so its own answer never ends an over (a tile's PTT tunes and keys at once)
+function send(o) { if (ws && ws.readyState === 1) { if (o.cmd === 'tune') tuneAsk = { tg: +o.tg, t: Date.now() }; ws.send(JSON.stringify(o)); } }
 function paintTg() {
   if (window.HoldenASL && $('aslLinks')) HoldenASL.watch($('aslLinks'), curNet === 'asl' ? curTG : 0);   // hd2.21
   $('sTg').textContent = (curNet === 'el' || curNet === 'asl') ? (curTG ? 'Node ' + curTG : 'Not connected')
@@ -2448,7 +2457,7 @@ document.addEventListener('keydown', (e) => {
     if (call) {
       if (e.key === 'F12' && e.ctrlKey) {
         const url = 'https://qrz.com/db/' + call;
-        if (typeof DESK !== 'undefined' && DESK.openExternal) {
+        if (DESK && DESK.openExternal) {
           DESK.openExternal(url);
         } else {
           window.open(url, '_blank');

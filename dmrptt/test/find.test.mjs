@@ -84,7 +84,7 @@ function world(o) { o = Object.assign({ net: 'holden', tg: 33611, nets: ALL, las
   return new Function('o', 'HoldenFind', `
     var sent=[], log=function(){}, toasts=[], toast=function(t){toasts.push(t)}, store=o.last, localStorage={getItem:k=>k in store?store[k]:null,setItem:(k,v)=>{store[k]=v},removeItem:k=>{delete store[k]}};
     var addChat=(a,t)=>toasts.push(t), CATALOGS={}, ptt=false, micWait=false, curNet=o.net, curTG=o.tg, myNets=o.nets, netUp=true, linkStale=false, linkFor='', linkAuto='', aslOn=0, lostAt=0, LINKNET={el:1,ysf:1,asl:1}, pcMode=false, picker=0, assigned=null;
-    var netPend=null, pendingListen=null, kaGo=null, redrawn=0, findPaint=()=>{}, findSheet=()=>{redrawn++}, tgName=(n,t)=>n+' '+t, window={};
+    var netPend=null, tuneAsk={tg:-1,t:0}, startTuneAt=0, pendingListen=null, kaGo=null, redrawn=0, findPaint=()=>{}, findSheet=()=>{redrawn++}, tgName=(n,t)=>n+' '+t, window={};
     var ws={readyState:1,send:s=>sent.push(JSON.parse(s))}, quickArm=o.arm, chanGoS=null, chanGoTO=null, setTimeout=()=>0, clearTimeout=()=>{};
     var el={hidden:true,focus(){},isConnected:true}, $=()=>el, openPicker=()=>{picker++}, showBmLocked=()=>{}, netLabel=n=>n, paintLink=()=>{}, renderPtt=()=>{}, nameNote=()=>{}, closeFind=()=>{FD.sheet=null}, showTab=()=>{}, tapShield=()=>{}, quickAssign=c=>{assigned=c;quickArm=-1};
     var FD={sheet:null,sheetAt:0};
@@ -101,7 +101,7 @@ w = world({ last: { dmrptt_last_asl: '47178' } }); w.sheet(bend); w.tap(0); w.ne
 w = world({ last: { dmrptt_last_asl: '47178' } }); w.net('asl', 0); assert.deepEqual(cmds(w), [], 'hd2.29: opening AllStar connects to nothing by itself'); assert.equal(w.picker, 0, 'and opens no list over the Reconnect button');
 w = world({ last: { dmrptt_last_ysf: '52' } }); w.net('ysf', 0); assert.deepEqual(cmds(w), ['tune:52'], 'YSF still relinks, as before');
 w = world({ net: 'asl', tg: 47178, last: { dmrptt_last_asl: '47178' } }); w.set('was', [47178, 60000]); w.reopen('asl', 0); assert.equal(cmds(w).at(-1), 'tune:47178', 'a dropped connection of one minute goes back to the node');
-w = world({ net: 'asl', tg: 47178, last: { dmrptt_last_asl: '47178' } }); w.set('was', [47178, 301000]); w.reopen('asl', 0); assert.ok(!cmds(w).includes('tune:47178') || w.sent.every(m => m.startup), 'the phone slept for longer: not by itself');
+w = world({ net: 'asl', tg: 47178, last: { dmrptt_last_asl: '47178' } }); w.set('was', [47178, 301000]); w.reopen('asl', 0); assert.deepEqual(cmds(w), [], 'the phone slept for longer: not by itself, and not by the startup tune either');
 w = world(); w.sheet([{ net: 'bm', tg: 3113 }]); w.tap(0); w.net('bm', 3100); assert.deepEqual(cmds(w), ['setnet:bm', 'tune:3113'], 'BrandMeister: one tune');
 w = world({ net: 'asl', tg: 47178 }); w.sheet(bend); w.tap(0); w.tap(0); assert.deepEqual(cmds(w), ['tune:48369'], 'same network: one tune');
 w = world({ net: 'asl', tg: 48369 }); w.sheet(bend); w.tap(0); assert.deepEqual(cmds(w), [], 'already there: nothing sent');
