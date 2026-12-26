@@ -4,7 +4,7 @@
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http'; import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { FakeHub, G, C, HUB } from './grizlink-fake.mjs';
-const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', OUT = process.argv[2] || '', WIDTHS = process.argv[3] ? [+process.argv[3]] : [320, 390];
+const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', OUT = process.argv[2] || '', WIDTHS = process.argv[3] ? [+process.argv[3]] : [320, 390, 900, 1366];
 const sleep = ms => new Promise(r => setTimeout(r, ms)), TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.txt': 'text/plain', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const site = http.createServer((q, r) => { const f = path.join('dmrptt', decodeURIComponent(q.url.split('?')[0])); try { const b = fs.readFileSync(f); r.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-store' }); r.end(b); } catch { r.writeHead(404); r.end(); } });
 await new Promise(r => site.listen(0, '127.0.0.1', r)); const BASE = 'http://127.0.0.1:' + site.address().port;
@@ -44,7 +44,7 @@ async function run(width, part) {
   });
   const js = async e => { const r = await cdp('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(e.slice(0, 80) + ': ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text)); return r.result.value; };
   const until = async (e, what, ms = 9000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await js(`!!(${e})`)) return; await sleep(60); } throw new Error(width + ': never came: ' + (what || e) + '\n' + await js(`document.getElementById('griz')?document.getElementById('griz').innerText:''`)); };
-  const size = h => cdp('Emulation.setDeviceMetricsOverride', { width, height: h, deviceScaleFactor: 2, mobile: true }), H = width === 320 ? 568 : 844;
+  const size = h => cdp('Emulation.setDeviceMetricsOverride', { width, height: h, deviceScaleFactor: width > 700 ? 1 : 2, mobile: width < 700 }), H = width > 700 ? 760 : width === 320 ? 568 : 844;
   const q = s => `document.querySelector(${JSON.stringify('#griz ' + s)})`, card = `${q('.gzc')}.innerText`, hubc = `document.querySelectorAll('#griz .gzc')[1].innerText`, head = t => until(`${card}.includes(${JSON.stringify(t)})`, t), hub = t => until(`${hubc}.includes(${JSON.stringify(t)})`, t);
   const tap = async sel => { const p = await js(`(function(){var e=${sel.includes('document.') ? sel : q(sel)};if(!e||e.disabled||!e.offsetParent)return null;e.scrollIntoView({block:'center'});var r=e.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2,document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===e||e.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))];})()`);
     assert.ok(p && p[2], width + ': nothing to tap at ' + sel); const at = { x: p[0], y: p[1], button: 'left', clickCount: 1 }; await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', ...at }); await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', ...at }); };
@@ -52,7 +52,7 @@ async function run(width, part) {
   const inHub = t => `[...document.querySelectorAll('#griz .gzc')[1].querySelectorAll('button')].find(function(b){return b.textContent===${JSON.stringify(t)}})`, byText = t => `[...document.querySelectorAll('#griz button')].find(function(b){return b.textContent===${JSON.stringify(t)}&&b.offsetParent})`;
   const shot = async name => {      // the whole screen, however long it is; and every time: nothing wider than the phone, nothing too small to tap
     const need = await js(`(function(){var b=document.querySelector('.gzb');return Math.ceil(b.scrollHeight+b.getBoundingClientRect().top)})()`); await size(Math.max(H, need)); await sleep(80);
-    const bad = await js(`(function(){var out=[],b=document.querySelector('.gzb');if(b.scrollWidth>b.clientWidth||document.documentElement.scrollWidth>innerWidth)out.push('wider than the screen');[].forEach.call(document.querySelectorAll('#griz button,#griz a[href],#griz summary,#griz input'),function(e){if(!e.offsetParent)return;var r=e.getBoundingClientRect();if(r.height<47.5||r.width<44)out.push('small: '+(e.textContent||e.id)+' '+r.width+'x'+r.height);if(r.right>innerWidth+.5||r.left<-.5)out.push('off the edge: '+e.textContent);if(e.scrollWidth>e.clientWidth+1&&e.tagName!=='INPUT')out.push('cut text: '+e.textContent);if(!(e.textContent.trim()||e.getAttribute('aria-label')||e.labels&&e.labels.length))out.push('no name for a screen reader');});return out;})()`);
+    const bad = await js(`(function(){var out=[],b=document.querySelector('.gzb');if(b.scrollWidth>b.clientWidth||document.documentElement.scrollWidth>innerWidth)out.push('wider than the screen');[].forEach.call(document.querySelectorAll('#griz button,#griz a[href],#griz summary,#griz input'),function(e){if(!e.offsetParent)return;var r=e.getBoundingClientRect();if(r.height<(innerWidth>700?32:47.5)||r.width<44)out.push('small: '+(e.textContent||e.id)+' '+r.width+'x'+r.height);if(r.right>innerWidth+.5||r.left<-.5)out.push('off the edge: '+e.textContent);if(e.scrollWidth>e.clientWidth+1&&e.tagName!=='INPUT')out.push('cut text: '+e.textContent);if(!(e.textContent.trim()||e.getAttribute('aria-label')||e.labels&&e.labels.length))out.push('no name for a screen reader');});return out;})()`);
     assert.deepEqual(bad, [], width + ' ' + name);
     if (OUT) { const { data } = await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false }); const f = path.join(OUT, name + '-' + width + '.png'); fs.writeFileSync(f, Buffer.from(data, 'base64')); shots.push(f); }
     await size(H); };
@@ -63,6 +63,22 @@ async function run(width, part) {
   const posts = () => W.hub.posts();
   const boot = async () => { await cdp('Page.navigate', { url: BASE + '/index.html' }); await sleep(300); await until(`document.readyState==='complete'&&typeof openFind==='function'&&window.HoldenGriz`, 'the page', 20000); assert.deepEqual(errors, [], 'the page itself starts');
     await js(`window.__tok=['tok-1',0];user={getIdToken:function(f){window.__tok[1]++;return Promise.resolve(window.__tok[0]);}};myCall='KJ7DTS';$('signin').style.display='none';$('app').style.display='';if($('tour'))$('tour').hidden=true;openFind();0`); await until(`document.querySelector('[data-fk=griz]')`, 'the button in Find'); };
+  /* ==== part 3: a computer. There is no Find there, so the button stands on the Talk screen (hd2.29) ==== */
+  const computer = async () => {
+    const start = async (call, space) => { await cdp('Page.navigate', { url: BASE + '/index.html' }); await sleep(300); await until(`document.readyState==='complete'&&window.HoldenGriz&&typeof linkPc==='function'`, 'the page', 20000);
+      await js(`localStorage.setItem('hd2_pc','on');localStorage.${space ? "setItem('hd2_pcspace','1')" : "removeItem('hd2_pcspace')"};0`); await cdp('Page.reload'); await sleep(300); await until(`document.readyState==='complete'&&window.HoldenGriz&&pcMode`, 'the page as a computer', 20000);
+      await js(`user={getIdToken:function(){return Promise.resolve('tok-1')}};myCall='${call}';$('signin').style.display='none';$('app').style.display='';$('tour').hidden=true;linkPc();deskApply();0`); };
+    const key = async (type, k, code, vk) => cdp('Input.dispatchKeyEvent', { type, key: k, code, windowsVirtualKeyCode: vk }), B1 = `document.querySelector('#gzpc [data-fk=griz]')`;
+    await start('KK7ION'); assert.equal(await js(`$('gzpc').hidden&&!$('gzpc').firstChild`), true, 'nobody else sees it');
+    await start('KJ7DTS', true); await until(`${B1}&&${B1}.offsetParent`, 'the button on the Talk screen'); await js('linkPc();deskPaint();0'); assert.equal(await js(`document.querySelectorAll('#gzpc button').length`), 1, 'one button, however often it is painted');
+    await js(`window.__down=0;deskSpaceDown=function(){window.__down++};0`); await key('keyDown', ' ', 'Space', 32); await key('keyUp', ' ', 'Space', 32); assert.equal(await js('window.__down'), 1, 'the space bar talks as before');
+    if (OUT) { const { data } = await cdp('Page.captureScreenshot', { format: 'png' }), f = path.join(OUT, '40-computer-talk-' + width + '.png'); fs.writeFileSync(f, Buffer.from(data, 'base64')); shots.push(f); }
+    W.hub = new FakeHub(() => Date.now()); W.hub.checkS = 1; W.hub.linkS = 1; await tap(B1); await head('Not linked'); await js(`$('gzh').focus();0`); await key('keyDown', ' ', 'Space', 32); await key('keyUp', ' ', 'Space', 32); assert.equal(await js('window.__down'), 1, 'not while the card is open');
+    await shot('41-computer-card'); assert.equal(posts().length, 0, 'opening links nothing');
+    await tap('[data-k=link]'); await tap('[data-k=go]'); await until(`${hubc}.includes('Grizzly')&&${hubc}.includes('Corbett')&&!/Linking/.test(${hubc})`, 'linked'); assert.equal(posts().length, 1); await shot('42-computer-linked');
+    await js(`HoldenGriz.page.where()`).then(t => assert.match(t, /button/)); await key('keyDown', 'Escape', 'Escape', 27); assert.equal(await js(`$('griz').hidden&&document.activeElement===${B1}`), true, 'back on the button');
+    await js(`deskSetDevice('off');0`); assert.equal(await js(`$('gzpc').hidden&&!$('gzpc').firstChild&&pcMode===false`), true, 'as a phone: only in Find'); assert.equal(await js('HoldenGriz.page.where()'), '');
+  };
   /* ==== part 2: what the reviewers found (12-25). Each check runs, also after one failed, and all that failed are named ==== */
   const second = async () => {
     const failed = [], it = async (name, f) => { try { await boot(); await f(); } catch (e) { failed.push(name + ': ' + String(e.message).split('\n').slice(0, 9).join(' | ')); } };
@@ -74,7 +90,7 @@ async function run(width, part) {
         ws={readyState:1,close:function(){},send:function(s){ var m=JSON.parse(s); window.__sent.push(m); setTimeout(function(){
           if(m.cmd==='setnet'){ netAnswer(m.net); applyNet(m.net,m.net==='asl'?0:33611,m.net!=='asl'); chanGoRun(); }
           if(m.cmd==='tune'&&!m.startup){ curTG=m.tg; refreshTGUI(); setBridge(m.tg>0&&(curNet!=='asl'||!window.__held.length||window.__held.indexOf(m.tg)>=0)); } },40); }};
-        myNets=['tgif','bm','holden','el','ysf','asl']; netPend=null; linkAuto='${net}'; applyNet('${net}',${tg},true); showTab('talk'); $('ptt').disabled=false; renderPtt(); window.__sent=[]; })();0`); await sleep(80); };
+        myNets=['tgif','bm','pnw','bctrbo','holden','el','ysf','asl']; netPend=null; linkAuto='${net}'; applyNet('${net}',${tg},true); showTab('talk'); $('ptt').disabled=false; renderPtt(); window.__sent=[]; })();0`); await sleep(80); };
     const touch = async (x, y, ms) => { await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await sleep(ms || 40); await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
     const at = e => js(`(function(){var e=${e};if(e.id==='ptt')e.scrollIntoView({block:'center'});var r=e.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`), qb = t => `[...document.querySelectorAll('#gzask button')].find(function(b){return b.textContent===${JSON.stringify(t)}})`;
     const pic = async name => { if (!OUT) return; const { data } = await cdp('Page.captureScreenshot', { format: 'png' }), f = path.join(OUT, name + '-' + width + '.png'); fs.writeFileSync(f, Buffer.from(data, 'base64')); shots.push(f); };
@@ -97,6 +113,12 @@ async function run(width, part) {
     await it('UX3 linked and unlinked in the card, back on Talk', async () => { await page('asl', C, null, BOTH); await until(`/145.150/.test(${line})`); assert.equal(await js(line), 'Talking also goes out on: Hood River 145.150, The Dalles 145.190, node 2554.', 'nothing held: as before'); pair(W.hub); await card2(); await until(`/through your own node/.test(${line})`); await tap('[data-k=unlink]'); await until(`!/your own node/i.test(${line})`); });
     await it('UX3 no hub: word for word as before', async () => { await page('asl', C, h => { h.down = true; }, { [G]: 'T697840', [C]: 'T697840' }); await until(`${line}&&!/Checking/.test(${line})`, 'the line', 6000); assert.equal(await js(line), 'Not linked to anything else right now.'); });
 
+    await it('Disconnect: one tap leaves the node, the link stays', async () => { const D = `$('nodedc')`; await page('asl', C, null, BOTH); assert.equal(await js(`${D}.textContent`), 'Disconnect from this node'); await sleep(300); await pic('43-disconnect'); await touch(...await at(D)); await sleep(200);
+      await touch(...await at(D)); await sleep(200); assert.deepEqual(await sent(), ['tune:0'], 'a double tap does not go back'); assert.match(await js(`${D}.textContent`), /^Reconnect to .*Corbett/); await pic('44-reconnect'); await touch(...await at(`$('ptt')`), 200); assert.deepEqual(await sent(), ['tune:0'], 'no talking on no node');
+      await sleep(700); await touch(...await at(D)); await sleep(200); assert.deepEqual(await sent(), ['tune:0', 'tune:' + C], 'one tap back'); });
+    await it('Disconnect: the link of his node stays', async () => { const D = `$('nodedc')`; await page('asl', C, pair, BOTH); await until('HoldenGriz.holding()', 'the hub was heard'); await touch(...await at(D)); await sleep(200); assert.deepEqual(await sent(), ['tune:0']); assert.equal(await js(`${asked}`) || false, false); assert.equal(posts().length, 0);
+      await page('ysf', 52); assert.equal(await js(`${D}.textContent`), 'Disconnect from this reflector'); await page('holden', 33611); assert.equal(await js(`${D}.hidden`), true); });
+    await it('Find covers no network button', async () => { await page('asl', C); await pic('45-networks'); const over = await js(`(function(){var f=$('findbtn').getBoundingClientRect(),n=[...document.querySelectorAll('#nettoggle>.fav')],out=[];if(n.length<6)out.push('networks: '+n.length);n.forEach(function(b){var r=b.getBoundingClientRect();if(r.left<0||r.right>innerWidth||r.height<43.5||r.width<44)out.push(b.textContent+' '+r.left+'-'+r.right);if(r.top<f.bottom&&r.bottom>f.top&&r.left<f.right&&r.right>f.left)out.push('under Find: '+b.textContent);var e=document.elementFromPoint(r.left+3,r.top+r.height/2);if(e!==b)out.push('covered: '+b.textContent);if(b.scrollWidth>b.clientWidth)out.push('cut: '+b.textContent)});return out})()`); assert.deepEqual(over, []); });
     await it('L2 to another network while his node links: it lets go of this node first', async () => { await page('asl', C, pair, BOTH); await until('HoldenGriz.holding()', 'the hub was heard'); await js(`localStorage.setItem('dmrptt_last_asl','${C}');setNet('tgif');0`); await sleep(200);
       assert.deepEqual(await sent(), ['tune:0', 'setnet:tgif']); assert.equal(await js(`localStorage.getItem('dmrptt_last_asl')`), String(C)); assert.equal(await js('curNet'), 'tgif'); assert.equal(posts().length, 0); });
     await it('L2 nothing linked: to another network as before', async () => { await page('asl', C); await sleep(400); await js(`setNet('tgif');0`); await sleep(200); assert.deepEqual(await sent(), ['setnet:tgif']); });
@@ -124,6 +146,7 @@ async function run(width, part) {
   try {
     await cdp('Page.enable'); await cdp('Runtime.enable'); await cdp('Fetch.enable', { patterns: [{ urlPattern: '*' }] }); await size(H); await cdp('Emulation.setTouchEmulationEnabled', { enabled: true });
     await boot();
+    if (part === 3) { await computer(); console.log(width + ' px, a computer: all passed'); return shots; }
     if (part === 2) { await second(); return shots; }
 
     /* Find open for 4 seconds: nothing to the hub, no token asked, nothing to AllStar */
@@ -210,7 +233,9 @@ async function run(width, part) {
     for (const net of ['holden', 'tgif', 'bm', 'el', 'ysf']) { await page(net, 100, pair); await js(`doTune(${MED});0`); assert.deepEqual(await sent(), ['tune:' + MED], net + ': at once'); assert.equal(W.hub.log.length, 0, net + ': the hub is not asked'); }
     await page('asl', C); await js(`doTune(${MED});0`); await until(TUNED); assert.deepEqual(await sent(), ['tune:' + MED]); assert.equal(posts().length, 0);
     /* opening the AllStar tab, or the app: it never goes back to an old node over a link, and never asks */
-    await page('tgif', 33611, pair, MED); await js(`setNet('asl');0`); await until(`/didn\u2019t go back/.test(($('toast')||{}).textContent)`, 'the line that says so'); assert.deepEqual(await sent(), ['setnet:asl']); assert.equal(await js(`!!${QB}`), false); await page('tgif', 33611, pair, C); await js(`setNet('asl');0`); await until(TUNED); assert.deepEqual(await sent(), ['setnet:asl', 'tune:' + C]);
+    await page('tgif', 33611, pair, MED); await js(`setNet('asl');0`); await sleep(300); assert.deepEqual(await sent(), ['setnet:asl'], 'hd2.29: no node by itself');
+    const back = n => `aslOn=${n};lostAt=Date.now();localStorage.setItem('dmrptt_last_asl','${n}');linkAuto='';curTG=0;linkAutoMaybe();0`;      // a dropped connection
+    await page('asl', 0, pair, MED); await js(back(MED)); await until(`/didn\u2019t go back/.test(($('toast')||{}).textContent)`, 'the line that says so'); assert.deepEqual(await sent(), []); assert.equal(await js(`!!${QB}`), false); await page('asl', 0, pair, C); await js(back(C)); await until(TUNED); assert.deepEqual(await sent(), ['tune:' + C]);
     /* a tap on another network while the hub is still being asked: the newest tap counts */
     await page('tgif', 33611, pair); W.delay = 600; await js(`chanGo('asl',${MED});setTimeout(function(){setNet('bm')},100);0`); await sleep(1500); assert.deepEqual(await sent(), ['setnet:bm']); assert.equal(await js(`!!${QB}`), false);
     /* keys: the space bar doesn't talk behind it, Tab stays in it, Escape keeps the link */
@@ -239,5 +264,5 @@ async function run(width, part) {
   } finally { await B.stop(); }
 }
 if (OUT) fs.mkdirSync(OUT, { recursive: true });
-let bad = 0, all = []; for (const r of await Promise.allSettled(WIDTHS.flatMap(w => [run(w, 1), run(w, 2)]))) if (r.status === 'fulfilled') all.push(...r.value); else { bad++; console.error('FAIL', r.reason.stack || r.reason); }
+let bad = 0, all = []; for (const r of await Promise.allSettled(WIDTHS.flatMap(w => w > 700 ? [run(w, 3)] : [run(w, 1), run(w, 2)]))) if (r.status === 'fulfilled') all.push(...r.value); else { bad++; console.error('FAIL', r.reason.stack || r.reason); }
 site.close(); process.exitCode = bad ? 1 : 0; if (!bad) console.log('grizlink-browser: all passed');

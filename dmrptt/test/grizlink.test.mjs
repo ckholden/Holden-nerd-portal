@@ -32,7 +32,7 @@ let v;
 /* the real picture at 11:45 AM on 12-25: apart, with our own app node on Corbett */
 const APART = { [G]: 'T551584', [K]: 'T551583,T551585,T551586,T551587,T551588', ...K5, [C]: 'T2554,T697840', [J]: 'T27584,T27583,T27587,T27953', ...J3 };
 v = await run(APART); assert.equal(v.s, 'free'); assert.equal(v.w.code, '*327584'); assert.ok(v.ours && v.w.say.join(' ').includes('own AllStar nodes')); assert.ok(asked.length <= 10, 'inside the budget: ' + asked.length);
-for (const t of ['Medford 147.020', 'Happy Valley 440.025', 'Hood River 145.150', 'The Dalles 145.190']) assert.ok(v.w.say[0].includes(t), t);
+assert.deepEqual(v.w.say.slice(0, 1), ['This can\u2019t tell if a net is on. Listen first.'], 'hd2.29 (Christian): no list of what gets joined'); assert.ok(!v.w.say.join(' ').includes('joins'));
 /* the real picture at 10:24 AM: joined through the two hubs. The answer I got wrong by hand that morning. */
 v = await run({ ...APART, [K]: APART[K] + ',T2554', [J]: APART[J] + ',T551584,T543260', 543260: 'T2554' }); assert.equal(v.s, 'hubs'); assert.equal(v.w.code, ''); safe(v); assert.ok(asked.length <= 4);
 /* the night before: a direct link, seen from either end */
@@ -57,7 +57,7 @@ v = await run({ ...OURS, 551588: 'T551584,T1998' }); assert.equal(v.why, 'privat
 v = await run({ ...OURS, [G]: 'T551584,T697840' }); assert.equal(v.s, 'unknown', 'our own node on both sides may be the path'); safe(v);
 v = await run({ ...OURS, [K]: APART[K] + ',' + Array.from({ length: 30 }, (_, i) => 'T' + (610000 + i)).join(','), ...Object.fromEntries(Array.from({ length: 30 }, (_, i) => [610000 + i, 'T551584'])) }); assert.equal(v.s, 'unknown'); safe(v); assert.ok(asked.length <= 10, 'never more than 10 looks: ' + asked.length);
 /* proof from Corbett's side when Grizzly's side can't give it and our node is gone */
-v = await run({ ...APART, [K]: null, [C]: 'T2554' }); assert.equal(v.s, 'free'); assert.ok(v.more && v.w.say[0].includes('maybe others'));
+v = await run({ ...APART, [K]: null, [C]: 'T2554' }); assert.equal(v.s, 'free'); assert.ok(v.more);
 /* a report that is too old is no report */
 A._reset(); globalThis.fetch = async () => ({ ok: true, json: async () => ({ stats: { data: { time: String(Date.now() / 1000 - 3600), nodes: '', linkedNodes: [] } } }) });
 v = await Z.check(n => Z.look(A, n)); assert.equal(v.s, 'unknown');

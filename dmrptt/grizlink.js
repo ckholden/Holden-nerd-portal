@@ -130,7 +130,6 @@
     } else if (v.s === 'free') {
       var all = v.g.concat(v.c);
       o.head = 'Not linked';
-      o.say.push('Linking joins everything on both sides' + (all.length ? ', including ' + join(all) : '') + (v.more ? ', and maybe others.' : '.'));
       o.say.push('This can\u2019t tell if a net is on. Listen first.');
       o.label = 'Link'; o.code = '*3' + CORB; o.act = 'link';
     } else {
@@ -247,7 +246,7 @@
           newest: s ? s.links.reduce(function (a, l) { return Math.max(a, l.since * 1000 - h.skew); }, 0) : 0, ends: s && s.ends ? s.ends * 1000 - h.skew : 0, last: s && s.last ? { code: s.last.code, nodes: s.last.nodes, at: s.last.at * 1000 - h.skew } : null, job: null, busy: active(), note: h.note, pend: null, tuned: env.tuned ? env.tuned() : 0 };
         if (s) s.links.forEach(function (l) { v.links[l.node] = { up: l.up, since: l.since * 1000 - h.skew }; });
         if (h.pend) v.pend = { kind: h.pend.kind, nodes: h.pend.nodes, all: !!h.pend.all, where: h.pend.where, lost: h.pend.lost, slow: now - h.pend.at > 5000 };
-        if (j && (active() || (j.state === 'refused' && !gone[j.rid] && ((mine && mine.rid === j.rid) || s.now - j.at < 120)))) {
+        if (j && (active() || (j.state === 'refused' && !gone[j.rid] && ((mine && mine.rid === j.rid) || (s.now - j.at < 120 && !has(['tuned', 'unknown'], j.code)))))) {
           var my = mine && mine.rid === j.rid ? mine : null;
           v.job = { state: j.state, code: j.code, nodes: j.nodes, at: j.at * 1000 - h.skew, mine: !!my, hours: my ? my.hours : 0, force: !!my && my.force, leave: !!my && my.leave, app: j.code === 'tuned' ? j.tuned || v.tuned : 0, who: j.code !== 'tuned' ? '' : (j.tuned || v.tuned) && env.name ? env.name(j.tuned || v.tuned) : 'another node', where: my ? my.where : has(j.nodes, GRIZ) && has(j.nodes, CORB) ? 'pair' : 'hub' };
         }
@@ -422,12 +421,11 @@
     '#griz{position:fixed;left:0;right:0;top:0;bottom:0;z-index:44;background:var(--bg);display:flex;flex-direction:column}#griz[hidden],#griz [hidden]{display:none}',
     '.gzb{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:10px 16px calc(24px + var(--sab))}.gzb>*{max-width:560px;margin-left:auto;margin-right:auto}',
     '.gzback{flex:none;width:48px;height:48px;margin-left:-10px;border:0;background:none;color:var(--sky);font-size:36px;font-weight:700;line-height:1;padding:0 0 4px}',
-    '.gzpark{margin-bottom:10px;padding:8px 12px;border:2px solid var(--amber);border-radius:12px;color:var(--amber);font-weight:800;font-size:17px;text-align:center}',
     '.gzgo{display:block;width:100%;min-height:64px;margin:10px 0 4px;padding:10px 14px;border:2px solid var(--bd2,var(--bd));border-radius:14px;background:var(--panel2);text-align:left;overflow-wrap:anywhere}',
     '.gzgo b{display:block;font-size:20px;line-height:1.2;color:var(--sky)}.gzgo span{display:block;font-size:15px;line-height:1.3;color:var(--mut)}',
     '.gzc{padding:14px;border:2px solid var(--bd2,var(--bd));border-radius:14px;background:var(--panel)}.gzc.ok{border-color:var(--green)}.gzc.warn{border-color:var(--amber)}',
     '.gzc h3{margin:0;font-size:25px;line-height:1.15;overflow-wrap:anywhere}.gzc.ok h3{color:var(--green)}.gzc.warn h3{color:var(--amber)}.gzc h3:focus,#gzh:focus{outline:none}',
-    '.gzt{margin:22px auto 8px;font-size:19px;line-height:1.2;font-weight:800}.gzpark+.gzt{margin-top:12px}',
+    '.gzt{margin:22px auto 8px;font-size:19px;line-height:1.2;font-weight:800}.gzb>.gzt:first-child{margin-top:4px}',
     '#griz p{margin:8px auto;font-size:18px;line-height:1.35;overflow-wrap:anywhere}#griz p.m,.gzn{font-size:16px;color:var(--mut)}.gzn{padding:8px 0}#griz p.w{color:var(--amber);font-weight:700}',
     '#griz .gzw{display:block;width:100%;min-height:56px;margin:12px auto 0;font-size:18px}#griz a.gzw{display:grid;place-items:center;box-sizing:border-box;border:2px solid var(--green);border-radius:12px;color:var(--green);font-weight:800;text-decoration:none}',
     '#griz .gzbig{min-height:64px;font-size:22px}#griz .gzred{border:2px solid var(--red);color:var(--tx)}#griz button:disabled{opacity:.55}',
@@ -449,8 +447,8 @@
   function spell(code) { return code.replace('*', 'star ').replace(/\d/g, '$& ').trim(); }
   function name(n) { return NAME[n] || 'Node ' + n; }
   function plain(n) { return n === GRIZ ? 'Grizzly' : n === CORB ? 'Corbett' : NAME[n] || page('name', n) || 'node ' + n; }      // inside a sentence
-  function find() { return page('find') || 'Find, Link repeaters'; }      // where this screen is opened: the PC app has no Find
   function page(what, x) { var P = root.HoldenGriz.page; return P && P[what] ? P[what](x) : null; }      // what index.html lends us: {call, token, tuned, name, can, note, listen}
+  function where() { return page('where') || 'Find, Link repeaters'; }      // a computer and the PC app have no Find
   function hrs(h) { return h + (h === 1 ? ' hour' : ' hours'); }
 
   function run() {
@@ -630,7 +628,7 @@
     s = add(t, 'button', 'gzback', '\u2039'); s.setAttribute('aria-label', 'Back'); s.onclick = back;
     E.h = add(t, 'h2', '', 'Link repeaters'); E.h.id = 'gzh'; E.h.tabIndex = -1;
     E.sr = add(box, 'div', 'sr'); E.sr.setAttribute('role', 'status'); E.sr2 = add(box, 'div', 'sr'); E.sr2.setAttribute('role', 'status');
-    s = add(box, 'div', 'gzb'); add(s, 'div', 'gzpark', 'Do this while parked');
+    s = add(box, 'div', 'gzb');
     add(s, 'div', 'gzt', 'Grizzly and Corbett');
     E.card = add(s, 'div', 'gzc'); E.again = btn(s, '', 'Check again', function () { H.look(); run(); });
     E.how = add(s, 'details', 'gzd'); add(E.how, 'summary', '', 'Or by phone'); E.steps = add(E.how, 'div');
@@ -656,7 +654,7 @@
   /* ---- the question before AllStar is tuned, over whatever is on the screen ---- */
   var gate = null, qbox = null, qwas = null, qkey = '';
   var SAID = { back: function (q) { return 'Link kept. The app is back on ' + plain(q.was) + '.'; }, none: function () { return 'Link kept. The app is on no AllStar node now.'; }, refused: refused,
-    kept: function () { return 'Link kept. The app stayed where it was.'; }, left: function () { return 'The app stayed where it was. To see if they are still linked: ' + find() + '.'; }, cant: function () { return 'The app can\u2019t switch right now, so nothing was unlinked. Try again in a moment.'; },
+    kept: function () { return 'Link kept. The app stayed where it was.'; }, left: function () { return 'The app stayed where it was. To see if they are still linked: ' + where() + '.'; }, cant: function () { return 'The app can\u2019t switch right now, so nothing was unlinked. Try again in a moment.'; },
     auto: function (q) { return 'Your node is linking ' + join(q.on.map(plain)) + ', so the app didn\u2019t go back to ' + plain(q.node) + '.'; } };
   function ask(s) {
     var key = s ? JSON.stringify(s) : '', c, t; if (key === qkey) return; qkey = key;
@@ -677,7 +675,7 @@
   var held = null;
   function holds() { if (!held) { var e = real(function (f) { return page('token', f); }, null); e.held = function () { page('held'); }; held = Held(e); } return held; }
   root.HoldenGriz.held = function (node) { return allowed(page('call')) ? holds().ask(node).then(function (x) { return x && { names: join(x.nodes.map(plain)), many: x.nodes.length > 1, sure: x.sure }; }) : Promise.resolve(null); };
-  root.HoldenGriz.why = function (node) { var l = held && allowed(page('call')) ? held.list() : []; return l.length && !has(l, node) ? refused({ on: l, node: node }) + ' To hear them: ' + find() + '.' : ''; };
+  root.HoldenGriz.why = function (node) { var l = held && allowed(page('call')) ? held.list() : []; return l.length && !has(l, node) ? refused({ on: l, node: node }) + ' To hear them: ' + where() + '.' : ''; };
   root.HoldenGriz.holding = function () { return !!(held && allowed(page('call')) && held.list().length); };      // as far as this page knows, his node links something
   /* index.html calls this before every tune of AllStar. true = wait, go() comes later or never */
   root.HoldenGriz.before = function (node, go, auto) {

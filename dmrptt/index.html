@@ -639,15 +639,17 @@ body.ph #quick{display:flex;gap:8px;margin-top:6px;flex:none}
 /* hd2.24 (2026-12-23) FIND: one search over every network this account has. Phone only (body.ph); a computer never shows it.
    The Find button sits at the start of the network row, so it costs the talk button no height. Colours: the app's own. */
 .netrow{display:contents}#findbtn{display:none}
-body.ph .netrow{display:flex;gap:8px;margin:0 0 8px}
-body.ph .netrow>#nettoggle[class]{flex:1 1 0;min-width:0;margin:0 -16px 0 0;padding:0 16px 0 0}
-body.ph #findbtn{flex:none;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 14px 0 11px;border-radius:12px;border:2px solid var(--sky);background:var(--sky);color:var(--bg);font-weight:800;font-size:17px}
+body.ph .netrow{display:block;margin:0 0 8px}   /* hd2.29 (Christian: "Find is blocking"): Find on a line of its own, then every network at once, four in a row, nothing to slide */
+body.ph .netrow>#nettoggle[class]{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0;padding:0;overflow:visible}body.ph .netrow>#nettoggle.n2{grid-template-columns:1fr 1fr}body.ph .netrow>#nettoggle.n3{grid-template-columns:repeat(3,minmax(0,1fr))}
+body.ph .netrow>#nettoggle[class]>.fav{min-width:0;min-height:44px;padding:0 2px;font-size:clamp(14px,4.1vw,16px)}
+body.ph #findbtn{width:100%;margin:0 0 8px;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 14px 0 11px;border-radius:12px;border:2px solid var(--sky);background:var(--sky);color:var(--bg);font-weight:800;font-size:clamp(15px,4.6vw,17px);white-space:nowrap}
 #findbtn svg{width:20px;height:20px;flex:none}
 #whatsnew{display:none}
 body.ph #whatsnew:not([hidden]){display:flex;align-items:stretch;margin:0 0 6px;border:1px solid var(--sky);border-radius:10px;background:var(--panel);font-size:15px;line-height:1.25}
 #whatsnew button{background:none;border:0;min-height:44px;text-align:left}#whatsnew .wt{flex:1;min-width:0;padding:4px 0 4px 12px}#whatsnew .wx{flex:none;width:44px;text-align:center;font-size:22px;color:var(--mut)}
 @media (max-height:700px){body.ph #whatsnew:not([hidden]){display:none}}   /* no room to spare on a small phone */
 @media (min-height:701px){body.ph #whatsnew:not([hidden])~#netstrip{display:none!important}}   /* it takes the next-net strip's place until it is dismissed, so the quick buttons stay on the first screen */
+#nodedc{display:block;width:100%;min-height:44px;margin:0 0 8px}#nodedc[hidden]{display:none}
 body.ph.linkdown #asllinks{display:none!important}   /* not linked = your voice goes nowhere, so "Talking also goes out on" would be wrong */
 #find{position:fixed;left:0;right:0;top:0;bottom:0;z-index:44;background:var(--bg);display:flex;flex-direction:column}
 .fdtop{flex:none;padding:calc(env(safe-area-inset-top) + 8px) 16px 8px;border-bottom:1px solid var(--bdim)}
@@ -765,7 +767,7 @@ function iosShort(screenH,innerW,innerH,insetTop){ var gap=screenH-innerH; retur
 
 <div id="app" style="display:none">
  <section id="tab-talk" class="pane" aria-label="Talk">
-  <div class="netrow"><button type="button" id="findbtn" onclick="openFind()" aria-haspopup="dialog" aria-label="Find a repeater, node or talkgroup on any network"><svg aria-hidden="true"><use href="#i-find" xlink:href="#i-find"/></svg>Find</button>   <!-- hd2.24: phone only -->
+  <div class="netrow"><button type="button" id="findbtn" onclick="openFind()" aria-haspopup="dialog" aria-label="Find a repeater, node or talkgroup on any network"><svg aria-hidden="true"><use href="#i-find" xlink:href="#i-find"/></svg>Find a repeater or talkgroup</button>   <!-- hd2.24: phone only -->
   <div id="nettoggle" role="group" aria-label="Network">
     <button type="button" class="fav active" id="nettgif" onclick="setNet('tgif')">TGIF</button>
     <button type="button" class="fav" id="netbm" onclick="setNet('bm')">BM</button>
@@ -782,6 +784,8 @@ function iosShort(screenH,innerW,innerH,insetTop){ var gap=screenH-innerH; retur
   </div>
   <div id="bmhold" role="status" hidden></div>
   <button type="button" id="asllinks" aria-live="polite" onclick="this.classList.toggle('open')" hidden></button>   <!-- hd2.21: what this AllStar node is linked to, so he knows who hears him before he talks -->
+  <button type="button" class="b" id="nodedc" onclick="nodeLeave()" hidden>Disconnect</button>   <!-- hd2.29: it was only in the long channel list -->
+  <div id="gzpc" hidden></div>   <!-- hd2.29: Link repeaters on a computer, where there is no Find (KJ7DTS only) -->
   <button type="button" id="netstrip" onclick="openNets()" hidden aria-label="Upcoming nets"></button>
   <div id="patchbanner" role="status" aria-live="polite" style="display:none"></div>
   <div id="bridgewarn" role="status" style="display:none">&#9888; Bridge offline &mdash; reconnecting to the network. Talking is off until it's back.</div>
@@ -931,7 +935,7 @@ function iosShort(screenH,innerW,innerH,insetTop){ var gap=screenH-innerH; retur
     <p class="note">Leave it on to monitor all day; stop it to go quiet at night.</p>
     <button class="b" type="button" style="width:100%" onclick="signOutNow()">Sign out</button>
   </div>
-  <p class="build">HoldenRadio &middot; build hd2.28 &middot; 2026-12-25</p>
+  <p class="build">HoldenRadio &middot; build hd2.29 &middot; 2026-12-25</p>
 </section>
 
 <section id="tab-help" class="pane" aria-labelledby="h-help" hidden>
@@ -951,7 +955,7 @@ function iosShort(screenH,innerW,innerH,insetTop){ var gap=screenH-innerH; retur
   <div class="help-sec" id="help-chan"><h3>Channels &amp; networks</h3>
     <ul>
       <li><b>Find</b> (top left on a phone) searches every network at once: type a city, a callsign, a frequency, a name or a number. Tap a result to see who will hear you, then tap <b>Listen</b>. Searching never changes your channel.</li>
-      <li><b>Near me</b> (first button in Find) lists the closest AllStar repeaters, says if each is linked to Corbett, and shows the keys to press on your radio to link one to another. Your location stays on your phone. Set it up while parked.</li>
+      <li><b>Near me</b> (first button in Find) lists the closest AllStar repeaters, says if each is linked to Corbett, and shows the keys to press on your radio to link one to another. Your location stays on your phone.</li>
       <li>The row of buttons at the top picks the <b>network</b> (HOLDEN, TGIF, BM = BrandMeister, PNW, BC). The big card shows the channel you are on.</li>
       <li><b>HOLDEN DMR is our private family channel; HOLDEN1 is the TGIF family channel.</b></li>
       <li>Tap &#9734; next to the channel name to add the channel you are on to your favourites. Tap <b>&lsaquo;</b> or <b>&rsaquo;</b> beside the name, or swipe the name left or right, to step through your favourites on that network.</li>
@@ -1014,7 +1018,7 @@ function iosShort(screenH,innerW,innerH,insetTop){ var gap=screenH-innerH; retur
     <a class="rowbtn" href="update.html"><span>How to update the app</span><span class="mut" aria-hidden="true">&rarr;</span></a></div>
   <button type="button" class="b" style="width:100%;margin-bottom:12px" onclick="openTour()">Show me the tour again</button>
   <a class="rowbtn" href="/dmr/guide/"><span>Full user guide</span><span class="mut" aria-hidden="true">&rarr;</span></a>
-  <p class="build">HoldenRadio &middot; build hd2.28 &middot; 2026-12-25</p>
+  <p class="build">HoldenRadio &middot; build hd2.29 &middot; 2026-12-25</p>
 </section>
 <div id="log" style="display:none"></div>
 </div>
@@ -1094,8 +1098,8 @@ function askConfirm(msg, okLabel, onYes, opts){ var t=String(msg).split(String.f
 <script src="find.js?v=hd2.24"></script>   <!-- hd2.24: names, merging and ranking for the Find screen -->
 <script src="asldir.js?v=hd2.28"></script>   <!-- hd2.21: AllStar node search + "linked to" (shared with the PC app) -->
 <script src="neardata.js?v=hd2.26"></script>   <!-- hd2.26: Near me: the repeater list (public AllStarLink facts only) -->
-<script src="nearme.js?v=hd2.26"></script>   <!-- hd2.26: Near me, inside Find: closest AllStar repeaters and how to dial them -->
-<script src="grizlink.js?v=hd2.28"></script>   <!-- 12-25 offline build: Link repeaters, inside Find: Grizzly + Corbett and his own link hub (KJ7DTS only) -->
+<script src="nearme.js?v=hd2.29"></script>   <!-- hd2.26: Near me, inside Find: closest AllStar repeaters and how to dial them -->
+<script src="grizlink.js?v=hd2.29"></script>   <!-- 12-25 offline build: Link repeaters, inside Find: Grizzly + Corbett and his own link hub (KJ7DTS only) -->
 <script src="faceid.js?v=fid1"></script>   <!-- faceid 12-14: Face ID lock on KJ7DTS (gw decides; this only shows the lock screen) -->   <!-- hd2.6: the desktop's chat parser + family layer, copied word for word (test/holdencmd_parity.mjs) -->
 <script>
 const FBCFG={apiKey:"AIzaSyArDL_Cd-xDlmA_92xiaDKXXrSLHPbFUNU",authDomain:"holden-portal.firebaseapp.com",projectId:"holden-portal",storageBucket:"holden-portal.firebasestorage.app",messagingSenderId:"659387054117",appId:"1:659387054117:web:cf420bfd3a348e5aa6a7cc"};
@@ -1248,6 +1252,7 @@ let preToned=0;                    // pressId whose permit tone startPress alrea
 function isAndroidPtt(){ var u=navigator.userAgent; return /android/i.test(u)||(/Linux/.test(u)&&!/CrOS/.test(u)&&(navigator.maxTouchPoints||0)>0); }   // + Chrome "desktop site" on a big tablet (Linux UA, touch)
 const LINKNET={el:1,ysf:1,asl:1};   // hd2.15: networks you link (EchoLink node / YSF reflector / hd2.16 AllStar node) - see paintLink()
 let linkAuto='',linkT=null,linkStale=false,linkFor='';
+let aslOn=0,lostAt=0;   // hd2.29 (Christian): opening the app or the AllStar tab connects to no node by itself. aslOn = the node this page was on; only a dropped connection of under 5 minutes goes back to it
 let netUp=true;   // see setBridge()/applyNet() - gates txOn() so a keyup during the BM/PNW exclusive-lock handoff can't vanish silently
 let ctx,ws,ptt=false,txAudioGate=false,txGateT=null,playBuf=[],rxTimer=null,customTone=null,ratio=6,cp=0,rp=0,idToken=null,user=null,curTalker=null,lastHeard='';
 let curTG=33611,gain=1.3,wantConnect=false,reconnectT=null,txStart=0,txInt=null,wakeLock=null,analyser=null,micData=null;
@@ -1467,7 +1472,7 @@ async function connect(){
   try{ if(!idToken||Date.now()-tokenAt>50*60*1000){ idToken=await user.getIdToken(true); tokenAt=Date.now(); } }catch(e){ log('token '+e); }
   if(!idToken){log('no token');connecting=false;return;}
   const sock=ws=new WebSocket(WSS+'?token='+encodeURIComponent(idToken)+HoldenFaceID.param()); ws.binaryType='arraybuffer';
-  ws.onopen=()=>{ connecting=false; backoff=2000; everConnected=true; linkAuto=''; setStatus('ok','Connected'); $('connect').style.display='none'; $('install').style.display=$('install').dataset.show?'inline-block':'none'; $('app').style.display=''; buildFavs(); filterTGs(); netOpened(); requestWake(); registerToken(); startHeartbeat(); netsReq(); badgeSeen();
+  ws.onopen=()=>{ lostAt=lastRx; connecting=false; backoff=2000; everConnected=true; linkAuto=''; setStatus('ok','Connected'); $('connect').style.display='none'; $('install').style.display=$('install').dataset.show?'inline-block':'none'; $('app').style.display=''; buildFavs(); filterTGs(); netOpened(); requestWake(); registerToken(); startHeartbeat(); netsReq(); badgeSeen();
     if(('Notification'in window)&&Notification.permission!=='granted'&&!sessionStorage.getItem('alertdismiss'))$('alertprompt').style.display='block';
     if('mediaSession'in navigator){try{navigator.mediaSession.metadata=new MediaMetadata({title:'HoldenRadio — monitoring',artist:netLabel(curNet),album:'HoldenRadio'});navigator.mediaSession.playbackState='playing';navigator.mediaSession.setActionHandler('pause',goOffline);navigator.mediaSession.setActionHandler('stop',goOffline);}catch(e){}} };
   /* T2 (hd2): a socket that dies drops the local TX state at once -- no send (it can't reach the gateway, and ws.send on a
@@ -1484,7 +1489,7 @@ async function connect(){
       if(m.ev==='eldir'){ elDirShow(m); findElShow(m); return; }   // hd2.16
       if(m.ev==='locked'){ fidLocked=true; dropTx('locked'); $('ptt').disabled=true; HoldenFaceID.onLocked(fidTok, fidUnlocked, m); return; }   // faceid
       if(m.ev==='dialauth'){ HoldenFaceID.onDialAuth(fidTok, m.pending); return; }   // faceid: Radio held a call made from this app
-      if(m.ev==='hello'){ netAnswer(); if(m.approved===false){ showRequest(m); } else { myCall=m.call; myDmrid=m.dmrid; $('me').textContent=m.name+' · '+m.call; $('ptt').disabled=false; if(m.admin)$('adminlink').style.display=''; $('fidpair').style.display=HoldenFaceID.session()?'':'none'; if(m.monitor!==undefined)$('monitorchk').checked=m.monitor; if(m.nets)myNets=m.nets; elDirOn=!!m.eldir; canPage=!!m.can_page; pageTg=m.page_tg||33611; pageTargets=m.page_targets||[]; buildPageBtns(); setHoldenCatalog(m.holden_tgs); setPatches(m.patches,false); applyNet(m.net||'tgif', m.tg); setBridge(m.net_up!==false); chanGoCut(); pushRefresh(); updateSelfcare(); runPendingListen(); renderChrome(); maybeTour(); kaHello(m.ka); if(HCF){ HoldenCmd.setMe(m); HCF.famHello(m); } } }   /* hd2.6: roster / radiostate / rc_inflight (no roster = an old gw: no panel) */
+      if(m.ev==='hello'){ netAnswer(); if(m.approved===false){ showRequest(m); } else { myCall=m.call; myDmrid=m.dmrid; linkPc(); $('me').textContent=m.name+' · '+m.call; $('ptt').disabled=false; if(m.admin)$('adminlink').style.display=''; $('fidpair').style.display=HoldenFaceID.session()?'':'none'; if(m.monitor!==undefined)$('monitorchk').checked=m.monitor; if(m.nets)myNets=m.nets; elDirOn=!!m.eldir; canPage=!!m.can_page; pageTg=m.page_tg||33611; pageTargets=m.page_targets||[]; buildPageBtns(); setHoldenCatalog(m.holden_tgs); setPatches(m.patches,false); applyNet(m.net||'tgif', m.tg); setBridge(m.net_up!==false); chanGoCut(); pushRefresh(); updateSelfcare(); runPendingListen(); renderChrome(); maybeTour(); kaHello(m.ka); if(HCF){ HoldenCmd.setMe(m); HCF.famHello(m); } } }   /* hd2.6: roster / radiostate / rc_inflight (no roster = an old gw: no panel) */
       else if(m.ev==='monitor'){ $('monitorchk').checked=m.on; }
       else if(m.ev==='talker'&&m.who&&!holdenCross(m)){curTalkerObj=m;heardAdd(m);let d=m.who+(m.name?(' · '+m.name):'')+(m.qth?(' · '+m.qth):'');curTalker=d;lastHeard=d;showLast(d);rxShow('● RX  '+d);}
       else if(m.ev==='nets'){ netsGot(m); }
@@ -1615,7 +1620,7 @@ function netHold(){ if(!netWait())return false; toast(netPend.net?'Still switchi
 function netAnswer(net){ if(netPend&&(!net||net===netPend.net))netPend=null; }   // another device's switch is not our answer
 function doTune(t,startup,how){ if(keyedRefuse('channel'))return; if(!startup&&netHold())return;   // how: 'sure' = he was asked, 'auto' = the app itself. true comes back = the link hub is being asked first (hd2.28)
   if(!startup&&how!=='sure'&&window.HoldenGriz&&HoldenGriz.before(curNet==='asl'?+t:0,function(){ if(curNet==='asl')doTune(t,false,'sure'); },how==='auto'))return true;
-  if(!startup&&+t===0&&LINKNET[curNet]){ linkAuto=curNet; try{localStorage.removeItem('dmrptt_last_'+curNet);}catch(e){} }   // hd2.15: Unlink means stay unlinked
+  if(!startup&&+t===0&&LINKNET[curNet]){ linkAuto=curNet; aslOn=0; try{localStorage.removeItem('dmrptt_last_'+curNet);}catch(e){} }   // hd2.15: Unlink means stay unlinked
   if(ws&&ws.readyState===1){ws.send(JSON.stringify(startup?{cmd:'tune',tg:t,startup:true}:{cmd:'tune',tg:t}));log('tune '+t+(startup?' (startup)':''));} }   // startup: gw applies it only when no other device of ours is on the bridge (2026-10-22)
 function setNet(net){ if(net===curNet&&!netWait())return; if(keyedRefuse('network')||netHold())return; if(window.HoldenGriz)HoldenGriz.before(0);   // a newer tap: an AllStar tune still waiting for the hub is dropped
   if(!myNets.includes(net)){ showBmLocked(); return; } if(ws&&ws.readyState===1){ if(curNet==='asl'&&curTG&&net!=='asl'&&window.HoldenGriz&&HoldenGriz.holding&&HoldenGriz.holding())gateTune(0);   // hd2.28: his node links others: say he left this one, or Unlink and the time limit would spare it
@@ -1623,7 +1628,7 @@ function setNet(net){ if(net===curNet&&!netWait())return; if(keyedRefuse('networ
 /* A new socket. If a switch was cut off, the page can't know which network the server is on, so the usual startup tune
    (this page's channel) could land on the wrong one: leave it out. hello follows and says where we are. */
 function netOpened(){ var cut=netPend&&netPend.net; if(!pendingListen&&!cut)doTune(curTG,true); netPend={net:cut||'',t:Date.now()}; }
-function applyNet(net,tg,netUpVal){ if(net!==curNet)linkAuto=''; curNet=net; TGS=CATALOGS[net]||[]; loadFavs(); if(tg!==undefined&&tg!==null){ curTG=tg; recentNote(net,tg); } localStorage.setItem('dmrptt_net',net); setTimeout(scanSend,0); var _sb=$('scanbtn'); if(_sb)_sb.style.display=LINKNET[net]?'none':'';
+function applyNet(net,tg,netUpVal){ if(net!==curNet)linkAuto=''; if(net!=='asl')aslOn=0; curNet=net; TGS=CATALOGS[net]||[]; loadFavs(); if(tg!==undefined&&tg!==null){ curTG=tg; recentNote(net,tg); } localStorage.setItem('dmrptt_net',net); setTimeout(scanSend,0); var _sb=$('scanbtn'); if(_sb)_sb.style.display=LINKNET[net]?'none':'';
   /* TGIF's primary bridge never stops, so it's always immediately usable. BM/PNW go through
      the exclusive-lock handoff (stop the hotspot's leg, start the app's bridge, wait for it
      to actually log into the real network) - ~8-20s in practice - during which this account's
@@ -2092,15 +2097,22 @@ function toast(s,ms,quiet){ var t=$('toast'); if(!t){ t=document.createElement('
    came back. Same stuck-TX guard as rx's renderTalk; it only acts on this device's own transmission (txOff sends ptt off
    only on the socket that keyed, only while it is open). */
 function setBridge(up){ if(!up&&(ptt||micWait)){ var wasOn=ptt; log('bridge down - unkey'); txOff(); if(wasOn)toast('Network dropped — you are no longer talking',5000); }
-  netUp=!!up; if(up&&LINKNET[curNet]&&curTG>0){ linkSeen(curNet,Number(curTG),true); try{localStorage.setItem('dmrptt_last_'+curNet,String(curTG));}catch(e){} }
+  netUp=!!up; if(up&&LINKNET[curNet]&&curTG>0){ linkSeen(curNet,Number(curTG),true); try{localStorage.setItem('dmrptt_last_'+curNet,String(curTG)); if(curNet==='asl')localStorage.setItem('dmrptt_prev_asl',String(curTG));}catch(e){} if(curNet==='asl')aslOn=Number(curTG); }
   paintLink(); var p=$('ptt'); if(p)p.disabled=!up; renderPtt(); findPaint(); }
 /* hd2.15 (2026-11-14, Christian: "YSF was not connecting"). EchoLink and YSF start unlinked: gw tunes 0 when the last
    device leaves, and "unlinked" reads as net down on the server. So the tab showed "Bridge offline - reconnecting" and a
    dead talk button, and nothing said to pick a reflector. Now the last node/reflector that actually linked is remembered
    per network and relinked when the tab opens (linking never transmits); with none remembered the list opens. The banner
-   says Not linked / Linking to X / X isn't answering instead of "Bridge offline". Picking Unlink forgets the last one. */
+   says Not linked / Linking to X / X isn't answering instead of "Bridge offline". Picking Unlink forgets the last one.
+   hd2.29: not AllStar any more, see aslOn. */
 function linkWord(){ return (curNet==='el'||curNet==='asl')?'node':'reflector'; }
-function paintLink(){ var b=$('bridgewarn'); if(!b)return; var t='', key=curNet+':'+curTG;
+/* hd2.29: off the node, by one tap. What his own node links stays linked */
+function nodePrev(){ if(curNet!=='asl'||curTG>0)return 0; try{ return +(localStorage.getItem('dmrptt_prev_asl')||localStorage.getItem('dmrptt_last_asl')||0); }catch(e){ return 0; } }
+let dcAt=0;   // the button changes from Disconnect to Reconnect under the finger: a double tap must not do both
+function nodeLeave(){ if(!LINKNET[curNet]||Date.now()-dcAt<800)return; var prev=nodePrev(); if(!curTG&&!prev)return; if(!(ws&&ws.readyState===1)){ toast('Not connected yet. Try again in a moment.',3000); return; }
+  if(keyedRefuse('channel')||netHold())return; dcAt=Date.now(); if(prev){ doTune(prev); return; } var keeps=curNet==='asl'&&window.HoldenGriz&&HoldenGriz.holding&&HoldenGriz.holding(); doTune(0); toast(keeps?'Disconnected. The repeater link stays up.':'Disconnected.',4000); }
+function paintLink(){ var dc=$('nodedc'); if(dc){ var pv=nodePrev(); dc.hidden=!(pv||LINKNET[curNet]&&curTG>0); dc.textContent=pv?'Reconnect to '+(tgName('asl',pv)==='TG '+pv?'node '+pv:cleanName(tgName('asl',pv))):'Disconnect from this '+linkWord(); }
+  var b=$('bridgewarn'); if(!b)return; var t='', key=curNet+':'+curTG;
   if(netUp||!LINKNET[curNet]||!curTG){ clearTimeout(linkT); linkT=null; linkStale=false; linkFor=''; }
   else if(linkFor!==key){ clearTimeout(linkT); linkStale=false; linkFor=key;
     linkT=setTimeout(function(){ linkT=null; if(!netUp&&linkFor===key){ linkStale=true; linkSeen(curNet,Number(curTG),false); paintLink(); renderPtt(); findPaint(); } }, curNet==='ysf'?15000:25000); }
@@ -2118,6 +2130,7 @@ function linkAlt(){ var a=window.HoldenFind&&HoldenFind.DOWN[curNet+':'+curTG]; 
 function linkAutoMaybe(){ if(netWait()||(kaGo&&Date.now()-kaGo.t<20000))return; if(chanGoS&&chanGoS.net===curNet&&Date.now()-chanGoS.t<20000)return;   // hd2.24: chanGoRun is about to tune the channel that was tapped; relinking the last one first would be a second tune
   if(!LINKNET[curNet]||curTG>0||linkAuto===curNet||!(ws&&ws.readyState===1))return; linkAuto=curNet;
   var last=0; try{ last=+(localStorage.getItem('dmrptt_last_'+curNet)||0); }catch(e){}
+  if(last>0&&curNet==='asl'&&!(aslOn===last&&Date.now()-lostAt<300000)){ log('AllStar: not reconnecting by itself to '+last); paintLink(); return; }   // hd2.29: the button under the channel offers it
   if(last>0){ log('relink '+curNet+' '+last); doTune(last,false,'auto'); }
   else if(!pcMode){ openPicker(); } else { var s=$('tgsection'); if(s&&s.style.display==='none')toggleTGs(); } }   // hd2.18: on a phone the list is in the picker
 function showLast(d){ lastHeardObj=curTalkerObj||{who:d}; lastHeardAt=Date.now(); paintRx(); }   // hd2: feeds the RX card's LAST HEARD (was the '▌ LAST' text line)
@@ -2301,7 +2314,7 @@ pb.setAttribute('aria-label','Push to talk — press and hold to transmit');
    Space's keyup ends it WHEREVER focus has moved (a click on a tab, a chip or the star moves focus to that button, and
    the old target filter then swallowed the keyup), and losing the window (Alt-Tab while holding Space: no keyup ever
    comes) ends it too. Mouse and touch transmissions are untouched by either. */
-document.addEventListener('keydown',function(e){ if(e.code!=='Space'||!pcMode||e.repeat||$('app').style.display==='none'||(curTab!=='talk'&&!deskOn)||!$('tour').hidden)return; var t=e.target.tagName; if(t==='INPUT'||t==='SELECT'||t==='TEXTAREA'||(t==='BUTTON'&&e.target.id!=='ptt'))return; e.preventDefault();
+document.addEventListener('keydown',function(e){ if(e.code!=='Space'||!pcMode||e.repeat||$('app').style.display==='none'||(curTab!=='talk'&&!deskOn)||!$('tour').hidden||document.querySelector('#griz:not([hidden])'))return; var t=e.target.tagName; if(t==='INPUT'||t==='SELECT'||t==='TEXTAREA'||(t==='BUTTON'&&e.target.id!=='ptt'))return; e.preventDefault();
   deskSpaceDown(); });   // hd2.5.2 (Christian): Space talks ONLY on a computer, only with Space-to-talk on AND Space held 0.5 s. Phones and tablets are press-and-hold on the button only, even with a Bluetooth keyboard.
 document.addEventListener('keyup',function(e){ if(e.code!=='Space')return; if(spaceKeyed){ spaceKeyed=false; e.preventDefault(); pup(e); return; }
   if(!pcSpace||$('app').style.display==='none')return; var t=e.target.tagName; if(t==='INPUT'||t==='SELECT'||t==='TEXTAREA'||(t==='BUTTON'&&e.target.id!=='ptt'))return; e.preventDefault(); pup(e); });   // hd2.5.2: without Space-to-talk a Space keyup can't end a button press
@@ -2931,7 +2944,9 @@ function deskIsComputer(){ var o=''; try{ o=localStorage.getItem('hd2_pc')||''; 
   if((navigator.maxTouchPoints||0)>0&&!/Windows/.test(ua))return false;   // iPadOS (Mac UA) and Android "desktop site" mode; a Windows touch laptop stays a computer
   return true; }
 function deskSpaceSaved(){ try{ return localStorage.getItem('hd2_pcspace')==='1'; }catch(e){ return false; } }
-function deskPaint(){ var b=document.body; pcSpace=pcMode&&deskSpaceSaved(); b.classList.toggle('pc',pcMode); b.classList.toggle('pcspace',pcSpace);
+/* hd2.29: a computer has no Find, so the button of Link repeaters stands on the Talk screen there */
+function linkPc(){ var d=$('gzpc'); if(!d||!window.HoldenGriz)return; var on=pcMode&&HoldenGriz.allowed(myCall); if(on&&!d.firstChild)HoldenGriz.button(d,myCall,function(f){ return user.getIdToken(!!f); }); if(!on)d.textContent=''; d.hidden=!on; }
+function deskPaint(){ linkPc(); var b=document.body; pcSpace=pcMode&&deskSpaceSaved(); b.classList.toggle('pc',pcMode); b.classList.toggle('pcspace',pcSpace);
   var h=$('ptthint'); if(pcMode&&h)h.innerHTML='Or hold the <b>Space</b> bar for half a second';
   var pbb=$('ptt'); if(pbb)pbb.setAttribute('aria-label','Push to talk — press and hold to transmit'+(pcSpace?', or hold the spacebar for half a second':''));
   var r=$('pcrow'); if(r){ var any=false; try{ any=matchMedia('(any-pointer: fine)').matches; }catch(e){} r.hidden=!(pcMode||any); }
@@ -2970,7 +2985,7 @@ function pedalConnect(){ pedalRetryT=0; if(!pedalOn||pedalWs)return; var w;
   try{ w=new WebSocket(PEDAL_URL); }catch(e){ pedalRetry(); return; }
   pedalWs=w; pedalSeq=-1;
   w.onopen=function(){ pedalUp=true; pedalBackoff=2000; pedalStatus('Pedal: connected. Right pedal talks.'); log('foot pedal relay connected');
-    try{ w.send(JSON.stringify({v:1,hello:'holdendmr',ver:'hd2.28'})); }catch(e){} };
+    try{ w.send(JSON.stringify({v:1,hello:'holdendmr',ver:'hd2.29'})); }catch(e){} };
   w.onmessage=function(ev){ var m; try{ m=JSON.parse(ev.data); }catch(e){ return; } if(!m||m.v!==1)return;
     if(typeof m.seq==='number'){ if(m.seq<=pedalSeq)return; pedalSeq=m.seq; }
     if(m.pedal!=='radio')return;
@@ -3402,7 +3417,7 @@ function whatsNewDone(){ try{ localStorage.setItem('hd2_new',WHATS_NEW); }catch(
 /* hd2.28: what grizlink.js may use of this page. It asks before AllStar is tuned away from a link (doTune, chanGo); "Listen here" is the normal tune. */
 if(window.HoldenGriz)HoldenGriz.page={ call:function(){ return myCall; }, token:function(f){ return user.getIdToken(!!f); }, tuned:function(){ return curNet==='asl'?Number(curTG)||0:0; },
   name:function(n){ var t=tgName('asl',n); return t==='TG '+n?'':HoldenFind.parse('asl',t).name; }, can:function(){ return !!(ws&&ws.readyState===1)&&!ptt&&!micWait&&!netWait(); }, note:function(t){ toast(t,6000); },
-  listen:function(n){ if(keyedRefuse('channel'))return; if(!(ws&&ws.readyState===1)){ toast('Not connected yet. Try again in a moment.',3000); return; } if(netHold())return; tapShield(); closeFind(true); showTab('talk'); chanGo('asl',n); },
+  listen:function(n){ if(keyedRefuse('channel'))return; if(!(ws&&ws.readyState===1)){ toast('Not connected yet. Try again in a moment.',3000); return; } if(netHold())return; tapShield(); HoldenGriz.close(); closeFind(true); showTab('talk'); chanGo('asl',n); }, where:function(){ return pcMode?'the Link repeaters button':''; },
   shield:tapShield, hold:function(s){ tuneGate=s||''; renderPtt(); }, held:function(){ paintLink(); renderPtt(); if(window.HoldenASL&&HoldenASL.again)HoldenASL.again(); }, retune:gateTune,
   left:function(on){ if(curNet==='asl'&&curTG&&on.indexOf(Number(curTG))<0)gateTune(0); } };   // "Leave it and link" is done: the app is on no node now, instead of waiting for the one he left
 /* the tune once more, after he was asked late (the first one was refused). 0 = on no node, but the last one is not forgotten: he didn't tap Unlink */

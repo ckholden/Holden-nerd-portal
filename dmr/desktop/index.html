@@ -773,7 +773,7 @@ try{(function(){var z=window.dmrZoomFor(localStorage.getItem('dmr_textsize')||'a
 </div>
 
 <script src="/dmrptt/asldir.js?v=hd2.28"></script>   <!-- hd2.21: AllStar node search + "linked to" (shared with the phone app) -->
-<script src="/dmrptt/grizlink.js?v=hd2.28pc"></script>   <!-- 12-25: Link repeaters, the phone app's own card (KJ7DTS only) -->
+<script src="/dmrptt/grizlink.js?v=hd2.29pc"></script>   <!-- 12-25: Link repeaters, the phone app's own card (KJ7DTS only) -->
 <script src="/dmrptt/faceid.js?v=fid1"></script>   <!-- faceid 12-14: Face ID lock on KJ7DTS (shared with the phone app) -->
 <script type="module">
 /* ============================================================================
@@ -1518,6 +1518,14 @@ function setStatus(text, cls) { $('status').textContent = text; $('cdot').classN
    Picking Unlink forgets it. Same behaviour as the phone (dmrptt hd2.15). */
 const LINKNET = { el: 1, ysf: 1, asl: 1 };   // hd2.16: + AllStar
 let linkAuto = '', linkT = null, linkStale = false, linkFor = '';
+let aslOn = 0, lostAt = 0, dcAt = 0;   // 12-25 (Christian): AllStar connects to no node by itself. aslOn = the node this window was on; only a dropped connection of under 5 minutes goes back to it
+function aslPrev() { if (curNet !== 'asl' || curTG > 0) return 0; try { return +(localStorage.getItem('hdmr_prev_asl') || localStorage.getItem('hdmr_last_asl') || 0); } catch (e) { return 0; } }
+function paintDc() {                   // Disconnect, or one click back to the last AllStar node
+  const b = $('disconnectBtn'), p = aslPrev(); if (!b) return;
+  b.textContent = p ? 'Reconnect (' + p + ')' : (curNet === 'el' || curNet === 'asl') ? 'Disconnect node' : curNet === 'ysf' ? 'Unlink reflector' : 'Disconnect (TG 4000)';
+  const r = p && ((cfg.myTgs && cfg.myTgs.asl) || []).find(t => t.n === p), h = p && (CATALOGS.asl || []).find(x => x[1] === p);
+  b.title = p ? 'Go back to ' + (r ? r.name : h ? h[0] : 'node ' + p) + '. Nothing is transmitted until you press PTT.' : '';
+}
 function linkWord() { return (curNet === 'el' || curNet === 'asl') ? 'node' : 'reflector'; }
 function linkName() {
   const own = ((cfg.myTgs && cfg.myTgs[curNet]) || []).find(t => t.n === curTG);
@@ -1527,7 +1535,8 @@ function linkName() {
 /* The one place the status bar's network state is painted (hello / net / netstatus / tuned all call it). */
 function paintNetStatus() {
   const key = curNet + ':' + curTG;
-  if (netUp && LINKNET[curNet] && curTG > 0) { try { localStorage.setItem('hdmr_last_' + curNet, String(curTG)); } catch (e) {} }
+  if (netUp && LINKNET[curNet] && curTG > 0) { try { localStorage.setItem('hdmr_last_' + curNet, String(curTG)); if (curNet === 'asl') localStorage.setItem('hdmr_prev_asl', String(curTG)); } catch (e) {} if (curNet === 'asl') aslOn = Number(curTG); }
+  paintDc();
   if (netUp || !LINKNET[curNet] || !curTG) { clearTimeout(linkT); linkT = null; linkStale = false; linkFor = ''; }
   else if (linkFor !== key) {
     clearTimeout(linkT); linkStale = false; linkFor = key;
@@ -1546,6 +1555,7 @@ function linkAutoMaybe() {
   if (aimed.net === curNet && Date.now() - aimed.t < 20000) return;   // a node picked from another network is on its way: the last one must not go over it
   linkAuto = curNet;
   let last = 0; try { last = +(localStorage.getItem('hdmr_last_' + curNet) || 0); } catch (e) {}
+  if (last > 0 && curNet === 'asl' && !(aslOn === last && Date.now() - lostAt < 300000)) return;   // the Reconnect button offers it
   if (last > 0) tuneTo(last, 'auto', 'Relinking ' + (curNet === 'el' ? 'EchoLink node ' : curNet === 'asl' ? 'AllStar node ' : 'YSF reflector ') + last + ' (the last one you used).');
 }
 /* ---- "Link repeaters" (12-25): what grizlink.js needs from this page, the same as the phone app gives it (dmrptt/index.html, hd2.28).
@@ -1597,7 +1607,7 @@ if (window.HoldenGriz) HoldenGriz.page = {
   held: function () { if (curNet === 'asl') paintNetStatus(); if (window.HoldenASL && HoldenASL.again) HoldenASL.again(); },
   retune: gateTune,
   left: function (on) { if (curNet === 'asl' && curTG && on.indexOf(Number(curTG)) < 0) gateTune(0); },
-  find: function () { return 'click Link repeaters'; },
+  where: function () { return 'click Link repeaters'; },
   list: function () { return '/dmrptt/asldir.txt?v=20261223'; }
 };
 /* Keys while the card or the question is open: only the pedal (F24) gets to push-to-talk. Right Shift and Right Ctrl don't: Right Shift+Tab steps back
@@ -1794,7 +1804,7 @@ async function connect() {
   ws = new WebSocket(WSS + '?token=' + encodeURIComponent(idToken) + HoldenFaceID.param());
   ws.binaryType = 'arraybuffer';
 
-  ws.onopen = () => { backoff = 800; lastRx = Date.now(); linkAuto = ''; };
+  ws.onopen = () => { backoff = 800; lostAt = lastRx; lastRx = Date.now(); linkAuto = ''; };
   ws.onclose = () => {
     const wasKeyed = keyed;
     if (wasKeyed) txOff('link-lost');
@@ -1898,7 +1908,7 @@ function handle(m) {
   }
   else if (m.ev === 'net') {
     if (m.net !== curNet) linkAuto = '';
-    curNet = m.net; curTG = m.tg; netPendAt = 0;
+    curNet = m.net; curTG = m.tg; netPendAt = 0; if (curNet !== 'asl') aslOn = 0;
     /* TGIF's primary bridge never stops, so it's always immediately usable. BM/PNW go
        through the exclusive-lock handoff (stop the hotspot's leg, start the app's bridge,
        wait for it to actually log into the real network) - that takes ~8-20s in practice,
@@ -2133,7 +2143,7 @@ function paintNet() {
   if (nba) { nba.style.display = hasAsl ? '' : 'none'; nba.style.fontWeight = curNet === 'asl' ? 'bold' : 'normal'; }
   if (mia) mia.style.display = hasAsl ? '' : 'none';
   $('grizBtn').style.display = $('miGriz').style.display = grizMine() ? '' : 'none';   // Link repeaters: KJ7DTS only
-  const dcb = $('disconnectBtn'); if (dcb) dcb.textContent = (curNet === 'el' || curNet === 'asl') ? 'Disconnect node' : curNet === 'ysf' ? 'Unlink reflector' : 'Disconnect (TG 4000)';
+  paintDc();
   const tgs = $('tgsearch'); if (tgs) tgs.placeholder = (curNet === 'el' && me && me.eldir) ? 'Search, a callsign, or a node number' : curNet === 'asl' ? 'Callsign, city, freq or node' : curNet === 'el' ? 'Search, or type a node number' : curNet === 'ysf' ? 'YSF reflector, or its 5-digit ID' : 'Search...';
   const ptg = $('parrotTg'); if (ptg) ptg.textContent = String(parrotTgFor(curNet));
   try { updateSelectedConsoleModule(); } catch (e) {}
@@ -3171,7 +3181,12 @@ $('netAsl').onclick = () => switchNet('asl');
 $('grizBtn').onclick = openGriz;
 /* Always reachable: dropping to TG 4000 is how you leave a talkgroup on both
    networks, and needing to hunt for it in a 192-entry list is wrong. */
-$('disconnectBtn').onclick = () => goQuiet(false);
+$('disconnectBtn').onclick = () => {      // the label changes under the mouse: a double click must not do both
+  if (Date.now() - dcAt < 800) return; dcAt = Date.now();
+  const p = ws && ws.readyState === 1 ? aslPrev() : 0; if (!p) { goQuiet(false); return; }
+  if (keyed) { toast('Let go of PTT before changing channel'); return; }
+  tuneTo(p);
+};
 const NET_CYCLE = ['tgif', 'bm', 'pnw', 'bctrbo', 'holden', 'el', 'ysf', 'asl'];
 $('netBtn').onclick = () => {
   const av = NET_CYCLE.filter(hasNet);   // from BM it used to always pick PNW - refused, so it never reached HOLDEN
@@ -3421,7 +3436,7 @@ function tuneTo(tg, how, said) {         // how: 'sure' = he was asked, 'auto' =
   if (!isFinite(tg)) return;
   if (how !== 'sure' && grizAsk(curNet, tg, function () { if (curNet === 'asl') tuneTo(tg, 'sure', said); }, how === 'auto')) return true;
   if (said) addChat('', said, 0, true);
-  if (+tg === 0 && LINKNET[curNet]) { linkAuto = curNet; try { localStorage.removeItem('hdmr_last_' + curNet); } catch (e) {} }   // hd2.15: Unlink means stay unlinked
+  if (+tg === 0 && LINKNET[curNet]) { linkAuto = curNet; aslOn = 0; try { localStorage.removeItem('hdmr_last_' + curNet); } catch (e) {} }   // hd2.15: Unlink means stay unlinked
   send({ cmd: 'tune', tg: tg });
   setStatus((curNet === 'el' || curNet === 'asl') ? (tg ? 'Connecting to node ' + tg + '...' : 'Disconnecting...')
     : curNet === 'ysf' ? (tg ? 'Linking reflector ' + tg + '...' : 'Unlinking...') : 'Tuning to ' + tg + '...', 'warn');
