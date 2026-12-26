@@ -65,6 +65,15 @@ v = await run({ ...APART, [G]: 'T551584,T697840' }); assert.equal(v.s, 'unknown'
 v = await run({ ...APART, [G]: 'T551584,T697846', [C]: 'T2554,T697846,T697840' }, OWN); assert.ok(v.hub && v.s === 'unknown'); safe(v);
 v = await run({ ...APART, [K]: null, [C]: 'T2554,T697846' }, OWN); assert.equal(v.s, 'unknown'); safe(v); v = await run({ ...APART, [K]: null, [C]: 'T2554,T697840' }, OWN); assert.equal(v.s, 'free', 'proof from Corbett\u2019s side, with the app on it');
 v = await run({ ...APART, [K]: APART[K] + ',T2554,T697840', [J]: APART[J] + ',T551584' }, OWN); assert.equal(v.s, 'hubs');
+/* 12-26: a node that misses one answer is asked once more; one that stays silent is still no proof, and never more than two extra questions */
+const twice = async (world, miss) => { A._reset(); asked = []; const n0 = {}; const real = globalThis.fetch;
+  globalThis.fetch = async u => { const n = +u.split('/').pop(), k = n0[n] = (n0[n] || 0) + 1, m = miss[n]; asked.push(n); if (m && k <= m[0]) { if (m[1] === 'x') throw new Error('down'); return { ok: true, json: async () => ({ stats: null }) }; }
+    return { ok: true, json: async () => ({ stats: { data: { time: String(Date.now() / 1000), nodes: world[n] || '', linkedNodes: [] } } }) }; };
+  try { const v = await Z.check(Z.patient(A, OWN, () => true, 1)); return { ...v, w: Z.words(v) }; } finally { globalThis.fetch = real; } };
+for (const how of ['x', null]) for (const n of [G, K, 551587, 551588]) { v = await twice(APART, { [n]: [1, how] }); assert.equal(v.s, 'free', n + ' missed once ' + how); assert.ok(link(v) && asked.length <= 12, 'budget ' + asked.length); }
+for (const how of ['x', null]) { v = await twice(APART, { 551587: [9, how] }); assert.equal(v.s, 'unknown'); assert.equal(v.why, 'silent'); safe(v); assert.equal(asked.filter(n => n === 551587).length, 2); }
+v = await twice(APART, { [K]: [9, 'x'], [J]: [9, 'x'], 551587: [9, 'x'] }); assert.equal(v.s, 'unknown'); safe(v); assert.ok(asked.length <= 12);
+v = await twice({ ...APART, [K]: APART[K] + ',T2554' }, { [K]: [1, 'x'] }); assert.equal(v.s, 'hubs', 'the second answer shows the hubs joined'); safe(v);
 /* a report that is too old is no report */
 A._reset(); globalThis.fetch = async () => ({ ok: true, json: async () => ({ stats: { data: { time: String(Date.now() / 1000 - 3600), nodes: '', linkedNodes: [] } } }) });
 v = await Z.check(n => Z.look(A, n)); assert.equal(v.s, 'unknown');

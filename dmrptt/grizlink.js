@@ -43,6 +43,21 @@
       return o;
     }, function (e) { return e && e.message === 'budget' ? { ok: false, busy: true, two: [], ears: [], name: {} } : null; });
   }
+  /* a look that asks a silent node once more, two of them per check (12-26: one lost answer said "can't tell" for a minute). The second answer counts like a first one, never less proof */
+  function patient(A, hub, on, wait) {
+    var left = 2;
+    return function (n) {
+      return look(A, n, hub).then(function (o) {
+        if (!left || !on() || (o && (o.ok || o.busy))) return o;
+        left--;
+        return new Promise(function (r) { setTimeout(r, wait); }).then(function () {
+          if (!on()) return o;
+          if (A.forget) A.forget(n);
+          return look(A, n, hub).then(function (p) { return p && !p.busy ? p : o; });
+        });
+      });
+    };
+  }
   function say(l) {
     var f = String(l.freq || '').split('/')[0].trim(), city = String(l.city || '').split(',')[0].trim();
     return /^\d{2,3}\.\d/.test(f) ? (city ? city + ' ' : '') + f.replace(/[^\d.].*$/, '') : '';     // '' = a hub or a node with no repeater
@@ -112,7 +127,7 @@
   /* ---- what the card says. code = the keys after the call connects, '' = none ---- */
   var WHY = {
     busy: 'The app has looked up a lot of nodes this minute. It will check again by itself.',
-    silent: 'One of the nodes didn\u2019t answer.',
+    silent: 'One of the nodes didn\u2019t answer. It will check again by itself.',
     ears: 'There is a one-way or half-made link between them or beside them.',
     ours: 'One of our own nodes is linked in, and its links can\u2019t be read here.',
     private: 'A private node is linked in, and nobody can see behind it.',
@@ -438,7 +453,7 @@
   function allowed(call) { return has(WHO, String(call || '').toUpperCase()); }
   function first(call) { return String(call || '').toUpperCase() === WHO[0]; }      // the only one the older hub knows
 
-  root.HoldenGriz = { check: check, look: look, words: words, allowed: allowed, hub: Hub, top: top, clean: clean, canLink: canLink, left: left, gate: Gate, holds: Held, page: null, before: function () { return false; }, button: function () {}, close: function () {} };
+  root.HoldenGriz = { check: check, look: look, patient: patient, words: words, allowed: allowed, hub: Hub, top: top, clean: clean, canLink: canLink, left: left, gate: Gate, holds: Held, page: null, before: function () { return false; }, button: function () {}, close: function () {} };
   if (!root.document) return;
 
   /* ==== the screen ==== */
@@ -482,7 +497,8 @@
     if (!S) return; if (!S.busy) S.node = hubNode();      // whose node it is decides what counts as a way round
     if (S.busy || !online() || !root.HoldenASL) { paint(); return; }
     var my = S, A = root.HoldenASL; S.busy = true; S.tried = Date.now(); paint();
-    check(function (n) { return S === my ? look(A, n, my.node) : Promise.resolve(null); }).catch(function () { return { s: 'unknown', why: 'silent', g: [], c: [] }; })
+    var ask = patient(A, my.node, function () { return S === my; }, 1200);
+    check(function (n) { return S === my ? ask(n) : Promise.resolve(null); }).catch(function () { return { s: 'unknown', why: 'silent', g: [], c: [] }; })
       .then(function (v) { if (S !== my) return; S.busy = false; if (S.node !== hubNode()) { run(); return; } v.at = S.tried; S.v = v; S.at = Date.now(); paint(); });      // v.at = when it was asked: nothing later is in it
   }
   function fresh() { return S.v && online() && Date.now() - S.at < HOLD; }      // an old answer must not leave a link code on the screen
@@ -506,10 +522,10 @@
   function paint() {
     if (!S) return;
     if (S.v && !S.busy && S.node !== hubNode()) { S.v = null; run(); return; }      // the hub has moved: read AllStar's page again with that in mind (its answers are kept 45 s)
-    var now = Date.now(), wait = now - S.tried < AGAIN, h = H.view(), v = fresh() ? S.v : null, o = top(v, h), ready = h.net === 'ok' && h.ready;
+    var now = Date.now(), wait = Math.max(0, Math.ceil((S.tried + AGAIN - now) / 1000)), h = H.view(), v = fresh() ? S.v : null, o = top(v, h), ready = h.net === 'ok' && h.ready;
     if (h.net === 'ok') holds().saw(h);
     if (h.net === 'denied' && !first(page('call'))) { hubNode(APP); var gone = doc.querySelector('.gzgo[data-fk="griz"]'); back(); if (gone) gone.remove(); return; }      // not for him (any more)
-    put(E.again, S.busy ? 'Checking\u2026' : wait ? 'Just checked' : 'Check again'); E.again.disabled = S.busy || !online() || wait;
+    put(E.again, S.busy ? 'Checking\u2026' : wait ? 'Check again in ' + wait + ' s' : 'Check again'); E.again.disabled = S.busy || !online() || !!wait;
     if (S.ask && !(o && o.btn === 'link')) S.ask = false;
     paintPair(o, h); paintPhone(o, h, ready); paintHub(h, ready); paintAdd(h, ready);
   }
@@ -651,7 +667,7 @@
     else add(host, 'p', 'gzn', 'Type a little more.');
   }
 
-  function tick(e) { if (!S || doc.hidden) return; var back = e && e.type !== undefined, busy = S.v && S.v.why === 'busy'; if (back) H.wake(); if (Date.now() - S.tried > (back || busy ? AGAIN : EVERY)) run(); else paint(); }      // back from the call: look again
+  function tick(e) { if (!S || doc.hidden) return; var back = e && e.type !== undefined, busy = S.v && (S.v.why === 'busy' || S.v.why === 'silent'); if (back) H.wake(); if (Date.now() - S.tried > (back || busy ? AGAIN : EVERY)) run(); else paint(); }      // back from the call: look again
   function build() {
     var t, s; style();
     box = add(null, 'div'); box.id = 'griz'; box.hidden = true; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'gzh');

@@ -169,5 +169,5 @@
   if (root.document) root.document.addEventListener('visibilitychange', function () { if (!root.document.hidden && wNode) tick(); });
 
   root.HoldenASL = { wants: wants, load: load, mine: MINE, find: find, west: west, parse: parse, label: label, shape: shape, reach: reach, sentence: sentence,
-    searchInto: searchInto, watch: watch, again: again, _reset: function () { cache = {}; spent = []; list = null; loading = null; } };
+    searchInto: searchInto, watch: watch, again: again, forget: function (node) { delete cache[node]; }, _reset: function () { cache = {}; spent = []; list = null; loading = null; } };
 })(typeof window !== 'undefined' ? window : globalThis);
