@@ -758,10 +758,10 @@ try{(function(){var z=window.dmrZoomFor(localStorage.getItem('dmr_textsize')||'a
 <script src="/dmrptt/asldir.js?v=hd2.35"></script>   <!-- hd2.21: AllStar node search + "linked to" (shared with the phone app) -->
 <script src="/dmrptt/grizlink.js?v=hd2.35"></script>   <!-- 12-25: Link repeaters, the phone app's own card (KJ7DTS and KK7ION only) -->
 <script src="/dmrptt/faceid.js?v=fid1"></script>   <!-- faceid 12-14: Face ID lock on KJ7DTS (shared with the phone app) -->
-<script src="/dmr/desktop/calls.js?v=c6"></script>   <!-- 12-26: the call record, missed calls and replay. Before console.js, which draws it -->
+<script src="/dmr/desktop/calls.js?v=c7"></script>   <!-- 12-26: the call record, missed calls and replay. Before console.js, which draws it -->
 <script>/* the radio must work without the call log: if calls.js did not load, every call to it does nothing */
-if (!window.DmrCalls) { window.DmrCalls = {}; 'init hello bye talker pcm idle tx phone stop pull seen on playing live last'.split(' ').forEach(function (k) { DmrCalls[k] = function () { return null; }; }); DmrCalls.mine = function () { return false; }; DmrCalls.rows = DmrCalls.missed = function () { return []; }; DmrCalls.missedCount = function () { return 0; }; DmrCalls.play = DmrCalls.canReplay = function () { return false; }; DmrCalls.known = function () { return 'wait'; }; }</script>
-<script src="/dmr/desktop/console.js?v=c6"></script>   <!-- 12-25: the upgraded console look (View > Classic console goes back). Must stay before the module -->
+if (!window.DmrCalls) { window.DmrCalls = {}; 'init hello bye talker pcm idle tx phone stop pull seen on playing live last wipe unwipe wiped'.split(' ').forEach(function (k) { DmrCalls[k] = function () { return null; }; }); DmrCalls.mine = function () { return false; }; DmrCalls.shown = function () { return true; }; DmrCalls.rows = DmrCalls.missed = function () { return []; }; DmrCalls.missedCount = function () { return 0; }; DmrCalls.play = DmrCalls.canReplay = function () { return false; }; DmrCalls.known = function () { return 'wait'; }; }</script>
+<script src="/dmr/desktop/console.js?v=c7"></script>   <!-- 12-25: the upgraded console look (View > Classic console goes back). Must stay before the module -->
 <script type="module">
 /* ============================================================================
    Holden DMR desktop renderer.
@@ -5915,6 +5915,7 @@ DmrCalls.init({
   ctx: async () => { const c = await ensureCtx(); if (c.state === 'suspended') { playBuf.length = 0; rp = 0; rxPriming = true; await c.resume(); } return c; }, out: () => outGain,       // old live sound that waited for his first click must not come out over the replay
   loud: () => !!ctx && ctx.state === 'running' && +$('volume').value > 0 && (cfg.out1On !== false || (cfg.out2On === true && spk2Ok)),      // does this PC really play it?
   up: () => !!(ws && ws.readyState === 1),
+  nameOf: call => { for (const k in heardAt) if (heardAt[k].w === call && heardAt[k].n) return heardAt[k].n; return ''; },
   forget: () => { heardAt = {}; try { localStorage.removeItem('heard'); } catch (e) {} tilesSoon(); },
   idle: () => DESK && typeof DESK.idleSeconds === 'function' ? DESK.idleSeconds() : null,       // app 0.1.11 and later: how long nobody has touched this PC
   block: () => keyed || pttSource ? 'Not while you are talking' : onPhone() ? 'Not during a phone call' : $('rx').classList.contains('on') ? 'Not while someone is talking' : '',

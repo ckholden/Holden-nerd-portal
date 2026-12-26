@@ -47,7 +47,7 @@
     '.con2 .list .it{padding:4px 7px}#conLog table{width:100%;border-collapse:collapse;user-select:text}#conLog td,#conLog th{padding:4px 8px;text-align:left;white-space:nowrap}#conLog td{border-bottom:1px solid var(--rowline)}#conLog th{position:sticky;top:0;background:var(--face);border:1px solid;border-color:var(--hi) var(--shadow) var(--shadow) var(--hi)}#conLog tr.live td{background:var(--sel);color:#fff;font-weight:bold}#conLog p{margin:0;padding:10px;color:var(--hint)}',
     '#conCorbett:empty{display:none}.conhead{padding:4px 8px;font-weight:bold;background:#000080;color:#fff;flex:0 0 auto}#conRight{display:flex;flex-direction:column;gap:7px;min-height:0;min-width:0}#conRight>div:not(:empty){border:2px solid;border-color:var(--hi) var(--shadow) var(--shadow) var(--hi)}#conLink .rowf{gap:8px;padding:7px 8px}#conLink .rowf>span{min-width:0;flex:1 1 auto}.con2 #grizBtn{height:30px;font-weight:bold;padding:0 10px}#conPpl{flex:1;min-height:0;display:flex;flex-direction:column}#conPpl .in{flex:1;min-height:0;overflow-y:auto;padding:6px;display:flex}',
     '.con2 #leftStack{flex:1;max-width:none;min-width:0;gap:7px}#conPpl #leftStack{flex-direction:column}#conPeople #leftStack{flex-direction:row}.con2 #leftStack>.grp{flex:0 0 auto;max-height:none}#conPeople #leftStack>.grp{flex:1 1 0}.con2 #presence{min-height:32px}#conPpl #presence{max-height:130px}.con2 .fam .famrow{padding:4px 5px}.con2 .fam .famrow button{font-size:14px;padding:2px 7px}.con2 .dot.unk{font-size:8px}',
-    '#conFlt{display:flex;gap:4px;flex:0 0 auto;margin-bottom:5px}.con2 #conFlt button{padding:4px 12px;min-width:0}.con2 #conFlt button[aria-pressed=true]{background:#000080;color:#fff}.con2 #conFlt button.am:not([aria-pressed=true]){background:#ffb020;color:#000;font-weight:bold}#conTabs .tab.miss{color:#a04a00;font-weight:bold}.night #conTabs .tab.miss{color:#ffc246}',
+    '#conFlt{display:flex;gap:4px;flex:0 0 auto;margin-bottom:5px}.con2 #conFlt button{padding:4px 12px;min-width:0}#conWipe{margin-left:auto}.con2 #conFlt button[aria-pressed=true]{background:#000080;color:#fff}.con2 #conFlt button.am:not([aria-pressed=true]){background:#ffb020;color:#000;font-weight:bold}#conTabs .tab.miss{color:#a04a00;font-weight:bold}.night #conTabs .tab.miss{color:#ffc246}',
     '#conLog td:first-child,#conLog th:first-child{padding:2px 0 2px 5px;width:36px}.con2 #conLog .pl{min-width:0;width:30px;height:24px;padding:0;font-size:12px;line-height:1}#conLog td,#conLog th{padding-left:6px;padding-right:6px}#conLog td:nth-child(3){max-width:120px;overflow:hidden;text-overflow:ellipsis}#conLog td:nth-child(5){max-width:90px;overflow:hidden;text-overflow:ellipsis}#conLog td:nth-child(6){max-width:0;width:99%;overflow:hidden;text-overflow:ellipsis}.con2.night #conLog,.con2.night #conCh{color-scheme:dark}.con2.conwide #conLog{overflow-x:hidden}.con2.consmall #conClock div{display:none}.con2.consmall #conClock b{font-size:20px}#conLog tr.on td{background:#000080;color:#fff}#conLog tr.ms td{font-weight:bold}#conLcd.rep #conSay{color:#fff}#conRep{display:flex;align-items:center;gap:9px;margin-top:1px;max-width:340px;font-size:14px;line-height:17px;color:#a8f5bd}#conRep div{flex:1;height:6px;background:#1d3a24}#conRep[hidden]{display:none}#conRep i{display:block;height:100%;width:0;background:#5dff8a}',
     /* the key-up alert lies over the lower part: in the flow it would push the talk button down */
     '.con2 .window{position:relative}.con2 #kaBanner{position:absolute;left:8px;right:8px;bottom:78px;z-index:30;margin:0;box-shadow:0 0 0 2px #000}.con2 #conBar .tool.am{border-color:#ffb020 #a06000 #a06000 #ffb020}.con2 #conBar .tool.am svg{color:#c47800}.night #conBar .tool.am svg{color:#ffb020}',
@@ -85,6 +85,7 @@
   P.find.appendChild(oldL.querySelector('.netrow')); P.find.appendChild($('tgsearch')); P.find.appendChild($('tglist'));
   var log = el('div', 'list sunken'), tbl = el('table'), hd = el('tr'), tb = el('tbody'), empty = el('p'), flt = el('div'), F = {}; log.id = 'conLog'; flt.id = 'conFlt';
   [['all', 'All'], ['fam', 'HOLDEN'], ['miss', 'Missed']].forEach(function (d) { var b = el('button', '', d[1]); b.type = 'button'; b.onclick = function () { pick(d[0]); }; F[d[0]] = b; flt.appendChild(b); }); P.log.appendChild(flt);
+  var wipe = el('button', '', 'Clear'); wipe.type = 'button'; wipe.id = 'conWipe'; wipe.onclick = function () { if (undo) C.unwipe(); else C.wipe(); filt = undo || filt !== 'miss' ? filt : 'all'; log.scrollTop = 0; drawLog(); }; flt.appendChild(wipe);
   ['', 'Time', 'Channel', 'Call', 'Name', 'Town', 'Length'].forEach(function (h) { hd.appendChild(el('th', '', h)); });
   var th = el('thead'); th.appendChild(hd); tbl.appendChild(th); tbl.appendChild(tb); log.appendChild(tbl); log.appendChild(empty); P.log.appendChild(log); work.appendChild(tabs); work.appendChild(pages);
 
@@ -138,12 +139,14 @@
   function when(t) { var n = new Date().toDateString(); if (n !== whenDay) { whenDay = n; whens = {}; } return whens[t] || (whens[t] = (new Date(t).toDateString() === n ? '' : wdF.format(t) + ' ') + hmF.format(t)); }
   function mmss(s) { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); }
   function fam(r) { return r.net === 'holden' || (r.net === 'tgif' && r.tg === 33611); }
-  var filt = 'all', repT = null, drawn = {};
+  var filt = 'all', undo = false, repT = null, drawn = {};
   function pick(f) { filt = f; if (f === 'miss') { C.seen(); C.pull(); } log.scrollTop = 0; drawLog(); }
   function cell(tr, i, t) { var c = tr.children[i]; if (c.textContent !== t) c.textContent = t; }
   function drawLog() {
     var p = C.playing(), live = C.live(), miss = {}, n = C.missedCount(), list; C.missed().forEach(function (r) { miss[r.id] = 1; });
-    list = C.rows().filter(function (r) { return filt === 'all' || (filt === 'fam' ? fam(r) : r.sn || miss[r.id]); }).slice(0, 200);
+    var all = C.rows().filter(C.shown), cut = C.wiped(); undo = !!cut && !all.length;          // until the next call comes in, the same button brings the list back
+    set(wipe, undo ? 'Undo clear' : 'Clear'); wipe.disabled = !undo && !all.length; wipe.title = undo ? 'Show the calls again' : 'Take these calls off the list. The HOLDEN recordings are kept.';
+    list = all.filter(function (r) { return filt === 'all' || (filt === 'fam' ? fam(r) : r.sn || miss[r.id]); }).slice(0, 200);
     for (var k in F) F[k].setAttribute('aria-pressed', String(k === filt)); set(F.miss, n ? 'Missed ' + n : 'Missed'); F.miss.classList.toggle('am', n > 0); F.miss.title = 'Calls on the HOLDEN channels that this app did not play for you, and you have not talked there since';
     var tab = tabs.firstChild; set(tab, n ? 'Call log, ' + n + ' missed' : 'Call log'); tab.classList.toggle('miss', n > 0);
     /* rows are kept and only changed where they differ: a button under the mouse must not be replaced */
@@ -158,7 +161,7 @@
       var cl = r === live ? 'live' : on ? 'on' : miss[r.id] ? 'ms' : ''; if (tr.className !== cl) tr.className = cl; var tip = r.tg ? 'Double-click to go to ' + r.ch : ''; if (tr.title !== tip) tr.title = tip;
       if (tb.children[i] !== tr) tb.insertBefore(tr, tb.children[i] || null); });
     for (var id in drawn) if (!keep[id]) { drawn[id].remove(); delete drawn[id]; }
-    empty.hidden = list.length > 0; set(empty, filt === 'miss' ? { ok: 'No missed calls on the HOLDEN channels.', off: 'None heard here. Calls while this app was closed are not listed.', wait: 'None heard here. The recordings cannot be reached right now, so calls while this app was closed may be missing.' }[C.known()] : 'Calls show here as they happen.');
+    empty.hidden = list.length > 0; set(empty, filt === 'miss' ? { ok: 'No missed calls on the HOLDEN channels.', off: 'None heard here. Calls while this app was closed are not listed.', wait: 'None heard here. The recordings cannot be reached right now, so calls while this app was closed may be missing.' }[C.known()] : undo ? 'Cleared at ' + when(cut) + '. New calls show here.' : 'Calls show here as they happen.');
     var l = C.last(); rep.disabled = !p && !l; set(rep.lastChild, p ? 'Stop' : 'Replay'); rep.classList.toggle('am', !!p); rep.title = p ? 'Stop the replay' : l ? 'Hear the last call again: ' + (l.call || 'unknown') + ', ' + when(l.t) : 'No call to play yet';
     if (p && !repT) repT = setInterval(paint, 250); else if (!p && repT) { clearInterval(repT); repT = null; } paint();
   }

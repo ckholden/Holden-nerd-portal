@@ -15,7 +15,7 @@
   /* the server's letters. Its own names for A and B are the old ones, so only the letter counts. L = linked repeaters: no caller, no node */
   var CHAN = { A: ['tgif', 33611], B: ['holden', 33611], H: ['holden', 773786], P: ['holden', 773786], C: ['holden', 773788], L: ['asl', 0] };
   var env = null, who = '', rows = [], local = [], only = {}, recs = {}, names = {}, cur = null, total = 0, seq = 0, subs = [], saveT = null, sayT = null, seenAt = 0, onPh = false;
-  var gen = 0, archOff = false, archBusy = false, archT = null, okAt = 0, tryAt = 0, sk = {}, held = false, tick = Date.now(), mono = Date.now() - performance.now(), epoch = 1, knew = '';
+  var gen = 0, archOff = false, archBusy = false, archT = null, okAt = 0, tryAt = 0, sk = {}, held = false, tick = Date.now(), mono = Date.now() - performance.now(), epoch = 1, knew = '', clr = null;
   /* rows = what is shown, newest first: local (this page heard it, was told of it or sent it) and only (known from a recording alone).
      recs = the recordings of the last 24 h as the server gave them. Which belongs to which is worked out afresh in fuse(). */
   function str(v, n) { return String(v == null ? '' : v).replace(/[\x00-\x1f]/g, ' ').trim().slice(0, n); }
@@ -23,7 +23,7 @@
   function family(r) { return pair(r) || (r.net === 'holden' && r.tg !== 9990); }
   function changed() { if (!sayT) sayT = setTimeout(function () { sayT = null; subs.forEach(function (f) { try { f(); } catch (e) {} }); }, 0);
     if (!saveT) saveT = setTimeout(save, 1000); }
-  function save() { clearTimeout(saveT); saveT = null; if (!who) return; try { localStorage.setItem(KEY, JSON.stringify({ v: 1, who: who, at: Date.now(), seen: seenAt, sk: sk, epoch: epoch, rows: rows.map(function (r) {
+  function save() { clearTimeout(saveT); saveT = null; if (!who) return; try { localStorage.setItem(KEY, JSON.stringify({ v: 1, who: who, at: Date.now(), seen: seenAt, clr: clr, nm: book(), sk: sk, epoch: epoch, rows: rows.map(function (r) {
     return { id: r.id, t: r.t, s: r.s, live: r === cur ? 1 : 0, net: r.net, tg: r.tg, ch: r.ch, call: r.call, name: r.name, town: r.town, me: r.me ? 1 : 0, play: canReplay(r) ? 1 : 0, loc: r.loc, tx: r.tx, told: r.told, ep: r.loc ? r.ep : undefined, hd: r.hd, sn: r.sn, rec: r.rec.length ? r.rec : undefined }; }) })); } catch (e) {} }
   function canReplay(r) { return !!(r && r !== cur && (r.n || (r.rec.length && !archOff))); }
   function drop(r) { total -= r.n; r.n = 0; r.snd = null; }
@@ -34,7 +34,11 @@
   function row(t, net, tg, call, name, town) { call = str(call, 16); var r = { id: t.toString(36) + '-' + (++seq), t: t, s: 0, net: net, tg: +tg || 0, ch: str(env.chan(net, +tg || 0), 24), call: call, name: str(name, 30), town: str(town, 40), me: !!call && call === who, last: t, loc: 1, tx: 0, told: 0, hd: 0, sn: 0, n: 0, snd: null, rec: [], ep: epoch };
     named(r); return r; }
   /* recordings have no name or town: they come from another call of the same person */
-  function named(r) { if (!r.call) return; var k = names[r.call] || (names[r.call] = { name: '', town: '' }); if (r.name) k.name = r.name; if (r.town) k.town = r.town; r.name = r.name || k.name; r.town = r.town || k.town; }
+  /* A recording carries only the callsign. The name and town come from when that person was last heard live, kept longer than the calls themselves. */
+  function named(r) { if (!r.call) return; var k = names[r.call], neu = false; if (!k) k = names[r.call] = { name: str(env.nameOf && env.nameOf(r.call), 30), town: '' };
+    if (r.name && r.name !== k.name) { k.name = r.name; neu = true; } if (r.town && r.town !== k.town) { k.town = r.town; neu = true; } r.name = r.name || k.name; r.town = r.town || k.town;
+    if (neu) rows.forEach(function (x) { if (x.call === r.call) { x.name = x.name || k.name; x.town = x.town || k.town; } }); }
+  function book() { var o = {}, n = 0; rows.forEach(function (r) { if (r.call && names[r.call]) o[r.call] = 1; }); Object.keys(names).reverse().forEach(function (c) { if (!o[c] && n < 200 && (names[c].name || names[c].town)) { o[c] = 1; n++; } }); for (var c in o) o[c] = [names[c].name, names[c].town]; return o; }
   /* a call ends when it was last heard, not now: the PC may have slept in between */
   function close() { stepped(); if (!cur) return; var r = cur; r.s = Math.max(1, Math.round(((r.tx ? Math.min(Date.now(), r.t + 3e5) : r.last) - r.t) / 1000)); cur = null; changed(); if (held) { held = false; clearTimeout(archT); archT = setTimeout(pull, 10e3); }
     if (r.hd && family(r)) Promise.resolve(env.idle()).then(function (s) { if (typeof s === 'number' && s > IDLE + r.s) { r.hd = 0; changed(); } }).catch(function () {}); }      // played to an empty room (only the PC app can tell)
@@ -71,7 +75,12 @@
   /* he answered: sent from here, or recorded under his call. His call alone proves nothing: Radio's spoken answers go out under it too */
   function mine(r) { return !!(r.tx || (r.me && r.rec.length && r.rec[0][3] !== 'L')); }
   function missed() { var said = {}, out = []; rows.forEach(function (r) { var k = r.net + '-' + r.tg; if (mine(r)) { said[k] = 1; if (r.pt) said['holden-33611'] = said['tgif-33611'] = 1; return; }
-    if (r !== cur && !r.me && !said[k] && !(r.pt && (said['holden-33611'] || said['tgif-33611'])) && !r.hd && !r.sn && r.t > seenAt && family(r)) out.push(r); }); return out; }
+    if (r !== cur && !r.me && !said[k] && !(r.pt && (said['holden-33611'] || said['tgif-33611'])) && !r.hd && !r.sn && r.t > seenAt && family(r) && shown(r)) out.push(r); }); return out; }
+  /* Clear only takes the list off his screen: clr = [when, the call that was running then, when it was cleared before]. The recordings stay. */
+  function shown(r) { return !clr || r === cur || r.t > clr[0] || r.id === clr[1]; }
+  function wipe() { clr = [Date.now(), cur ? cur.id : '', clr]; if (clr[2]) clr[2] = [clr[2][0], clr[2][1], null]; changed(); }
+  function unwipe() { if (clr) { clr = clr[2] || null; changed(); } }
+  function wiped() { return clr ? clr[0] : 0; }
   function missedCount() { var k = {}; missed().forEach(function (r) { k[(r.pt ? 'p' : r.net + r.tg) + r.call] = 1; }); return Object.keys(k).length; }
   function seen() { var l = missed(); l.forEach(function (r) { r.sn = 1; }); if (l.length) changed(); }          // only what he was shown: one that is fetched later still counts
   /* can "none missed" be said? 'off' = this account may not hear the recordings, 'wait' = not reached (lately) */
@@ -190,13 +199,14 @@
   /* ---- start and sign off ---- */
   function init(e) { env = e; addEventListener('pagehide', guard(save)); ['focus', 'online'].forEach(function (n) { addEventListener(n, guard(back)); });
     setInterval(guard(function () { var now = Date.now(), slept = now - tick > 60e3; tick = now; if (!who) return; try { localStorage.setItem(KEY + '_at', env.up() ? now : 0); } catch (e) {} stepped(); if (slept) pull(); var k = known(); if (prune() || cur || k !== knew) changed(); knew = k; }), 10000); }
-  function clear() { gen++; stop(); rows = []; local = []; only = {}; recs = {}; names = {}; cur = null; total = 0; seenAt = okAt = tryAt = 0; archOff = archBusy = held = false; sk = {}; epoch = 1; clearTimeout(archT); clearTimeout(saveT); saveT = null; who = ''; }
+  function clear() { gen++; stop(); rows = []; local = []; only = {}; recs = {}; names = {}; cur = null; total = 0; seenAt = okAt = tryAt = 0; archOff = archBusy = held = false; sk = {}; epoch = 1; clr = null; clearTimeout(archT); clearTimeout(saveT); saveT = null; who = ''; }
   /* signed off, or an account that isn't approved: the next person must not see or hear any of it */
   function bye() { clear(); try { localStorage.removeItem(KEY); localStorage.removeItem(KEY + '_at'); } catch (e) {} env.forget(); changed(); }
   function hello(call) {
     call = str(call, 16); if (!call) { bye(); return; } if (call === who) { back(); return; }
     if (who) env.forget(); clear(); who = call; var k = null, now = Date.now(); try { k = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-    if (k && k.v === 1 && k.who === call && Array.isArray(k.rows)) { seenAt = +k.seen || 0; epoch = (+k.epoch || 0) + 1; for (var e in k.sk || {}) if (typeof k.sk[e] === 'number') sk[+e] = k.sk[e]; var sn = {}; k.rows.forEach(function (x) { if (!x || !(+x.t > now - DAY) || +x.t > now + 6e4) return;
+    if (k && k.v === 1 && k.who === call && k.nm) for (var c in k.nm) if (Array.isArray(k.nm[c])) names[str(c, 16)] = { name: str(k.nm[c][0], 30), town: str(k.nm[c][1], 40) };
+    if (k && k.v === 1 && k.who === call && Array.isArray(k.rows)) { seenAt = +k.seen || 0; if (Array.isArray(k.clr) && +k.clr[0] > 0) clr = [Math.min(+k.clr[0], now), String(k.clr[1]), Array.isArray(k.clr[2]) ? [+k.clr[2][0] || 0, String(k.clr[2][1]), null] : null]; epoch = (+k.epoch || 0) + 1; for (var e in k.sk || {}) if (typeof k.sk[e] === 'number') sk[+e] = k.sk[e]; var sn = {}; k.rows.forEach(function (x) { if (!x || !(+x.t > now - DAY) || +x.t > now + 6e4) return;
       var rec = (Array.isArray(x.rec) ? x.rec : []).filter(function (y) { return Array.isArray(y) && y[0] && CHAN[y[3]] && +y[2] > 0; }).map(function (y) { var o = { id: String(y[0]), d: +y[1] || 0, t: +y[2], ch: String(y[3]), call: str(y[4], 16) }; recs[o.id] = o; return [o.id, o.d, o.t, o.ch, o.call]; });
       if (x.name || x.town) names[str(x.call, 16)] = { name: str(x.name, 30), town: str(x.town, 40) }; if (x.sn) sn[String(x.id)] = 1; if (x.loc === 0) return;
       var l = row(+x.t, str(x.net, 8), +x.tg || 0, str(x.call, 16), x.name, x.town); l.id = str(x.id, 40) || l.id; l.s = +x.s || 0; l.ch = str(x.ch, 24) || l.ch; l.tx = x.tx ? 1 : 0; l.told = x.told ? 1 : 0; l.hd = x.hd ? 1 : 0; l.sn = x.sn ? 1 : 0; l.rec = rec; l.last = l.t + l.s * 1000; l.ep = +x.ep || epoch;
@@ -207,5 +217,5 @@
   }
   function guard(f, d) { return function () { try { var v = f.apply(null, arguments); return v === undefined ? d : v; } catch (e) { try { console.warn('calls:', e && e.message); } catch (x) {} return d; } }; }
   window.DmrCalls = { init: guard(init), hello: guard(hello), bye: guard(bye), talker: guard(talker), pcm: guard(pcm), idle: guard(idle), tx: guard(tx), phone: guard(phone), stop: guard(stop), play: guard(play, false), playing: guard(playing, null), last: guard(last, null), canReplay: guard(canReplay, false),
-    missed: guard(missed, []), mine: guard(mine, false), missedCount: guard(missedCount, 0), seen: guard(seen), known: guard(known, 'wait'), pull: guard(pull), rows: function () { return rows; }, live: function () { return cur; }, on: function (f) { subs.push(f); } };
+    missed: guard(missed, []), mine: guard(mine, false), missedCount: guard(missedCount, 0), seen: guard(seen), known: guard(known, 'wait'), pull: guard(pull), rows: function () { return rows; }, shown: guard(shown, true), wipe: guard(wipe), unwipe: guard(unwipe), wiped: guard(wiped, 0), live: function () { return cur; }, on: function (f) { subs.push(f); } };
 })();
