@@ -1159,7 +1159,7 @@ function findPick(devs, k) {
   const real = devs.filter(d => isPick(d.deviceId)), d = real.find(x => x.deviceId === cfg[k]);
   const alike = l => real.filter(x => x.deviceId !== cfg[k] && x.label && devName(x.label) === devName(l)), not = cfg[k + 'Not'] || [];
   if (d) {       // remember the others of the same name: they are not his pick, also when his is unplugged later
-    const n = d.label ? alike(d.label).map(x => x.deviceId) : not;
+    const n = d.label ? [...new Set(not.concat(alike(d.label).map(x => x.deviceId)))] : not;
     if (d.label && (d.label !== cfg[k + 'Label'] || n.join() !== not.join())) { cfg[k + 'Label'] = d.label; cfg[k + 'Not'] = n; saveCfg(); }
     return d;
   }
@@ -2974,8 +2974,8 @@ function renderNetStatus() {
 }
 $('audioX').onclick = closeAudio;
 $('audioDone').onclick = closeAudio;
-$('micsel').onchange = async (e) => { const o = e.target.selectedOptions[0]; cfg.mic = e.target.value; cfg.micLabel = isPick(cfg.mic) && o ? o.textContent.replace(/ \(not plugged in\)$/, '') : ''; micAway = false; const l = loadLevels(); $('micgain').value = l.micGain; saveCfg(); await openMic().catch(() => toast('Could not open that microphone')); };
-$('spksel').onchange = async (e) => { const o = e.target.selectedOptions[0]; cfg.spk = e.target.value; cfg.spkLabel = isPick(cfg.spk) && o ? o.textContent.replace(/ \(not plugged in\)$/, '') : ''; spkAway = false; const l = loadLevels(); $('volume').value = l.vol; applyVolume(); saveCfg(); await applySink(); if (ctx) await applySink2(); };
+$('micsel').onchange = async (e) => { const o = e.target.selectedOptions[0]; cfg.mic = e.target.value; cfg.micLabel = isPick(cfg.mic) && o ? o.textContent.replace(/ \(not plugged in\)$/, '') : ''; micAway = false; cfg.micNot = []; const l = loadLevels(); $('micgain').value = l.micGain; saveCfg(); await openMic().catch(() => toast('Could not open that microphone')); };
+$('spksel').onchange = async (e) => { const o = e.target.selectedOptions[0]; cfg.spk = e.target.value; cfg.spkLabel = isPick(cfg.spk) && o ? o.textContent.replace(/ \(not plugged in\)$/, '') : ''; spkAway = false; cfg.spkNot = []; const l = loadLevels(); $('volume').value = l.vol; applyVolume(); saveCfg(); await applySink(); if (ctx) await applySink2(); };
 $('spk2sel').onchange = async (e) => {
   const v = e.target.value; const o = e.target.selectedOptions[0];
   cfg.spk2 = v; cfg.spk2Label = v ? (o ? o.textContent.replace(/ \(not plugged in\)$/, '') : '') : '';
