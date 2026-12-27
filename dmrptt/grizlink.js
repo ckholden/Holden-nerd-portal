@@ -556,7 +556,7 @@
     if (S.v && !S.busy && S.node !== hubNode()) { S.v = null; run(); return; }      // the hub has moved: read AllStar's page again with that in mind (its answers are kept 45 s)
     var now = Date.now(), wait = Math.max(0, Math.ceil((S.tried + AGAIN - now) / 1000)), h = H.view(), v = fresh() ? S.v : null, o = top(v, h), ready = h.net === 'ok' && h.ready;
     if (h.net === 'ok') holds().saw(h);
-    if (h.net === 'denied' && !first(page('call'))) { hubNode(APP); var gone = doc.querySelector('.gzgo[data-fk="griz"]'); back(); if (gone) gone.remove(); return; }      // not for him (any more)
+    if (h.net === 'denied' && !first(page('call'))) { hubNode(APP); var gone = doc.querySelector('.gzgo[data-fk="griz"]'); page('shield'); back(); if (gone) gone.remove(); return; }      // not for him (any more)
     put(E.again, S.busy ? 'Checking\u2026' : wait ? 'Check again in ' + wait + ' s' : 'Check again'); E.again.disabled = S.busy || !online() || !!wait;
     if (S.ask && !(o && o.btn === 'link')) S.ask = false;
     paintPair(o, h); paintPhone(o, h, ready); paintHub(h, ready); paintAdd(h, ready);
@@ -704,7 +704,7 @@
     var t, s; style();
     box = add(null, 'div'); box.id = 'griz'; box.hidden = true; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'gzh');
     t = add(add(box, 'div', 'fdtop'), 'div', 'fdhd'); t.style.marginBottom = '0';
-    s = add(t, 'button', 'gzback', '\u2039'); s.setAttribute('aria-label', 'Back'); s.onclick = back;
+    s = add(t, 'button', 'gzback', '\u2039'); s.setAttribute('aria-label', 'Back'); s.onclick = function () { page('shield'); back(); };      // in the PC app a talk bolt can be right behind it: the second half of a double click must not press it
     E.h = add(t, 'h2', '', 'Link repeaters'); E.h.id = 'gzh'; E.h.tabIndex = -1;
     E.sr = add(box, 'div', 'sr'); E.sr.setAttribute('role', 'status'); E.sr2 = add(box, 'div', 'sr'); E.sr2.setAttribute('role', 'status');
     s = add(box, 'div', 'gzb');

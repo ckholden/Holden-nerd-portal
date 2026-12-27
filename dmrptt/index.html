@@ -2347,8 +2347,8 @@ let pb=$('ptt');
 let pttSrc='', spaceKeyed=false;
 function pressSrc(e){ var y=(e&&e.type)||''; return y.indexOf('touch')===0?'touch':(y.indexOf('key')===0?'key':'mouse'); }
 function pdown(e){e.preventDefault();if(!ctx)return; if(ctx.state!=='running')ctx.resume();
-  if($('pttmode').value==='toggle'){ if(ptt||micWait){ txOff(); return; } pttSrc=pressSrc(e); startPress(); return; }
-  if(ptt||micWait)return;   // hold: already pressed (e.g. Space + touch)
+  if($('pttmode').value==='toggle'){ if(ptt||micWait){ txOff(); return; } if(shielded(e))return; pttSrc=pressSrc(e); startPress(); return; }
+  if(ptt||micWait||shielded(e))return;   // hold: already pressed (e.g. Space + touch)
   pttSrc=pressSrc(e); startPress(); }
 function pup(e){e.preventDefault(); if($('pttmode').value==='hold') txOff();}
 pb.addEventListener('mousedown',pdown);pb.addEventListener('mouseup',pup);pb.addEventListener('mouseleave',pup);
@@ -3566,7 +3566,12 @@ function findConnect(i){ var s=FD.sheet, w=s&&s.ways[i]; if(!w||Date.now()-FD.sh
   if(s.e.dir)nameNote(w.net,w.tg,s.e.name);
   tapShield(); closeFind(true); showTab('talk'); try{ $('chanpick').focus({preventScroll:true}); }catch(e){}
   var same=w.net===curNet; chanGo(w.net,w.tg); if(same&&Number(curTG)!==w.tg)toast('Going to '+s.e.name+'…',2500); }
-function tapShield(){ var s=$('fdshield'); s.hidden=false; clearTimeout(s._t); s._t=setTimeout(function(){ s.hidden=true; },500); }
+/* 12-27: a page that hangs serves this timer before the taps that waited, and the second half of a double tap keyed up. So the talk button (pdown) and every
+   click also go by when the finger touched (shieldTill), not by when the page got to it. */
+var shieldTill=0;
+function tapShield(){ var s=$('fdshield'); shieldTill=performance.now()+500; s.hidden=false; clearTimeout(s._t); s._t=setTimeout(function(){ s.hidden=true; },500); }
+document.addEventListener('click',function(e){ if(e.detail&&shielded(e)){ e.preventDefault(); e.stopImmediatePropagation(); } },true);   // detail 0 = a key pressed the button, or this page did
+function shielded(e){ return e.timeStamp<shieldTill&&performance.now()<shieldTill+5000; }   // 5 s: on a phone that slept, the clock of the taps can run behind for good, and that must not lock the talk button
 ['touchstart','touchend'].forEach(function(t){ $('fdshield').addEventListener(t,function(e){ e.preventDefault(); },{passive:false}); });   // hd2.28: a touch that outlasts the shield must not come back as a mouse press on what is behind it (the talk button)
 
 $('fdq').addEventListener('input',function(){ FD.lim=25; $('fdbody').scrollTop=0; findAsk(); findPaint(); });

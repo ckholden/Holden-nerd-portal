@@ -1714,6 +1714,12 @@ function paintGriz() {                              // KJ7DTS always; KK7ION as 
   if (!wait && grizLook) { grizLook.remove(); grizLook = null; }
   if (window.dmrQuick) dmrQuick.look();
 }
+/* 12-27: a page that hangs can serve the shield's timer before the clicks that waited. So they also go by when the mouse was pressed, not by when the page got to it.
+   detail 0 = a key pressed the button, or this page did. 5 s: a clock of the clicks that runs behind must not lock anything */
+let shieldTill = 0;
+['mousedown', 'click'].forEach(t => window.addEventListener(t, function (e) {
+  if (e.detail && e.timeStamp < shieldTill && performance.now() < shieldTill + 5000) { e.preventDefault(); e.stopImmediatePropagation(); }
+}, true));
 if (window.HoldenGriz) HoldenGriz.page = {
   call: function () { return me.approved ? me.call : ''; },
   asl: function () { return hasNet('asl'); },
@@ -1729,7 +1735,7 @@ if (window.HoldenGriz) HoldenGriz.page = {
     HoldenGriz.page.shield(); HoldenGriz.close(); selectConsoleChannel('asl', n);
   },
   shield: function () {                             // the second half of a double click must not land on what is behind the box
-    const s = document.createElement('div'); s.style.cssText = 'position:fixed;inset:0;z-index:98'; document.body.appendChild(s); setTimeout(function () { s.remove(); }, 500);
+    const s = document.createElement('div'); s.style.cssText = 'position:fixed;inset:0;z-index:98'; shieldTill = performance.now() + 500; document.body.appendChild(s); setTimeout(function () { s.remove(); }, 500);
   },
   hold: function (s) { tuneGate = s || ''; if (tuneGate && !keyed && pttSource) txOff('ui'); paintHold(); },   // also a key-up that still waits for the mic
   held: function () { if (curNet === 'asl') paintNetStatus(); if (window.HoldenASL && HoldenASL.again) HoldenASL.again(); },
