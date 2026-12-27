@@ -3614,7 +3614,7 @@ var downNow=null;
   if(was.talk){ d.late=was.late&&d.t-was.from<1200; d.from=was.from; return; }
   var o=document.elementFromPoint(was.x,was.y); d.late=!o||!(o===was.el||was.el.contains(o)); },{capture:true,passive:true}); });
 function leftover(e){ return !!downNow&&downNow.e===e&&downNow.late; }
-function shielded(e){ return e.timeStamp<shieldTill&&performance.now()<shieldTill+5000; }   // 5 s: on a phone that slept, the clock of the taps can run behind for good, and that must not lock the talk button
+function shielded(e){ return e.timeStamp<shieldTill&&performance.now()<shieldTill+1000; }   // 1 s: on a phone that slept, the clock of the taps can run behind for good, and that must not lock the talk button. leftover() does not need that clock
 ['touchstart','touchend'].forEach(function(t){ $('fdshield').addEventListener(t,function(e){ e.preventDefault(); },{passive:false}); });   // hd2.28: a touch that outlasts the shield must not come back as a mouse press on what is behind it (the talk button)
 
 $('fdq').addEventListener('input',function(){ FD.lim=25; $('fdbody').scrollTop=0; findAsk(); findPaint(); });

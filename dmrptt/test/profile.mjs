@@ -1,5 +1,5 @@
 // The throwaway browser profile of every test here. A brand-new profile makes Chrome and Edge try an EMPTY Windows password once, to learn whether the account has one:
-// that is one failed sign-in per start, and ten in ten minutes locked Christian out of Windows (12-27). Filled in like this, the browser does not ask.
+// that is one failed sign-in per start, and enough of them lock the account. Filled in like this, the browser does not ask.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 export function seedProfile(dir) {
   fs.mkdirSync(dir, { recursive: true });
