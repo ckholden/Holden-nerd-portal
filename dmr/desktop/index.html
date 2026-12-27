@@ -762,7 +762,8 @@ try{(function(){var z=window.dmrZoomFor(localStorage.getItem('dmr_textsize')||'a
 <script src="/dmr/desktop/calls.js?v=c7"></script>   <!-- 12-26: the call record, missed calls and replay. Before console.js, which draws it -->
 <script>/* the radio must work without the call log: if calls.js did not load, every call to it does nothing */
 if (!window.DmrCalls) { window.DmrCalls = {}; 'init hello bye talker pcm idle tx phone stop pull seen on playing live last wipe unwipe wiped'.split(' ').forEach(function (k) { DmrCalls[k] = function () { return null; }; }); DmrCalls.mine = function () { return false; }; DmrCalls.shown = function () { return true; }; DmrCalls.rows = DmrCalls.missed = function () { return []; }; DmrCalls.missedCount = function () { return 0; }; DmrCalls.play = DmrCalls.canReplay = function () { return false; }; DmrCalls.known = function () { return 'wait'; }; }</script>
-<script src="/dmr/desktop/console.js?v=c8"></script>   <!-- 12-25: the upgraded console look (View > Classic console goes back). Must stay before the module -->
+<script src="/dmr/desktop/live.js?v=l1"></script>   <!-- 12-26: who is on the air on the boxes he is not on. Listens only -->
+<script src="/dmr/desktop/console.js?v=c9"></script>   <!-- 12-25: the upgraded console look (View > Classic console goes back). Must stay before the module -->
 <script src="/dmrptt/corbett.js?v=hd2.36"></script>   <!-- 12-26: the Corbett link switch, words and rules (shared with the phone app) -->
 <script src="/dmr/desktop/corbett.js?v=b1"></script>   <!-- 12-26: its box in this window. Must stay after console.js and before the module -->
 <script type="module">
@@ -1931,7 +1932,7 @@ async function connect() {
 
   ws.onopen = () => { backoff = 800; lostAt = lastRx; lastRx = Date.now(); linkAuto = ''; };
   ws.onclose = () => {
-    const wasKeyed = keyed; if (window.dmrCorbett) dmrCorbett.draw();
+    const wasKeyed = keyed; if (window.dmrCorbett) dmrCorbett.draw(); tileDrop(); tilesSoon();
     if (wasKeyed) txOff('link-lost');
     setStatus(wasKeyed ? 'LINK LOST DURING TX - audio stopped going out; key up again after reconnect'
                        : 'Disconnected', 'bad');
@@ -1958,7 +1959,7 @@ function handle(m) {
   if (m.ev === 'hello') {
     me = m;
     if (window.dmrCorbett) dmrCorbett.hello(m.approved ? m.corbett : null);
-    if (!m.approved) { DmrCalls.bye(); setStatus('Not approved - open ' + location.origin + '/dmrptt to request access', 'bad'); return; }
+    if (!m.approved) { DmrCalls.bye(); live.off(); setStatus('Not approved - open ' + location.origin + '/dmrptt to request access', 'bad'); return; }
     if (m.call === 'KJ7DTS') { applySink().then(() => ctx && applySink2()).catch(() => {}); deviceFor('mic').then(micRight).catch(() => {}); }       // only now is it known whose headset it is
     setStatus('Connected as ' + (m.call || '?'), 'ok');
     $('wtitle').textContent = 'HoldenRadio - ' + (m.call || '');
@@ -2027,7 +2028,8 @@ function handle(m) {
        tune so nothing (a stale sink, a driver hiccup) can quietly drift it back. */
     applySink().catch(() => {});
   } else if (m.ev === 'tgdenied') {
-    if (tuneAsk.tg === +m.tg) talkWait('tune', 0);
+    if (tuneAsk.tg === +m.tg) { if (switching() && !keyed && !pttSource) tileNo[curNet + '-' + m.tg] = Date.now(); talkWait('tune', 0); }       // the CHANNEL was refused, not one over
+    tileDrop(); tilesSoon();
     if (keyed || pttSource) { txOff('ui'); busyTone(); toast('Not sent: ' + (m.reason || 'the radio refused it')); }   // the gateway threw the over away
     setStatus(((curNet === 'el' || curNet === 'asl') ? 'Node ' : curNet === 'ysf' ? 'Reflector ' : 'TG ') + m.tg + ' refused: ' + (m.reason || ''), 'bad'); }
   else if (m.ev === 'neterror') {
@@ -3221,7 +3223,7 @@ function showAbout() {
 
 async function doSignOff() {
   if (keyed) txOff('ui');
-  wantConnect = false; DmrCalls.bye();
+  wantConnect = false; DmrCalls.bye(); live.off();
   try { if (ws) ws.close(); } catch (e) {}
   if (window.HoldenGriz) HoldenGriz.close();
   if (window.dmrCorbett) dmrCorbett.off();
@@ -5479,7 +5481,7 @@ buildCallList();
 
 onAuthStateChanged(auth, async (u) => {
   if (!u) {
-    DmrCalls.bye(); setStatus('Not signed on', 'off');
+    DmrCalls.bye(); live.off(); setStatus('Not signed on', 'off');
     $('signinScrim').classList.add('on');
     buildCallList();
     $('signinMsg').textContent = "You'll only be asked once on this computer.";
@@ -5626,26 +5628,46 @@ function selectConsoleChannel(net, tg, how) {
   send({ cmd: 'tune', tg: tg });
 }
 
-/* 12-26: a box's key talks only on the box he is already on. On any other box it moves him there and nothing goes out: he listens first,
-   then presses again. (It used to send the channel change and key up in one press; on AllStar the first moment could go out on the old
-   repeater.) A press right after the move doesn't talk either, so a double click can't key up. */
+/* 12-26: when the last box was picked. A press right after that doesn't talk, so a double click can't key up. */
 let tileMoved = 0;
+/* 12-26, Christian: "ability to tx on them, lightning bolt on each one that we can actually tx on". Holding the bolt of a box he is not on goes
+   there and talks. His voice may never go out on the old channel, so nothing is keyed before the server has answered for THIS network and channel
+   (holdMsg, netUp), and only while he still holds: letting go, leaving the window, or 4 s without an answer means he only moved.
+   A short click (under a quarter second) never talks, nor does a double click. Somebody on the air there: he goes there and hears them. */
+let tileWant = null, tileWantT = null;
+const TILE_HOLD = 250, TILE_LISTEN = 700, TILE_WAIT = 4000;       // LISTEN: nobody tells this PC who talks there, so once there it listens a moment first
+function tileDrop() { clearInterval(tileWantT); tileWantT = null; if (tileWant) { tileWant = null; tilesSoon(); } }
+function tileTry() {
+  const w = tileWant, now = Date.now(); if (!w) { tileDrop(); return; }
+  if (keyed || pttSource || onPhone() || document.hidden || !document.hasFocus() || !ws || ws.readyState !== 1 || tileOut(w.net + '-' + w.tg)) { tileDrop(); return; }
+  if (now > w.till) { tileDrop(); toast('Not there yet. Wait until the box says Ready, then hold the bolt again.'); return; }
+  if (now < w.from || curNet !== w.net || +curTG !== w.tg || !netUp || netPending() || holdMsg()) return;
+  if (!w.at) w.at = now;
+  if (now - w.at < w.listen) return;
+  tileDrop(); txOn('mouse');
+}
+function tileHold(net, tg, from, listen) { tileDrop(); tileWant = { net: net, tg: +tg, from: from, listen: listen || 0, at: 0, till: Date.now() + TILE_WAIT }; tileWantT = setInterval(tileTry, 30); tilesSoon(); }
 function consolePttOn(net, tg, ev) {
   if (ev && ev.button) return;                                   // left button only
   if (!ws || ws.readyState !== 1) return;
   if (!hasNet(net) || curNet !== net || +curTG !== +tg) {
     if (keyed) txOff('ui');
-    tileMoved = Date.now();
-    if (selectConsoleChannel(net, tg) !== true && hasNet(net)) toast('Going there. Listen, then press again to talk.');
+    tileDrop(); tileMoved = Date.now();
+    const lv = live.at(net, +tg), can = con2() && !LINKNET[net] && tileCan(net, +tg) && !onPhone();
+    if (selectConsoleChannel(net, tg) === true || !hasNet(net)) return;
+    if (can && !(lv && lv.now)) tileHold(net, tg, tileMoved + TILE_HOLD, lv ? 0 : TILE_LISTEN);
+    else toast(can ? 'Somebody is talking there. Listen, then press again to talk.' : 'Going there. Listen, then press again to talk.');
     return;
   }
   if (keyed) { txOff('ui'); return; }
-  if (Date.now() - tileMoved < 900) return;
+  const since = Date.now() - tileMoved;
+  if (since < 900) { if (con2() && !LINKNET[net] && tileCan(net, +tg)) tileHold(net, tg, tileMoved + 900 + TILE_HOLD); return; }
   txOn('mouse');
 }
+window.addEventListener('mouseup', tileDrop); window.addEventListener('blur', tileDrop);
 
 function consolePttOff() {
-  txOff('mouseup');
+  tileDrop(); txOff('mouseup');
 }
 
 /* ---------- hd2.4 Key-up alerts (2026-11-10) ----------
@@ -5958,8 +5980,8 @@ function saveConsoleChannels() {
 }
 
 /* ---- the boxes of the upgraded console (console.js draws the rest) ----
-   What a box says is what this page knows. The one he is on: Ready, Receiving, Talking, and so on. Any other: who was heard there last and
-   when, or "Not watched": the server doesn't tell this app about every call on a channel he isn't on, and never when one ends. */
+   What a box says is what this page knows. The one he is on: Ready, Receiving, Talking, and so on. Any other: On the air, Heard (when) or
+   Quiet where the live feed follows that channel (live.js), else who was heard there last, or "Not watched". */
 const con2 = () => document.documentElement.classList.contains('con2');
 const HEARD_KEEP = 12 * 3600e3;
 let heardAt = LS.get('heard', {}) || {}, tileT = null;
@@ -5981,6 +6003,9 @@ DmrCalls.init({
   block: () => keyed || pttSource ? 'Not while you are talking' : onPhone() ? 'Not during a phone call' : $('rx').classList.contains('on') ? 'Not while someone is talking' : '',
   heard: (net, tg, who, name, t) => { const k = net + '-' + tg, h = heardAt[k]; if (h && h.t >= t) return; heardAt[k] = { w: who, n: name || (h && h.w === who ? h.n : ''), t: t }; LS.set('heard', heardAt); tilesSoon(); }
 });
+/* live boxes (live.js). If it did not load, the boxes say what they said before. */
+const live = window.DmrLive || { init: () => {}, want: () => {}, off: () => {}, at: () => null, follows: () => false };
+live.init({ token: () => auth.currentUser ? auth.currentUser.getIdToken() : null, changed: tilesSoon });
 /* The Monitor window asks with one click there: go to a channel, or play a call. Old or odd messages are ignored. */
 window.dmrGoto = (net, tg) => { if (keyed || pttSource) { toast('Not while you are talking'); return; } if (Number.isInteger(tg) && tg > 0) { if (net !== curNet || tg !== +curTG) tileMoved = Date.now(); selectConsoleChannel(net, tg); } };
 window.addEventListener('storage', e => {
@@ -5994,6 +6019,14 @@ function clockHM(t) { return new Date(t).toLocaleTimeString('en-US', { hourCycle
 window.dmrNow = () => ({ name: curTG == null ? '' : chanName(curNet, +curTG), heard: heardAt[curNet + '-' + curTG] || null, say: con2() && $('consoleGrid').querySelector('.tile.sel .mod-say') ? $('consoleGrid').querySelector('.tile.sel .mod-say').textContent : '' });
 function tilesSoon() { if (tileT || !con2()) return; tileT = setTimeout(() => { tileT = null; paintTiles(); }, 0); }
 const BOLT = '<svg viewBox="0 0 20 24" aria-hidden="true"><path d="M12 0 2 13h6l-3 11L18 9h-7z"/></svg>';
+/* A box can talk if this account may talk, has that network, and the channel is one it lists (TGIF and BrandMeister carry any number). Linked nodes: only while linked.
+   A channel the radio refused has no bolt for 10 minutes. */
+const tileNo = {}, tileOut = k => Date.now() - (tileNo[k] || 0) < 600e3;
+function tileCan(net, tg) {
+  if (me.listen_only || !hasNet(net) || !(tg > 0) || tg === 4000 || tileOut(net + '-' + tg)) return false;
+  if (LINKNET[net]) return net === curNet && tg === +curTG;
+  return net === 'tgif' || net === 'bm' || (CATALOGS[net] || []).some(c => c[1] === tg) || ((cfg.myTgs && cfg.myTgs[net]) || []).some(t => +t.n === tg);
+}
 function renderTiles(grid) {
   cfg.consoleChannels.forEach((c, i) => {
     if (Array.isArray(me.nets) && !hasNet(c.net)) return;          // a network he doesn't have isn't drawn (Settings still lists the box)
@@ -6015,24 +6048,28 @@ function renderTiles(grid) {
 function paintTiles() {
   const grid = $('consoleGrid'); if (!grid || !con2()) return;
   const online = !!(ws && ws.readyState === 1), listen = !!me.listen_only, on = $('rx').classList.contains('on');
+  live.want(online && me.approved ? cfg.consoleChannels.filter(c => hasNet(c.net)) : []);
   grid.querySelectorAll('.tile[data-net]').forEach(t => {
-    const net = t.dataset.net, tg = +t.dataset.tg, sel = net === curNet && tg === +curTG, link = !!LINKNET[net], h = heardAt[net + '-' + tg], fresh = h && Date.now() - h.t < HEARD_KEEP ? h : null;
+    const net = t.dataset.net, tg = +t.dataset.tg, sel = net === curNet && tg === +curTG, link = !!LINKNET[net], lv = live.at(net, tg), h0 = heardAt[net + '-' + tg], h = lv && lv.t && (!h0 || lv.t > h0.t) ? { w: lv.call, n: lv.name, t: lv.t } : h0, fresh = h && Date.now() - h.t < HEARD_KEEP ? h : null;
     let say, st = '';
     if (sel) {
       if (!online) say = 'Not online'; else if (keyed) { say = 'Talking'; st = 'tx'; } else if (netUp && on) { say = 'Receiving'; st = 'rx'; }
       else if (switching() || netPending() || tuneGate) { say = 'Switching'; st = 'wait'; }
       else if (!netUp) { say = linkHeld() ? 'Not linked' : link && linkStale ? 'Not answering' : link && !tg ? 'Not connected' : 'Connecting'; st = 'wait'; }
       else say = onPhone() ? 'On the phone' : listen ? 'Listening' : link ? 'Linked' : 'Ready';
-    } else say = fresh ? 'Heard ' + clockHM(fresh.t) : link ? 'Not connected' : 'Not watched';
-    const talk = sel && online && netUp && !listen && !holdMsg() && !netPending();
+    } else if (tileWant && tileWant.net === net && tileWant.tg === tg) { say = 'Keep holding'; st = 'wait'; }
+    else if (lv && lv.now) { say = 'On the air'; st = 'air'; }
+    else say = fresh ? 'Heard ' + clockHM(fresh.t) : link ? 'Not connected' : lv ? 'Quiet' : 'Not watched';
+    const can = tileCan(net, tg), talk = online && can && !onPhone() && (sel ? netUp && !holdMsg() && !netPending() : true);
     t.classList.toggle('sel', sel); t.classList.toggle('linkt', link); t.dataset.st = st;
     const who = t.querySelector('.mod-call'), s2 = t.querySelector('.mod-say'), key = t.querySelector('.ptt-btn'), body = t.querySelector('.select-btn');
     const w = fresh ? fresh.w + (sel ? (fresh.n ? ' ' + fresh.n : '') + (st === 'rx' ? '' : '  ' + clockHM(fresh.t)) : fresh.n ? ' ' + fresh.n : '') : '';
+    t.title = !sel && !lv && !link ? 'Nobody tells this PC about calls here while you are on another channel.' : '';
     if (who.textContent !== w) who.textContent = w; if (s2.textContent !== say) s2.textContent = say;
     const face = talk ? 'talk' : sel ? 'on' : link ? 'link' : 'go';
     if (key.dataset.face !== face) { key.dataset.face = face; if (face === 'talk') key.innerHTML = BOLT; else key.textContent = { on: 'ON', link: 'LINK', go: 'GO' }[face]; }
     key.disabled = face === 'on' && listen;          // a press while he can't talk still answers with the reason
-    key.title = face === 'talk' ? 'Hold to talk' : face === 'on' ? holdMsg() : 'Go to this channel. Nothing is sent.'; key.setAttribute('aria-label', (face === 'talk' ? 'Hold to talk on ' : 'Go to ') + t.querySelector('b').textContent);
+    key.title = face === 'talk' ? (sel ? 'Hold to talk' : 'Hold to go there and talk. A short click only goes there.') : face === 'on' ? holdMsg() : 'Go to this channel. Nothing is sent.'; key.setAttribute('aria-label', (face === 'talk' ? 'Hold to talk on ' : 'Go to ') + t.querySelector('b').textContent);
     body.setAttribute('aria-pressed', String(sel)); body.title = sel ? 'You are on this channel' : 'Go to ' + netLabel(net) + ' ' + (link ? '' : 'TG ') + tg + '. Your phone app moves too.';
   });
 }
