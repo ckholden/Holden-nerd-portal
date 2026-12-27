@@ -2295,7 +2295,7 @@ function renderNetList(){ var box=$('netlist'); if(!box)return; box.innerHTML=''
     box.appendChild(r); });
   $('netfoot').textContent=rem?'Tap a bell for a push '+((netsData&&netsData.lead_min)||15)+' min before that net, every time it meets. Times are in this device\u2019s time zone. From Radio\u2019s net list.':'Times are in this device\u2019s time zone. From Radio\u2019s net list.'; }
 function openNets(){ if(sheetRefuse())return; var sh=$('netsheet'); if(!sh)return; renderNetList(); sh.hidden=false; netsReq(); try{ sh.querySelector('button').focus(); }catch(e){} }
-function closeNets(){ var sh=$('netsheet'); if(sh&&!sh.hidden){ sh.hidden=true; try{ $('netstrip').focus(); }catch(e){} } }
+function closeNets(){ var sh=$('netsheet'); if(sh&&!sh.hidden){ tapShield(); sh.hidden=true; try{ $('netstrip').focus(); }catch(e){} } }
 document.addEventListener('keydown',function(e){ if(e.key==='Escape')closeNets(); });
 /* in tap-to-toggle mode a sheet can be opened while on the air, and would cover the button that stops it */
 function sheetRefuse(){ if(!(ptt||micWait))return false; toast($('pttmode').value==='toggle'?'Tap the talk button to stop first.':'Let go of talk first.',2500); return true; }
@@ -2320,9 +2320,9 @@ function renderScan(){ var box=$('scanlist'); if(!box)return; box.innerHTML=''; 
     box.appendChild(lab); });
   $('scanfoot').textContent='On '+netLabel(curNet)+'. Each network keeps its own scan list on this device.'; }
 function openScan(){ if(sheetRefuse())return; var sh=$('scansheet'); if(!sh)return; renderScan(); sh.hidden=false; try{ sh.querySelector('input,button').focus(); }catch(e){} }
-function closeScan(){ var sh=$('scansheet'); if(sh&&!sh.hidden){ sh.hidden=true; try{ var f=$('scanbtn'); if(!f||!f.offsetParent)f=$('chanpick'); f.focus(); }catch(e){} } }   // hd2.18: on a phone Scan is in the (closed) picker
+function closeScan(){ var sh=$('scansheet'); if(sh&&!sh.hidden){ tapShield(); sh.hidden=true; try{ var f=$('scanbtn'); if(!f||!f.offsetParent)f=$('chanpick'); f.focus(); }catch(e){} } }   // hd2.18: on a phone Scan is in the (closed) picker
 document.addEventListener('keydown',function(e){ if(e.key==='Escape')closeScan(); });
-function closeTalker(){ var sh=$('tsheet'); if(sh&&!sh.hidden){ sh.hidden=true; if(heardSheet){ heardSheetBack(); return; } try{ $('rx').focus(); }catch(e){} } }
+function closeTalker(){ var sh=$('tsheet'); if(sh&&!sh.hidden){ if(!heardSheet)tapShield(); sh.hidden=true; if(heardSheet){ heardSheetBack(); return; } try{ $('rx').focus(); }catch(e){} } }
 document.addEventListener('keydown',function(e){ if(e.key==='Escape')closeTalker(); });
 function gwBase(){ return WSS.replace('wss://','https://').replace(/\/ws$/,''); }
 function pushDid(){ var d=null; try{ d=localStorage.getItem('dmrptt_push_did'); }catch(e){} if(!d||!/^[A-Za-z0-9_-]{8,64}$/.test(d)){ var a=new Uint8Array(16); crypto.getRandomValues(a); d='d'+Array.prototype.map.call(a,function(x){return ('0'+x.toString(16)).slice(-2);}).join(''); try{ localStorage.setItem('dmrptt_push_did',d); }catch(e){} } return d; }   // lpush 2026-10-21: one random id per device, so a rotated token REPLACES this device's old one on the gateway
@@ -2381,8 +2381,8 @@ let pb=$('ptt');
 let pttSrc='', spaceKeyed=false;
 function pressSrc(e){ var y=(e&&e.type)||''; return y.indexOf('touch')===0?'touch':(y.indexOf('key')===0?'key':'mouse'); }
 function pdown(e){e.preventDefault();if(!ctx)return; if(ctx.state!=='running')ctx.resume();
-  if($('pttmode').value==='toggle'){ if(ptt||micWait){ txOff(); return; } if(shielded(e))return; pttSrc=pressSrc(e); startPress(); return; }
-  if(ptt||micWait||shielded(e))return;   // hold: already pressed (e.g. Space + touch)
+  if($('pttmode').value==='toggle'){ if(ptt||micWait){ txOff(); return; } if(shielded(e)||leftover(e))return; pttSrc=pressSrc(e); startPress(); return; }
+  if(ptt||micWait||shielded(e)||leftover(e))return;   // hold: already pressed (e.g. Space + touch)
   pttSrc=pressSrc(e); startPress(); }
 function pup(e){e.preventDefault(); if($('pttmode').value==='hold') txOff();}
 pb.addEventListener('mousedown',pdown);pb.addEventListener('mouseup',pup);pb.addEventListener('mouseleave',pup);
@@ -2844,7 +2844,7 @@ var tourI=0, tourBack=null;
 function paintTour(){ $('tourstep').textContent='Step '+(tourI+1)+' of '+TOUR.length; $('tourh').textContent=TOUR[tourI][0]; $('tourp').textContent=TOUR[tourI][1]; $('tournext').textContent=tourI<TOUR.length-1?'Next':'Done'; }
 function openTour(){ tourI=0; tourBack=document.activeElement; paintTour(); $('tour').hidden=false; try{ localStorage.setItem('hd2_tour_done','1'); }catch(e){} setTimeout(function(){ try{ $('tournext').focus(); }catch(e){} },0); }
 function tourNext(){ if(tourI<TOUR.length-1){ tourI++; paintTour(); } else closeTour(); }
-function closeTour(){ $('tour').hidden=true; try{ if(tourBack&&tourBack.focus)tourBack.focus(); }catch(e){} }
+function closeTour(){ tapShield(); $('tour').hidden=true; try{ if(tourBack&&tourBack.focus)tourBack.focus(); }catch(e){} }
 function maybeTour(){ var done='1'; try{ done=localStorage.getItem('hd2_tour_done'); }catch(e){} if(done!=='1'&&chromeOn()&&$('tour').hidden)openTour(); }   // once per install; never on sign-in/request; never touches the mic
 document.addEventListener('keydown',function(e){ if(e.key==='Escape'&&!$('tour').hidden){ e.preventDefault(); closeTour(); } });
 
@@ -3387,7 +3387,7 @@ function openPicker(){ if(FD.open||sheetRefuse())return; if(pcMode){ var s=$('tg
   pickBack=document.activeElement; quickArm=-1; filterTGs();
   $('pkback').hidden=false; sh.hidden=false; pickerPaint(); sh.scrollTop=0;
   try{ $('pkclose').focus({preventScroll:true}); }catch(e){} }
-function closePicker(quiet){ var sh=$('picker'); if(!sh||sh.hidden)return; sh.hidden=true; $('pkback').hidden=true; quickArm=-1;
+function closePicker(quiet){ var sh=$('picker'); if(!sh||sh.hidden)return; if(!quiet)tapShield(); sh.hidden=true; $('pkback').hidden=true; quickArm=-1;
   var q=$('tgsearch'); if(q&&q.value){ q.value=''; filterTGs(); }
   if(!quiet){ try{ var f=(pickBack&&pickBack.isConnected&&pickBack.offsetParent)?pickBack:$('chanpick'); f.focus({preventScroll:true}); }catch(e){} }
   pickBack=null; }
@@ -3606,6 +3606,14 @@ function findConnect(i){ var s=FD.sheet, w=s&&s.ways[i]; if(!w||Date.now()-FD.sh
 var shieldTill=0;
 function tapShield(){ var s=$('fdshield'); shieldTill=performance.now()+500; s.hidden=false; clearTimeout(s._t); s._t=setTimeout(function(){ s.hidden=true; },500); }
 document.addEventListener('click',function(e){ if(e.detail&&shielded(e)){ e.preventDefault(); e.stopImmediatePropagation(); } },true);   // detail 0 = a key pressed the button, or this page did
+/* 12-27: whatever closed (a sheet, a prompt, a row that moved): a press on the talk button where something else was touched less than 0.6 s before, and is gone now,
+   is the second half of a double tap. A third tap right after is too. Touch against touch, so no timer and no slow page matters. */
+var downNow=null;
+['touchstart','mousedown'].forEach(function(k){ window.addEventListener(k,function(e){ var p=e.changedTouches?e.changedTouches[0]:e, was=downNow, talk=$('ptt').contains(e.target), d=downNow={e:e,el:e.target,talk:talk,x:p.clientX,y:p.clientY,t:e.timeStamp,from:e.timeStamp,late:false};
+  if(!talk||!was||!(d.t>=was.t)||d.t-was.t>=600||Math.abs(d.x-was.x)>40||Math.abs(d.y-was.y)>40)return;
+  if(was.talk){ d.late=was.late&&d.t-was.from<1200; d.from=was.from; return; }
+  var o=document.elementFromPoint(was.x,was.y); d.late=!o||!(o===was.el||was.el.contains(o)); },{capture:true,passive:true}); });
+function leftover(e){ return !!downNow&&downNow.e===e&&downNow.late; }
 function shielded(e){ return e.timeStamp<shieldTill&&performance.now()<shieldTill+5000; }   // 5 s: on a phone that slept, the clock of the taps can run behind for good, and that must not lock the talk button
 ['touchstart','touchend'].forEach(function(t){ $('fdshield').addEventListener(t,function(e){ e.preventDefault(); },{passive:false}); });   // hd2.28: a touch that outlasts the shield must not come back as a mouse press on what is behind it (the talk button)
 
