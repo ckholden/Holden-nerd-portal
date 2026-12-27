@@ -13,7 +13,7 @@
   var PNW = { 'oregon 1': 3141, 'oregon central': 31411, 'washington 1': 3153, 'washington 2': 103153, 'idaho': 3116, 'montana': 3130, 'cascades 1': 3191, 'bc 1': 3027, 'utah': 3149, 'arrg': 31418, 'pnwr': 31771, 'pnw regional': 31771,
     'pnw 1': 3187, 'pnw 2': 103187, 'local 1': 3181, 'metro 2': 3166, 'inland 2': 465263, 'tac 1': 8951, 'tac 2': 8952, 'tac 3': 8953, 'tac 310': 310, 'tac 311': 311, 'tac 312': 312, 'audio test': 9999 };
   var PNWTG = {}; Object.keys(PNW).forEach(function (n) { PNWTG[PNW[n]] = 1; });
-  var env = null, es = null, seq = 0, fails = 0, retry = null, on = false, seen = {}, calls = {}, sayT = null, skew = 0;      // skew = the server's clock minus this PC's, ms
+  var env = null, es = null, seq = 0, fails = 0, retry = null, on = false, seen = {}, calls = {}, sayT = null, base = Date.now() - performance.now();      // base: the server's clock, kept by a timer a clock change can't move
   function txt(v, n) { return String(v == null || typeof v === 'object' ? '' : v).replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, ' ').trim().slice(0, n); }
   function say() { if (!sayT) sayT = setTimeout(function () { sayT = null; try { env.changed(); } catch (e) {} }, 0); }
   function follows(net, tg) { return net === 'pnw' ? !!PNWTG[tg] : net === 'bm' && BM.indexOf(+tg) >= 0; }
@@ -29,13 +29,14 @@
   function take(net, raw) {
     var d; try { d = JSON.parse(raw); } catch (e) { return; }
     if (!d || typeof d !== 'object') return;
-    var now = Date.now(), srv = Number(d.ts), ns = srv > 1e9 && srv < 1e11 ? srv : (now + skew) / 1000, got = {}, newest = 0;
+    var now = Date.now(), srv = Number(d.ts), sNow = base + performance.now(), ns = srv > 1e9 && srv < 1e11 ? srv : sNow / 1000, got = {}, newest = 0;
     /* the network is down, or this is the last thing a dead reader said (the server repeats it to every new listener) */
-    if (d.online === false || now + skew - ns * 1000 > LATE) { seen[net] = 0; say(); return; }
+    if (d.online === false || sNow - ns * 1000 > LATE) { seen[net] = 0; say(); return; }
     if (!Array.isArray(d.rows)) return;
     d.rows.forEach(function (r) {
       if (!r || typeof r !== 'object') return; var se = Number(r.startEpoch); if (se > newest && se < 1e11) newest = se;
-      var tg = numOf(net, r); if (!tg) return; var live = !!r.now && !(se > 1e9 && ns - se > STUCK), k = net + '-' + tg, c = { now: live, call: txt(r.call, 12).toUpperCase(), name: txt(r.name, 24), t: when(r, now) };
+      var tg = numOf(net, r); if (!tg) return; var live = !!r.now && !(se > 1e9 && ns - se > STUCK), k = net + '-' + tg, c = { now: live, call: txt(r.call, 12).toUpperCase(), name: txt(r.name, 24), t: when(r, sNow) }; if (c.t) c.t += now - sNow;       // dated by the server's clock, then put on this PC's
+     
       if (!got[k] || (c.now && !got[k].now) || (c.now === got[k].now && c.t > got[k].t)) got[k] = c;
     });
     /* BrandMeister's reader can look healthy and hear nothing (08-09, 13 hours). Its list includes Worldwide, so an hour without a call is a dead reader. */
@@ -52,7 +53,7 @@
       if (mine !== seq || !tok) { if (mine === seq) again(); return; }
       var s = es = new EventSource(URL0 + encodeURIComponent(tok));
       s.onopen = function () { if (es === s) fails = 0; };
-      s.addEventListener('hello', function (e) { if (es !== s) return; try { var t = Number(JSON.parse(e.data).ts); if (t > 1e9 && t < 1e11) skew = t * 1000 - Date.now(); } catch (x) {} });
+      s.addEventListener('hello', function (e) { if (es !== s) return; try { var t = Number(JSON.parse(e.data).ts); if (t > 1e9 && t < 1e11) base = t * 1000 - performance.now(); } catch (x) {} });
       ['pnw', 'bm'].forEach(function (n) { s.addEventListener(n, function (e) { if (es === s) { try { take(n, e.data); } catch (x) {} } }); });
       s.onerror = function () { if (es !== s) return; try { s.close(); } catch (e) {} es = null; say(); again(); };
     }, function () { if (mine === seq) again(); });

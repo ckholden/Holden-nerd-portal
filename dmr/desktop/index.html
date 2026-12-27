@@ -5646,7 +5646,8 @@ function tileTry() {
   if (keyed || pttSource || onPhone() || document.hidden || !document.hasFocus() || !ws || ws.readyState !== 1 || tileOut(w.net + '-' + w.tg)) { tileDrop(); return; }
   const lv = live.at(w.net, w.tg); if ((lv && lv.now) || (w.at && $('rx').classList.contains('on'))) { tileDrop(); toast('Somebody is talking there. Listen, then press again to talk.'); return; }
   if (now > w.till) { tileDrop(); toast('Not there yet. Wait until the box says Ready, then hold the bolt again.'); return; }
-  if (now < w.from || curNet !== w.net || +curTG !== w.tg || !netUp || netPending() || holdMsg()) return;
+  if (curNet !== w.net || +curTG !== w.tg || !netUp || netPending() || holdMsg()) { w.at = 0; return; }       // dropped out again: the listening starts over
+  if (now < w.from) return;
   if (!w.at) w.at = now;
   if (now - w.at < TILE_LISTEN) return;
   tileDrop(); txOn('mouse');
