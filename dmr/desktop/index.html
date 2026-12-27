@@ -1750,9 +1750,10 @@ function paintGriz() {                              // KJ7DTS always; KK7ION as 
 }
 /* 12-27: a page that hangs can serve the shield's timer before the clicks that waited. So they also go by when the mouse was pressed, not by when the page got to it.
    detail 0 = a key pressed the button, or this page did. 5 s: a clock of the clicks that runs behind must not lock anything. Not while talking: after the 0.5 s shield, a click can always stop that */
-let shieldTill = 0;
+let shieldTill = 0, menuTill = 0;   // menuTill: after a pick in the menu bar, only for the talk buttons: a window that just opened can be used at once
 ['mousedown', 'click'].forEach(t => window.addEventListener(t, function (e) {
-  if (e.detail && !keyed && e.timeStamp < shieldTill && performance.now() < shieldTill + 5000) { e.preventDefault(); e.stopImmediatePropagation(); }
+  const till = Math.max(shieldTill, e.target.closest && e.target.closest('#ptt,.ptt-btn') ? menuTill : 0);
+  if (e.detail && !keyed && e.timeStamp < till && performance.now() < till + 5000) { e.preventDefault(); e.stopImmediatePropagation(); }
 }, true));
 if (window.HoldenGriz) HoldenGriz.page = {
   call: function () { return me.approved ? me.call : ''; },
@@ -3116,7 +3117,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenus
 
 document.querySelectorAll('.menu .mi').forEach(mi => {
   mi.addEventListener('mousedown', (e) => e.stopPropagation());
-  mi.addEventListener('click', () => { const a = mi.dataset.a; if (/^net-/.test(a) && window.HoldenGriz) HoldenGriz.page.shield(); closeMenus(); menuAction(a); });   // 12-27: the Network menu hangs over the talk button. The others open windows: a click there counts at once
+  mi.addEventListener('click', () => { const a = mi.dataset.a; menuTill = performance.now() + 500; if (/^net-/.test(a) && window.HoldenGriz) HoldenGriz.page.shield(); closeMenus(); menuAction(a); });   // 12-27: the menus hang over the talk button and the boxes
 });
 
 function menuAction(a) {
