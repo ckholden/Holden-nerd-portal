@@ -3,7 +3,8 @@
    It is the card's own way in (HoldenGriz.seat in /dmrptt/grizlink.js): the same hub, sign-in and check. It never forces a link the hub or the check
    refuses, and never answers the hub's second questions: for those there is the card.
    A click does what the words on the button say, and nothing else:
-   - Link: asks the hub, reads AllStar's page, and only then links the two for 4 hours. Anything in doubt = nothing is linked, and the reason is shown.
+   - Link: asks the hub, reads AllStar's page, and only then links the two, until somebody unlinks (an older hub, that can't do that: for 4 hours). Anything in doubt = nothing is linked, and the reason is shown.
+   - Coming back: the far side dropped one, and the hub links it again by itself. Nothing here does. A click unlinks, and ends that.
    - Unlink: only these two. Another node on the hub stays there.
    - Another node on the hub while these two are not both on it: a link would join it too. So the click opens the card, which asks. It links nothing.
    - No answer after a Link: it may be linked. Until the hub answers, a click unlinks what that click asked for.
@@ -12,14 +13,15 @@
    The hub is asked: see pace(). Never while the window is hidden (but for a check that is running) or he is signed off, and never for anybody else. */
 (function (root) {
   'use strict';
-  var HOURS = 4, TWICE = 1000, FIRM = 350, WAIT2 = 120000, SAID = 600000, HALF = 43200000, IDLE = 600000;
+  var TWICE = 1000, FIRM = 350, WAIT2 = 120000, SAID = 600000, HALF = 43200000, IDLE = 600000;
   var CAPS = { loop: 'Audio loop', doubt: 'Possible loop', keyed: 'Both sides were on the air at once' }, HOLD = ['loop', 'doubt', 'keyed', 'pause'];      // after these the hub waits 2 minutes itself
   var NO = { joined: 'Already joined another way', toobig: 'Too many nodes there to check', pause: 'Your hub is waiting after the last try', unknown: 'Can\u2019t tell if it would make a loop', badnode: 'That node can\u2019t be linked', blocked: 'That node is on your do-not-link list',
     full: 'Your hub is full', cap: 'Too many links in 10 minutes', off: 'Your hub is switched off', asterisk: 'Your node isn\u2019t running', unregistered: 'AllStar doesn\u2019t see your node', noanswer: 'A repeater didn\u2019t answer', starting: 'Your hub is starting up' };
   var NOTE = { token: 'Your sign-in was old. Click again', busy: 'Your hub is busy with another link', bad: 'Your hub didn\u2019t accept that', nosend: 'That click didn\u2019t go out', notgot: 'Your hub didn\u2019t get that click', unlinkfail: 'Unlinking failed' };
-  var DROP = { quiet: 'Quiet for 30 minutes, unlinked', time: 'Time ran out', off: 'Your hub was switched off', restart: 'Your hub restarted' };
+  var DROP = { quiet: 'Quiet for 30 minutes, unlinked', time: 'Time ran out', off: 'Your hub was switched off', restart: 'Your hub restarted', gone: 'Couldn\u2019t link it again, gave up' };
   function has(a, x) { return a.indexOf(x) >= 0; }
   function join(a) { return a.length < 2 ? a.join('') : a.length > 3 ? a.slice(0, 2).join(', ') + ' and ' + (a.length - 2) + ' more' : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; }
+  function usual(H) { return H.keeps ? 0 : 4; }      // 0 = until somebody unlinks
   function clock(ms) { var d = new Date(ms); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
   function left(ms) {
     if (ms <= 0) return 'time is up'; if (ms < 60000) return 'less than 1 min left';
@@ -47,14 +49,17 @@
     if (H.net === 'denied') return say('This sign-in can\u2019t use the hub.', 'warn', '');
     if (me.maybe && about(me.maybe)) return doubt(nt || (H.net === 'nosignal' ? 'No internet' : H.net === 'signin' ? 'Your sign-in has run out' : H.net === 'lost' ? 'Can\u2019t reach your hub' : 'No answer'), me.maybe);      // until the hub answers, however old its last answer is
     if (!H.at || H.net === 'wait' || now - H.at > me.limit) {      // nobody knows what is on the hub now
-      if (on && now < H.ends + 60000) return say((nt || 'Can\u2019t reach your hub') + '. Linked at ' + clock(H.at) + '.', 'warn', 'unlink');
+      var lost = me.pair.filter(function (n) { return L[n] && L[n].back; }); if (on && lost.length && (H.open || now < H.ends + 60000)) return say((nt || 'Can\u2019t reach your hub') + '. ' + names(lost) + ' had dropped off.', 'warn', 'unlink');
+      if (on && (H.open || now < H.ends + 60000)) return say((nt || 'Can\u2019t reach your hub') + '. Linked at ' + clock(H.at) + '.', 'warn', 'unlink');
       return H.net === 'wait' || H.net === 'old' ? say('Asking your hub\u2026', 'off', '') : say(H.net === 'nosignal' ? 'No internet.' : H.net === 'signin' ? 'Your sign-in has run out. Sign off and on again.' : 'Can\u2019t reach your hub.', 'warn', 'link');
     }
     if (on) {
       if (L[G].going || L[C].going) return say('Unlinking\u2026', 'wait', '', { busy: true });
       var by = L[G].by && L[G].by === L[C].by ? ' by ' + L[G].by : '', far = me.pair.filter(function (n) { return !L[n].up; }), add = H.busy && j ? j.nodes.filter(function (n) { return !L[n] || !L[n].up; }) : [], stay = others.filter(function (n) { return !has(add, n); });
+      var bk = far.filter(function (n) { return L[n].back; }), next = Math.min.apply(null, bk.map(function (n) { return L[n].next; }));
+      if (bk.length) return say((nt ? nt + '. ' : '') + names(bk) + (bk.length > 1 ? ' are' : ' is') + ' coming back' + (next > now ? '. Next try ' + clock(next) + '.' : '\u2026'), nt ? 'warn' : 'wait', 'unlink', { on: true, back: true });
       if (far.length) return say((nt ? nt + '. ' : '') + 'Still reaching ' + names(far) + '\u2026', nt ? 'warn' : 'wait', 'unlink', { on: true, busy: true });
-      var too = (stay.length ? '. ' + are(stay) + ' on too, and stay' + (stay.length > 1 ? '' : 's') + ' if you unlink' : '') + (add.length ? '. ' + are(add) + ' being added' : ''), t0 = H.ends ? left(H.ends - now) : '';
+      var too = (stay.length ? '. ' + are(stay) + ' on too, and stay' + (stay.length > 1 ? '' : 's') + ' if you unlink' : '') + (add.length ? '. ' + are(add) + ' being added' : ''), t0 = H.open ? 'until you unlink' : H.ends ? left(H.ends - now) : '';
       return say(nt ? nt + '. Still linked' : 'Linked' + by + too, nt ? 'warn' : 'ok', 'unlink', { on: true, rest: !t0 ? '.' : too && !nt ? '. ' + t0.charAt(0).toUpperCase() + t0.slice(1) : ', ' + t0 });
     }
     if (others.length) return say(are(others) + ' on your hub. A link would join ' + (others.length > 1 ? 'them' : 'it') + ' too.', 'off', 'card');
@@ -74,11 +79,11 @@
     return list.length ? say('Only ' + names(list) + ' is on your hub.', 'off', 'link') : say('Not linked by your hub.', 'off', 'link');
   }
 
-  /* ".link", ".unlink", ".links", with a slash too. Words after it name a pair. -> {k, a: [word, word] | null, bad} or null = not one of these */
+  /* ".link", ".unlink", ".links", with a slash too. Words after it name a pair, and after .link a time: 1h, 4h or 12h. -> {k, a: [word, word] | null, bad, h: hours if named} or null = not one of these */
   function parse(raw) {
     var m = /^[./](link|unlink|links)(?:\s+(.*))?$/i.exec(String(raw || '').trim()); if (!m) return null;
-    var k = m[1].toLowerCase(), w = (m[2] || '').trim(), a = w ? w.split(/\s*[+,&]\s*|\s+and\s+/i) : []; if (a.length === 1) a = w.split(/\s+/);
-    return { k: k, a: w ? a : null, bad: !!w && (k === 'links' || a.length !== 2 || !a[0] || !a[1]) };
+    var k = m[1].toLowerCase(), w = (m[2] || '').trim(), t = k === 'link' && /(?:^|\s)(\d+)\s*h(?:ours?|rs?)?$/i.exec(w); if (t) w = w.slice(0, t.index).trim(); var a = w ? w.split(/\s*[+,&]\s*|\s+and\s+/i) : []; if (a.length === 1) a = w.split(/\s+/);
+    var o = { k: k, a: w ? a : null, bad: (!!w && (k === 'links' || a.length !== 2 || !a[0] || !a[1])) || (!!t && !has([1, 4, 12], +t[1])) }; if (t) o.h = +t[1]; return o;
   }
   /* one word of a pair -> a node, or 0. Grizzly and Corbett by name; any other one only when the card's own list has it: its number, or a callsign or a town that only one node there has */
   function find(rows, w, pair, can) {
@@ -86,7 +91,7 @@
     var r = /^\d+$/.test(w) ? rows.filter(function (x) { return x.node === +w; }) : rows.filter(function (x) { return x.call.toLowerCase() === w || x.city.split(',')[0].trim().toLowerCase() === w; });
     return r.length === 1 && can(r[0].node) ? r[0].node : 0;
   }
-  var USE = { link: 'Usage: .link  - link Grizzly and Corbett for 4 hours.  .link <node> <node>  - another pair, by number.', unlink: 'Usage: .unlink  - unlink Grizzly and Corbett.  .unlink <node> <node>  - another pair, by number.', links: 'Usage: .links  - what is linked now.' };
+  var USE = { link: 'Usage: .link  - link Grizzly and Corbett.  .link 4h  - for 1h, 4h or 12h.  .link <node> <node>  - another pair, by number.', unlink: 'Usage: .unlink  - unlink Grizzly and Corbett.  .unlink <node> <node>  - another pair, by number.', links: 'Usage: .links  - what is linked now.' };
   root.HoldenQuick = { words: words, parse: parse, find: find, left: left };
   if (!root.document) return;
 
@@ -145,7 +150,7 @@
     if (o) {
       if (shown && shown.act !== o.act) turned = Date.now(); shown = o;
       set(mn, (o.act === 'stop' ? 'Stop linking' : o.act === 'unlink' || o.on ? 'Unlink' : 'Link') + ' Grizzly + Corbett' + (o.act === 'card' ? '...' : '')); mi.classList.toggle('no', !o.act);
-      set(mk, o.busy ? 'Working' : o.lamp === 'ok' ? o.rest.replace(/^[,. ]+/, '') : o.act === 'unlink' && !o.on ? 'May be linked' : o.act === '' ? o.label === 'Wait' ? 'Wait' : '' : ''); mi.title = o.line + o.rest;
+      set(mk, o.busy ? 'Working' : o.lamp === 'ok' ? o.rest.replace(/^[,. ]+/, '') : o.back ? 'Coming back' : o.act === 'unlink' && !o.on ? 'May be linked' : o.act === '' ? o.label === 'Wait' ? 'Wait' : '' : ''); mi.title = o.line + o.rest;
     } else shown = null;
     if (o && tell) out(o);
   }
@@ -175,7 +180,7 @@
 
   function fail(t, pair) { why = { t: t, at: Date.now(), pair: pair }; draw(); }
   function undo(nodes, where) { var p = view().pend; if (p && p.kind === 'link' && !maybe) maybe = { nodes: p.nodes, at: Date.now() }; undid = true; why = null; hub.unlink(nodes, where); }      // if this gets no answer either, the link before it may be on
-  function link(nodes) {
+  function link(nodes, h) {      // h = hours, if he named them
     var pair = nodes.every(function (n) { return has(seat.pair, n); }), my = ++turn, on = function () { return my === turn && live; }, was = view(), seen = was.at && was.net !== 'wait' ? was : null; check = nodes; why = null; if (pair) hub.forget(); draw();      // forget: an old "no" is no answer to this click
     function end(t) { check = null; if (t) fail(t, pair); else draw(); }
     function other(v) { var a = seen; seen = v; return !!a && (a.list.slice().sort().join() !== v.list.slice().sort().join() || (v.last ? v.last.at : 0) - (a.last ? a.last.at : 0) > 3000); }      // somebody linked or unlinked something since the click
@@ -192,18 +197,18 @@
     }
     fresh().then(function (v) {
       if (!on() || !clear(v)) return;
-      if (!pair) { check = null; send(nodes.filter(function (n) { return !v.links[n]; }), 'hub'); return; }
+      if (!pair) { check = null; send(nodes.filter(function (n) { return !v.links[n]; }), 'hub', h); return; }
       return Promise.race([Promise.resolve().then(function () { return seat.check(on); }).catch(function () { return { s: 'unknown', why: 'silent', g: [], c: [], at: Date.now() }; }), new Promise(function (r) { setTimeout(r, 40000, null); })]).then(function (r) {
         if (!on()) return; if (!r) { end('AllStar is slow to answer. Nothing was linked.'); return; }
         return fresh().then(function (v) {      // the check can take a while, and the other one may have linked something meanwhile
           if (!on() || !clear(v)) return; var o = GZ.top(r, v);
-          if (o && o.btn === 'link') { check = null; send(seat.need(v), 'pair'); return; }
+          if (o && o.btn === 'link') { check = null; send(seat.need(v), 'pair', h); return; }
           end(!o || r.s === 'free' || r.s === 'unknown' ? 'Can\u2019t tell if they are linked already. Nothing was linked.' : r.s === 'hubs' ? 'Already linked through the hubs. Just talk.' : r.s === 'direct' ? 'Already linked to each other. Just talk.' : o.head + '. Nothing was linked.');
         });
       });
     });
   }
-  function send(nodes, where) { undid = false; if (!hub.link(nodes, HOURS, false, where)) fail('Your hub is busy. Nothing was linked.', where === 'pair'); }
+  function send(nodes, where, h) { undid = false; if (!hub.link(nodes, h || usual(view()), false, where)) fail('Your hub is busy. Nothing was linked.', where === 'pair'); }
   function stop(o) { turn++; if (check) { check = null; if (tell) { tell = null; page.say('Stopped. Nothing was linked.'); } draw(); } else undo(o.nodes, 'pair'); }
 
   /* one click on the button (n = its place in a double click, 0 = the keyboard) or in the menu */
@@ -226,22 +231,22 @@
     if (c.bad) { page.say(USE[c.k]); return true; }
     if (c.k === 'links') { fresh().then(function (v) { if (live) page.say(all(v)); }); return true; }
     if (page.talking()) { page.say(TALK); return true; }
-    if (!c.a) { go(c.k, seat.pair); return true; }
+    if (!c.a) { go(c.k, seat.pair, c.h); return true; }
     list().catch(function () { return []; }).then(function (r) {
       var n = c.a.map(function (w) { return find(r, w, seat.pair, GZ.canLink); }); if (!live) return;
       if (!n[0] || !n[1] || n[0] === n[1]) { page.say(USE[c.k]); return; }
-      r.forEach(function (x) { if (has(n, x.node)) keep(x); }); go(c.k, n);
+      r.forEach(function (x) { if (has(n, x.node)) keep(x); }); go(c.k, n, c.h);
     });
     return true;
   }
-  function go(k, nodes) {
+  function go(k, nodes, h) {
     var pair = nodes.every(function (n) { return has(seat.pair, n); }), what = nodes.map(name).join(' + '), o = shown, mine = function (n) { return has(nodes, n); };
     if (k === 'link') {
       if (check || (o && o.busy)) { page.say('Your hub is still working on the last one.'); return; }
       if (o && o.act === 'unlink' && !o.on) { page.say(o.line + ' Type .unlink first.'); return; }
       if (pair && o && !o.act && o.label === 'Wait') { page.say(o.line); return; }
       if (pair && o && (o.on || o.act === 'card')) { tell = {}; fresh().then(draw); return; }
-      page.say('Linking ' + what + ' for ' + HOURS + ' hours, after a check for a loop.'); tell = pair ? {} : null; link(nodes); if (!pair) follow(nodes, what); return;
+      var hs = h || usual(view()); page.say('Linking ' + what + (hs ? ' for ' + hs + (hs > 1 ? ' hours' : ' hour') : ' until you unlink') + ', after a check for a loop.'); tell = pair ? {} : null; link(nodes, h); if (!pair) follow(nodes, what); return;
     }
     if (check && check.some(mine)) { clearInterval(watch); tell = {}; stop(o); return; }
     if (pair && o && (o.act === 'unlink' || o.act === 'stop')) { tell = { un: Date.now() }; undo(o.nodes, 'pair'); draw(); return; }
@@ -262,7 +267,7 @@
       else if (v.pend || v.busy || v.net !== 'ok') return;
       else if (un && v.at < t0 && !v.note) return;
       else if (un) say = any ? v.note ? 'unlinking failed. Still linked.' : '' : 'unlinked.';
-      else if (on) say = 'linked, ' + left(v.ends - v.now) + '.';
+      else if (on) say = 'linked, ' + (v.open ? 'until you unlink' : left(v.ends - v.now)) + '.';
       else if (j && j.state === 'refused') say = (CAPS[j.code] || NO[j.code] || 'Your hub said no') + '. Not linked.';
       else if (why && why.at >= t0) say = why.t; else if (v.note) say = (NOTE[v.note.k] || 'That did not work') + '.'; else if (!any) say = 'not linked.';
       if (!say) return; clearInterval(t); tell = null; page.say(what + ': ' + say);
@@ -271,7 +276,7 @@
   function all(v) {
     if (!v) { var w = view(), o = now(); return maybe || (o.act === 'unlink' && !o.on) ? o.line : 'Can\u2019t reach your hub.' + (w.list.length ? ' On it at ' + clock(w.at) + ': ' + w.list.map(name).join(', ') + '.' : ''); }
     if (!v.list.length) return 'Nothing is linked on your hub.';
-    var far = v.list.filter(function (n) { return !v.links[n].up; }); return (v.list.length > 1 ? 'Linked: ' : 'Only this is on your hub: ') + v.list.map(name).join(' + ') + (v.ends ? ', ' + left(v.ends - v.now) : '') + '.' + (far.length ? ' Still reaching ' + join(far.map(name)) + '.' : '');
+    var bk = v.list.filter(function (n) { return v.links[n].back; }), far = v.list.filter(function (n) { return !v.links[n].up && !v.links[n].back; }); return (v.list.length > 1 ? 'Linked: ' : 'Only this is on your hub: ') + v.list.map(name).join(' + ') + (v.open ? ', until you unlink' : v.ends ? ', ' + left(v.ends - v.now) : '') + '.' + (bk.length ? ' Coming back: ' + join(bk.map(name)) + '.' : '') + (far.length ? ' Still reaching ' + join(far.map(name)) + '.' : '');
   }
 
   function off() { if (!live) return; live = false; who = ''; turn++; check = null; undid = false; clearInterval(watch); why = tell = maybe = flash = null; waits.forEach(function (f) { f.go(null); }); waits = []; seenList = ''; clearInterval(timer); hub.close(); draw(); }
