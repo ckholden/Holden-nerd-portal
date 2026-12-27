@@ -765,6 +765,7 @@ if (!window.DmrCalls) { window.DmrCalls = {}; 'init hello bye talker pcm idle tx
 <script src="/dmr/desktop/live.js?v=l1"></script>   <!-- 12-26: who is on the air on the boxes he is not on. Listens only -->
 <script src="/dmr/desktop/console.js?v=c9"></script>   <!-- 12-25: the upgraded console look (View > Classic console goes back). Must stay before the module -->
 <script src="/dmrptt/corbett.js?v=hd2.36"></script>   <!-- 12-26: the Corbett link switch, words and rules (shared with the phone app) -->
+<script src="/dmrptt/ownch.js?v=hd2.38"></script>   <!-- 12-26: own channels, only for an account the server sends them to (shared with the phone app) -->
 <script src="/dmr/desktop/corbett.js?v=b1"></script>   <!-- 12-26: its box in this window. Must stay after console.js and before the module -->
 <script src="/dmr/desktop/quicklink.js?v=q1"></script>   <!-- 12-26: Grizzly + Corbett in one click, and .link .unlink .links. After corbett.js, before the module -->
 <script type="module">
@@ -1585,14 +1586,14 @@ function paintDc() {                   // Disconnect, or one click back to the l
 }
 function linkWord() { return (curNet === 'el' || curNet === 'asl') ? 'node' : 'reflector'; }
 function linkName() {
-  const own = ((cfg.myTgs && cfg.myTgs[curNet]) || []).find(t => t.n === curTG);
+  const own = myTg(curNet, curTG);
   const hit = own || (CATALOGS[curNet] || []).find(r => r[1] === curTG);
   return own ? own.name : (hit ? hit[0] : (curNet === 'ysf' ? 'reflector ' : 'node ') + curTG);
 }
 /* The one place the status bar's network state is painted (hello / net / netstatus / tuned all call it). */
 function paintNetStatus() {
   const key = curNet + ':' + curTG;
-  if (netUp && LINKNET[curNet] && curTG > 0) { try { localStorage.setItem('hdmr_last_' + curNet, String(curTG)); if (curNet === 'asl') localStorage.setItem('hdmr_prev_asl', String(curTG)); } catch (e) {} if (curNet === 'asl') aslOn = Number(curTG); }
+  if (netUp && LINKNET[curNet] && curTG > 0) { if (!ownCh.marked(curNet, +curTG)) try { localStorage.setItem('hdmr_last_' + curNet, String(curTG)); if (curNet === 'asl') localStorage.setItem('hdmr_prev_asl', String(curTG)); } catch (e) {} if (curNet === 'asl') aslOn = Number(curTG); }
   paintDc();
   if (netUp || !LINKNET[curNet] || !curTG) { clearTimeout(linkT); linkT = null; linkStale = false; linkFor = ''; }
   else if (linkFor !== key) {
@@ -1618,6 +1619,30 @@ function linkAutoMaybe() {
 /* ---- "Link repeaters" (12-25): what grizlink.js needs from this page, the same as the phone app gives it (dmrptt/index.html, hd2.28).
    His own AllStar node can link others. The hub is asked before every AllStar tune, because tuning to some other node undoes that;
    while it is asked, and on a node the relay refused, there is no talking. For any other account all of this does nothing. ---- */
+/* 12-26 own channels: hello.own, checked and kept in memory by dmrptt/ownch.js (the same rules as the phone app). No own field = all of this does
+   nothing. The app never goes to one by itself (a tune can send a short burst on the air): a new start, 5 minutes without the server, or a network
+   button that finds the server on one goes to where the server leaves that network when nobody uses it. A box or a list row he clicks goes there. */
+const ownCh = window.HoldenOwn ? HoldenOwn.make({ getItem: k => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) })
+  : { set: () => false, has: () => false, marked: () => false, hidden: () => false, name: () => '', all: () => [], rows: () => [], into: () => {} };
+let ownNew = true, ownLeave = null, ownBtn = '';   // ownNew: no hello yet since the start or a sign-in. ownLeave: on its way off one. ownBtn: the network a button went to
+const myTg = (net, tg) => ownCh.marked(net, tg) ? undefined : ((cfg.myTgs && cfg.myTgs[net]) || []).find(t => t.n === tg);
+const tileName = c => ownCh.name(c.net, +c.tg) || c.label;
+function ownSet(raw) {
+  const had = ownCh.all(), ch = ownCh.set(raw, me.nets, CATALOGS); ownCh.into(CATALOGS); let fix = false;
+  (cfg.consoleChannels || []).forEach(c => { if (ownCh.has(c.net, +c.tg) && c.label !== 'TG ' + c.tg) { c.label = 'TG ' + c.tg; fix = true; } }); if (fix) saveCfg();      // a saved box never holds the name
+  const gone = had.filter(e => ownCh.name(e.net, e.tg) !== e.name).map(e => e.name);
+  if (gone.length) [...$('chatlog').children].forEach(d => { if (gone.some(n => d.textContent.indexOf(n) >= 0)) d.remove(); });
+  return ch;
+}
+function ownDrop() { ownLeave = null; if (!ownSet(null)) return; closeTileMenu(); renderTGs(); paintTg(); renderTgEditor(); fillConsoleEditor(); renderConsoleGrid(); }      // signed out, or not approved: the names go
+function ownStale() { return ownNew || Date.now() - lostAt >= 300000; }
+function ownGo(startup) { ownLeave = { net: curNet, startup: startup, t: Date.now() }; ownTry(); }
+function ownTry() {
+  const l = ownLeave; if (!l || !ws || ws.readyState !== 1) return;
+  if (l.net !== curNet || !ownCh.has(curNet, +curTG) || Date.now() - l.t > 120000) { ownLeave = null; return; }
+  if (!netUp && !LINKNET[curNet]) return;          // netstatus runs it again
+  tuneTo(HoldenOwn.idle(curNet), l.startup ? 'new' : 'auto'); ownLeave = l;
+}
 let tuneGate = '', netPendAt = 0, aimed = {};      // aimed = the node a tile or "Listen here" picked, while its network is still coming
 function netPending() { return !!netPendAt && Date.now() - netPendAt < 20000; }
 function grizAsk(net, tg, go, auto) {              // true = it has the tune now: go() comes later, or never
@@ -1962,13 +1987,14 @@ function handle(m) {
   if (m.ev === 'hello') {
     me = m;
     if (window.dmrCorbett) dmrCorbett.hello(m.approved ? m.corbett : null);
-    if (!m.approved) { DmrCalls.bye(); live.off(); setStatus('Not approved - open ' + location.origin + '/dmrptt to request access', 'bad'); return; }
+    if (!m.approved) { ownDrop(); DmrCalls.bye(); live.off(); setStatus('Not approved - open ' + location.origin + '/dmrptt to request access', 'bad'); return; }
     if (m.call === 'KJ7DTS') { applySink().then(() => ctx && applySink2()).catch(() => {}); deviceFor('mic').then(micRight).catch(() => {}); }       // only now is it known whose headset it is
     setStatus('Connected as ' + (m.call || '?'), 'ok');
     $('wtitle').textContent = 'HoldenRadio - ' + (m.call || '');
     curTG = m.tg; curNet = m.net || 'tgif'; netPendAt = 0; talkWait('tune', 0); if (!LINKNET[curNet]) talkWait('link', 0);     // a short drop doesn't mean the old node is unlinked
     netUp = m.net_up !== false;
     $('ptt').disabled = !!m.listen_only;
+    ownSet(m.own); ownBtn = ''; ownLeave = null;
     setHoldenCatalog(m.holden_tgs);      // the TGs the private master carries for this device (CONTRACT 8e)
     setPatches(m.patches, false);
     renderTGs();
@@ -1985,9 +2011,10 @@ function handle(m) {
       /* on an AllStar node: first hear (3 s at most) whether his node links others, so that switchNet can say he left this one */
       if (curNet === 'asl' && curTG && grizMine()) HoldenGriz.held(Number(curTG)).catch(function () {}).then(function () { if (curNet === 'asl' && curTG === m.tg && !netPending()) home(); });
       else home();
-    } else { startedHome = true; linkAutoMaybe(); }
+    } else { startedHome = true; if (ownStale() && ownCh.has(curNet, +curTG)) ownGo(true); linkAutoMaybe(); }
+    ownNew = false;
     /* hello is the first moment the account's network list is known (the tiles were drawn before connect) */
-    migrateShippedTiles(); paintNetChoices(); renderConsoleGrid();
+    migrateShippedTiles(); paintNetChoices(); if ($('cRows').children.length) fillConsoleEditor(); renderConsoleGrid();
     if (typeof m.monitor === 'boolean') $('kaAway').checked = m.monitor;
     kaHello(m.ka);                        // hd2.4: absent on an older gateway -> the Alerts tab stays hidden
     famHello(m);                          // wave 2: roster / radiostate / rc_inflight; no roster = an old gw
@@ -2026,7 +2053,7 @@ function handle(m) {
     if ((keyed || pttSource) && +m.tg !== +curTG) { txOff('ui'); toast('The channel changed - you are no longer transmitting'); }
     if (LINKNET[curNet] && netUp && +curTG > 0 && +m.tg !== +curTG) talkWait('link', 6000);     // also on the way to no node at all
     if (+m.tg !== +curTG) rxClear();
-    curTG = m.tg; if (tuneAsk.tg === +m.tg) talkWait('tune', 0); paintTg(); renderTGs(); renderPatch(); paintNetStatus();
+    curTG = m.tg; if (tuneAsk.tg === +m.tg || ownLeave) talkWait('tune', 0); ownLeave = null; paintTg(); renderTGs(); renderPatch(); paintNetStatus();
     try { updateSelectedConsoleModule(); } catch (e) {}
     /* Audio device choice is a static app setting, not per-TG - re-assert it on every
        tune so nothing (a stale sink, a driver hiccup) can quietly drift it back. */
@@ -2037,7 +2064,7 @@ function handle(m) {
     if (keyed || pttSource) { txOff('ui'); busyTone(); toast('Not sent: ' + (m.reason || 'the radio refused it')); }   // the gateway threw the over away
     setStatus(((curNet === 'el' || curNet === 'asl') ? 'Node ' : curNet === 'ysf' ? 'Reflector ' : 'TG ') + m.tg + ' refused: ' + (m.reason || ''), 'bad'); }
   else if (m.ev === 'neterror') {
-    netPendAt = 0; aimed = {};
+    netPendAt = 0; aimed = {}; ownBtn = '';
     setStatus(m.reason || (netLabel(m.net) + ' unavailable for your account'), 'bad');
     addChat('', m.reason || (netLabel(m.net) + " isn't set up for your account."), 0, true);
     /* ⚠ The switch was REFUSED, so gw.py never left curNet - but switchNet() had already dropped netUp and
@@ -2061,7 +2088,7 @@ function handle(m) {
        letting a keyup vanish silently into a bridge with no live master session. */
     netUp = m.net_up !== undefined ? !!m.net_up : (m.net === 'tgif');
     paintNetStatus();
-    paintNet(); paintTg(); renderTGs(); renderPatch(); applySink().catch(() => {}); linkAutoMaybe();
+    paintNet(); paintTg(); renderTGs(); renderPatch(); applySink().catch(() => {}); if (ownBtn === m.net && ownCh.has(m.net, +m.tg)) ownGo(false); ownBtn = ''; linkAutoMaybe();
   }
   else if (m.ev === 'patch') { setPatches(m.patches, true); renderPatch(); }
   else if (m.ev === 'holden_tgs') {
@@ -2075,7 +2102,7 @@ function handle(m) {
   else if (m.ev === 'smscleared') { onCleared(m); }
   else if (m.ev === 'netstatus') {
     if (!m.up && (keyed || pttSource)) { txOff('ui'); toast('Network dropped - you are no longer transmitting'); }   // on every network, as the phone app does
-    netUp = !!m.up; if (!netUp) talkWait('link', 0);
+    netUp = !!m.up; if (!netUp) talkWait('link', 0); else ownTry();
     paintNetStatus();
   }
   else if (m.ev === 'tot') { txOff('tot'); toast('Timeout - transmission stopped'); }
@@ -2174,6 +2201,7 @@ function setHoldenCatalog(list) {
   CATALOGS.holden = [['─ HOLDEN private ─', '#']].concat(rows.length
     ? rows.map(t => [String(TG_SHOW[t.tg] || t.name || ('TG ' + t.tg)).replace(/[^\x20-\x7e]/g, '').slice(0, 24) + ' · ' + (7000000 + t.tg), t.tg])
     : [['HOLDEN 1 · 7033611', 33611], ['HOLDEN PARROT · 7009990', 9990]]);   // server sent none: built-in fallback
+  ownCh.into(CATALOGS, 'holden');
   // PRESTON & KANE'S TG (was PRESTON'S TALK GROUP) is a default favourite for every account that carries it (Christian, 2026-10-23). Added ONCE
   // (flag), so un-starring it later sticks. Runs from the WS hello / holden_tgs handlers, i.e. after migrateFavs().
   if (rows.some(t => t.tg === 773786) && !LS.get('ptgfav_v1', false)) {
@@ -2238,7 +2266,7 @@ function renderPatch() {
 let tuneAsk = { tg: -1 };                // the last channel THIS app asked for: talking waits for the answer to that one (12-26)
 function send(o) {
   if (!ws || ws.readyState !== 1) return;
-  if (o.cmd === 'tune') {
+  if (o.cmd === 'tune') { ownLeave = null;
     if (keyed || pttSource) txOff('ui');           // the over ends BEFORE the channel changes, never after
     tuneAsk = { tg: +o.tg };
     if (+o.tg !== +curTG || netPending()) talkWait('tune', 12000);
@@ -2259,7 +2287,7 @@ function paintTg() {
   numEl.textContent = ((curNet === 'el' || curNet === 'asl') ? 'Node ' : curNet === 'ysf' ? 'Reflector ' : 'TG ') + curTG;
   /* Check the user's own talkgroups FIRST - if they named it, that is the name they expect
      to see on the big readout, even when the number also exists in the built-in catalog. */
-  const own = ((cfg.myTgs && cfg.myTgs[curNet]) || []).find(t => t.n === curTG);
+  const own = myTg(curNet, curTG);
   const hit = own || (CATALOGS[curNet] || []).find(r => r[1] === curTG);
   nameEl.textContent = own ? own.name : (hit ? hit[0] : (curNet === 'el' ? 'EchoLink node' : curNet === 'asl' ? 'AllStar node' : curNet === 'ysf' ? 'YSF reflector' : 'Unlisted talkgroup'));
   try { updateSelectedConsoleModule(); } catch (e) {}
@@ -2768,7 +2796,7 @@ function renderTgEditor() {
     box.innerHTML = '<div class="tgnote">None yet. This is only for talkgroups that are not ' +
       'already built in — to rename one that is, use Rename in the list below.</div>';
   } else {
-    mine.forEach((t, i) => box.appendChild(myTgRow(t, i, i === tgEditOpenRow)));
+    mine.forEach((t, i) => { if (!ownCh.marked(tgEditNet, t.n)) box.appendChild(myTgRow(t, i, i === tgEditOpenRow)); });
   }
   tgEditOpenRow = -1;          // one-shot: only the row we just created opens in edit mode
   renderBuiltinList();
@@ -2865,9 +2893,9 @@ function renderBuiltinList() {
   const showAll = $('tgShowAllBtn');
   if (showAll) showAll.disabled = !hid.length;
 
-  const entries = (CATALOGS[net] || []).filter(r => r[1] !== '#');
+  const entries = (CATALOGS[net] || []).filter(r => r[1] !== '#' && !ownCh.has(net, r[1]));
   /* Anything hidden that is no longer in the built-in list still needs a way back. */
-  hid.forEach(n => { if (!entries.some(r => r[1] === n)) entries.push(['(no longer in the built-in list)', n]); });
+  hid.forEach(n => { if (!ownCh.marked(net, n) && !entries.some(r => r[1] === n)) entries.push(['(no longer in the built-in list)', n]); });
 
   const rows = entries.filter(r =>
     !q || String(r[0]).toLowerCase().indexOf(q) >= 0 || String(r[1]).indexOf(q) >= 0);
@@ -2965,7 +2993,7 @@ $('tgAddBtn').onclick = () => {
   if (net === 'asl' && n > 9999999) { msg.innerHTML = '<span class="warn">AllStar node numbers are up to 7 digits.</span>'; return; }
   if (net === 'el' && n > 999999) { msg.innerHTML = '<span class="warn">EchoLink node numbers are 1 to 6 digits.</span>'; return; }
   if (!name) { msg.innerHTML = '<span class="warn">Give it a name so you can find it in the list.</span>'; return; }
-  if ((cfg.myTgs[net] || []).some(t => t.n === n)) {
+  if (ownCh.has(net, n) || (cfg.myTgs[net] || []).some(t => t.n === n && !ownCh.hidden(net, n))) {
     msg.innerHTML = '<span class="warn">TG ' + n + ' is already in your ' + NETLABEL[net] + ' list.</span>'; return;
   }
   const builtin = tgBuiltinName(net, n);
@@ -3230,7 +3258,7 @@ function showAbout() {
 
 async function doSignOff() {
   if (keyed) txOff('ui');
-  wantConnect = false; DmrCalls.bye(); live.off();
+  wantConnect = false; DmrCalls.bye(); live.off(); ownDrop(); ownNew = true;
   try { if (ws) ws.close(); } catch (e) {}
   if (window.HoldenGriz) HoldenGriz.close();
   if (window.dmrCorbett) dmrCorbett.off();
@@ -3339,7 +3367,7 @@ function switchNet(net) {
     if (keyed || pttSource) txOff('ui');   // never carry a live key across a bridge swap
     /* his node links others: say he left this one, or Unlink and the time limit would spare it (as the phone app does) */
     if (curNet === 'asl' && curTG && !netPending() && window.HoldenGriz && HoldenGriz.holding && HoldenGriz.holding()) gateTune(0);
-    netPendAt = Date.now();
+    netPendAt = Date.now(); ownBtn = net; ownLeave = null;
     netUp = false;
     setStatus(netLabel(net) + ' connecting...', 'warn');
   }
@@ -3387,7 +3415,7 @@ function saveFavs() { LS.set('dmrfavs2', favs); }
 function renderTGs() {
   const net = curNet;
   const builtin = (CATALOGS[net] || CATALOGS.tgif || []);
-  const mine = (cfg.myTgs && cfg.myTgs[net]) || [];
+  const mine = ((cfg.myTgs && cfg.myTgs[net]) || []).filter(t => !ownCh.marked(net, t.n));
   const hidden = (cfg.tgHidden && cfg.tgHidden[net]) || [];
 
   const names = (cfg.tgNames && cfg.tgNames[net]) || {};
@@ -3399,6 +3427,7 @@ function renderTGs() {
   let body = [];
   builtin.forEach(r => {
     if (r[1] === '#') { body.push(r); return; }
+    if (ownCh.has(net, r[1])) { body.push(r); return; }          // his own: never renamed or hidden here
     if (hidden.indexOf(r[1]) >= 0) return;
     body.push([names[r[1]] || r[0], r[1]]);
   });
@@ -3410,13 +3439,15 @@ function renderTGs() {
   /* FAVOURITES pinned at the top, pulled from whatever is already in the list so a favourite
      always shows its current (possibly renamed) label and never duplicates a stale one. */
   let list = [];
+  const top = ownCh.rows(net).length ? body.slice(0, ownCh.rows(net).length + 1) : [];       // MINE stays first, above the favourites
   const netFavs = favsFor(net);
   const favRows = body.filter(r => r[1] !== '#' && netFavs.indexOf(r[1]) >= 0);
+  top.forEach(r => list.push(r));
   if (favRows.length) {
     list.push(['─ FAVORITES ─', '#']);
     favRows.forEach(r => list.push(r));
   }
-  body.forEach(r => list.push(r));
+  body.slice(top.length).forEach(r => list.push(r));
 
   TGS = list;
   const q = ($('tgsearch').value || '').trim().toLowerCase();
@@ -3479,9 +3510,10 @@ function renderTGs() {
       d.onclick = function () { selectConsoleChannel(xnet, t); };
     } else {
       d.className = 'it' + (t === curTG ? ' on' : '');
-      d.innerHTML = (netFavs.indexOf(t) >= 0 ? '★ ' : '') + esc(n) + '<span class="n">' + t + '</span>';
+      d.textContent = (netFavs.indexOf(t) >= 0 ? '★ ' : '') + n; { const s = document.createElement('span'); s.className = 'n'; s.textContent = t; d.appendChild(s); }
+      const isOwn = ownCh.has(net, t);
       if (/often offline/.test(n)) d.style.opacity = '.55';   // hd2.16: a link node that was offline when checked, greyed
-      d.title = isMine
+      d.title = isOwn ? 'Click to tune - right-click to favourite' : isMine
         ? 'Click to tune - right-click to favourite (added by you; edit or remove in Settings > Talkgroups)'
         : 'Click to tune - right-click to favourite - shift+right-click to hide (or Settings > Talkgroups)';
       d.onclick = function () { tuneTo(t); };
@@ -3490,7 +3522,7 @@ function renderTGs() {
         /* shift+right-click hides a BUILT-IN entry (never one of the user's own - those are
            removed from Settings, so a stray shift-click can't silently delete their work). */
         if (e.shiftKey && !isMine) {
-          if (hidden.indexOf(t) < 0) { cfg.tgHidden[net].push(t); saveCfg(); renderTGs(); }
+          if (!isOwn && hidden.indexOf(t) < 0) { cfg.tgHidden[net].push(t); saveCfg(); renderTGs(); }
           return;
         }
         const f = favsFor(net);            // favourite it on THIS network only
@@ -3611,10 +3643,10 @@ function aslDialRow(l, q) {
 }
 function tuneTo(tg, how, said) {         // how: 'sure' = he was asked, 'auto' = the app itself. said = the chat line for it. true = the link hub is asked first
   if (!isFinite(tg)) return;
-  if (how !== 'sure' && grizAsk(curNet, tg, function () { if (curNet === 'asl') tuneTo(tg, 'sure', said); }, how === 'auto')) return true;
+  if (how !== 'sure' && grizAsk(curNet, tg, function () { if (curNet === 'asl') tuneTo(tg, 'sure', said); }, how === 'auto' || how === 'new')) return true;
   if (said) addChat('', said, 0, true);
   if (+tg === 0 && LINKNET[curNet]) { linkAuto = curNet; aslOn = 0; try { localStorage.removeItem('hdmr_last_' + curNet); } catch (e) {} }   // hd2.15: Unlink means stay unlinked
-  send({ cmd: 'tune', tg: tg });
+  send(Object.assign({ cmd: 'tune', tg: tg }, how === 'new' ? { startup: true } : {}));      // new = the start of the app: the server applies it only when no other device of his is on the channel
   setStatus((curNet === 'el' || curNet === 'asl') ? (tg ? 'Connecting to node ' + tg + '...' : 'Disconnecting...')
     : curNet === 'ysf' ? (tg ? 'Linking reflector ' + tg + '...' : 'Unlinking...') : 'Tuning to ' + tg + '...', 'warn');
 }
@@ -5130,9 +5162,9 @@ function handleChatCommand(raw) {
       return true;
     case 'c': {
       const known = (CATALOGS[p.net] || []).filter(r => r[1] !== '#').find(r => r[1] === p.tg);
-      const mine = ((cfg.myTgs && cfg.myTgs[p.net]) || []).find(t => t.n === p.tg);
+      const mine = ((cfg.myTgs && cfg.myTgs[p.net]) || []).find(t => t.n === p.tg && !ownCh.marked(p.net, p.tg));
       const custom = (cfg.tgNames && cfg.tgNames[p.net] && cfg.tgNames[p.net][p.tg]);
-      const label = custom || (mine && mine.name) || (known && known[0]) || null;
+      const label = ownCh.name(p.net, p.tg) || (!ownCh.marked(p.net, p.tg) && custom) || (mine && mine.name) || (known && known[0]) || null;
       const switching = p.net !== curNet;
       if (switching ? selectConsoleChannel(p.net, p.tg) : tuneTo(p.tg)) { say(keyed ? 'Let go of PTT before changing channel.' : 'Going to ' + netLabel(p.net) + ' ' + p.tg + '. If your node is linking others, the app asks first.'); return true; }
       say('Tuned ' + netLabel(p.net) + ' ' + p.tg + (label ? ' (' + label + ')' : ' - not in your list') +
@@ -5492,7 +5524,7 @@ buildCallList();
 
 onAuthStateChanged(auth, async (u) => {
   if (!u) {
-    DmrCalls.bye(); live.off(); setStatus('Not signed on', 'off');
+    ownDrop(); ownNew = true; DmrCalls.bye(); live.off(); setStatus('Not signed on', 'off');
     $('signinScrim').classList.add('on');
     buildCallList();
     $('signinMsg').textContent = "You'll only be asked once on this computer.";
@@ -5611,19 +5643,20 @@ function buildConsoleEditor() {
 function fillConsoleEditor() {
   if ($('cRows').children.length !== editorRows()) { buildConsoleEditor(); return; }
   for (let i = 0; $('cDel' + i); i++) $('cDel' + i).style.visibility = i < cfg.consoleChannels.length ? '' : 'hidden';
-  cfg.consoleChannels.forEach((c, i) => { $('cLabel' + i).value = c.label; $('cNet' + i).value = c.net; $('cTg' + i).value = c.tg; });
+  cfg.consoleChannels.forEach((c, i) => { $('cLabel' + i).value = tileName(c); $('cNet' + i).value = c.net; $('cTg' + i).value = c.tg; $('cRows').children[i].style.display = ownCh.hidden(c.net, +c.tg) ? 'none' : ''; });
   paintNetChoices();
 }
 function tilesChanged() { saveCfg(); buildConsoleEditor(); renderConsoleGrid(); }
 /* a channel onto a box: box i, or a new one */
 function putTile(i, c) {
   if (i < 0 && cfg.consoleChannels.length >= MAXTILES) { toast('All 12 boxes are used'); return; }
-  c = { label: String(c.label).replace(/\s*⭐\s*/g, ' ').split(' · ')[0].trim().slice(0, 16) || 'CHANNEL', net: c.net, tg: +c.tg };
+  c = { label: String(ownCh.has(c.net, +c.tg) ? 'TG ' + c.tg : c.label).replace(/\s*⭐\s*/g, ' ').split(' · ')[0].trim().slice(0, 16) || 'CHANNEL', net: c.net, tg: +c.tg };
   if (i < 0) cfg.consoleChannels.push(c); else cfg.consoleChannels[i] = c;
   tilesChanged();
 }
 function chanName(net, tg) {
-  const own = ((cfg.myTgs && cfg.myTgs[net]) || []).find(t => t.n === tg), re = cfg.tgNames && cfg.tgNames[net] && cfg.tgNames[net][tg], hit = (CATALOGS[net] || []).find(r => r[1] === tg);
+  if (ownCh.has(net, tg)) return ownCh.name(net, tg);
+  const own = myTg(net, tg), re = !ownCh.marked(net, tg) && cfg.tgNames && cfg.tgNames[net] && cfg.tgNames[net][tg], hit = (CATALOGS[net] || []).find(r => r[1] === tg);
   return String(own ? own.name : re || (hit ? hit[0] : (LINKNET[net] ? (net === 'ysf' ? 'Reflector ' : 'Node ') : 'TG ') + tg)).replace(/\s*⭐\s*/g, ' ').split(' · ')[0].trim();
 }
 
@@ -5635,7 +5668,7 @@ function selectConsoleChannel(net, tg, how) {
   if (curNet === net && +curTG === +tg && netUp && !switching() && !netPending() && !tuneGate) return;      // already there (while the link hub is asked, his newest click must still count)
   if (how !== 'sure' && grizAsk(net, tg, function () { selectConsoleChannel(net, tg, 'sure'); })) return true;   // asked before he leaves the other network
   if (keyed || pttSource) txOff('ui');
-  if (curNet !== net) { switchNet(net); if (tg && LINKNET[net]) aimed = { net: net, t: Date.now() }; }
+  if (curNet !== net) { switchNet(net); ownBtn = ''; if (tg && LINKNET[net]) aimed = { net: net, t: Date.now() }; }
   send({ cmd: 'tune', tg: tg });
 }
 
@@ -5934,6 +5967,7 @@ function renderConsoleGrid() {
   grid.innerHTML = '';
   if (con2()) { renderTiles(grid); return; }
   cfg.consoleChannels.slice(0, 4).forEach((chan, idx) => {         // the classic look has room for four
+    if (ownCh.hidden(chan.net, +chan.tg)) return;
     const card = document.createElement('div');
     card.className = 'sunken';
     /* ⚠ The id used to be 'mod-<net>-<tg>' with no slot index, so two tiles pointed at the
@@ -5956,7 +5990,7 @@ function renderConsoleGrid() {
     const bst = 'flex:1;min-width:0;padding:1px 3px;font-size:9px;min-height:16px;line-height:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
     card.innerHTML = `
       <div style="font-weight:bold;font-size:9px;color:#a0a0a0;display:flex;justify-content:space-between;align-items:center">
-        <span>${esc(chan.label)}</span>
+        <span class="mod-name"></span>
         <span class="rx-led" style="width:7px;height:7px;border-radius:50%;background:#303030;border:1px solid #1a1a1a;display:inline-block"></span>
       </div>
       <div class="mod-call" style="font-size:9px;color:var(--green-lt);font-family:Consolas,monospace;min-height:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${ok ? '-' : 'NOT SET UP'}</div>
@@ -5965,6 +5999,7 @@ function renderConsoleGrid() {
         <button class="ptt-btn" ${ok ? '' : 'disabled'} onmousedown="consolePttOn('${chan.net}', ${chan.tg}, event)" onmouseup="consolePttOff()" onmouseleave="consolePttOff()" style="${bst};font-weight:bold">PTT</button>
       </div>
     `;
+    card.querySelector('.mod-name').textContent = tileName(chan);
     grid.appendChild(card);
   });
   updateSelectedConsoleModule();
@@ -5980,7 +6015,8 @@ function saveConsoleChannels() {
     const tg = tileTg(net, ok ? parseInt(raw, 10) : raw ? old.tg : LINKNET[net] ? 0 : 4000);
     /* a name we made up follows the channel; his own stays */
     if (!name || (old && (old.net !== net || +old.tg !== tg) && name === chanName(old.net, +old.tg).slice(0, 16))) name = chanName(net, tg).slice(0, 16);
-    cfg.consoleChannels[i] = { label: name, net: net, tg: tg };
+    cfg.consoleChannels[i] = { label: ownCh.has(net, tg) ? 'TG ' + tg : name, net: net, tg: tg };
+    if (ownCh.has(net, tg)) name = ownCh.name(net, tg);
     if ($('cLabel' + i).value !== name) $('cLabel' + i).value = name;
     if (ok && String(tg) !== raw) box.value = tg;
   }
@@ -6005,7 +6041,7 @@ function noteHeard(net, tg, who, name) {
 }
 /* the call record (calls.js). Replay uses the volume and speakers of live sound. */
 DmrCalls.init({
-  chan: (net, tg) => { const b = cfg.consoleChannels.find(c => c.net === net && +c.tg === tg); return b ? b.label : chanName(net, tg).replace(/ *\([^)]*\)$/, ''); }, has: (net, tg) => hasNet(net) && (net !== 'holden' || tg === 33611 || (me.holden_tgs || []).some(t => t && +t.tg === tg)),
+  chan: (net, tg) => { const b = cfg.consoleChannels.find(c => c.net === net && +c.tg === tg); return b ? tileName(b) : chanName(net, tg).replace(/ *\([^)]*\)$/, ''); }, has: (net, tg) => hasNet(net) && (net !== 'holden' || tg === 33611 || (me.holden_tgs || []).some(t => t && +t.tg === tg)),
   token: f => auth.currentUser ? auth.currentUser.getIdToken(f) : null, toast: toast,
   ctx: async () => { const c = await ensureCtx(); if (c.state === 'suspended') { playBuf.length = 0; rp = 0; rxPriming = true; await c.resume(); } return c; }, out: () => outGain,       // old live sound that waited for his first click must not come out over the replay
   loud: () => !!ctx && ctx.state === 'running' && +$('volume').value > 0 && (cfg.out1On !== false || (cfg.out2On === true && spk2Ok)),      // does this PC really play it?
@@ -6042,13 +6078,13 @@ function tileCan(net, tg) {
 }
 function renderTiles(grid) {
   cfg.consoleChannels.forEach((c, i) => {
-    if (Array.isArray(me.nets) && !hasNet(c.net)) return;          // a network he doesn't have isn't drawn (Settings still lists the box)
+    if ((Array.isArray(me.nets) && !hasNet(c.net)) || ownCh.hidden(c.net, +c.tg)) return;          // a network he doesn't have isn't drawn (Settings still lists the box)
     const t = document.createElement('div'); t.className = 'tile'; t.id = 'mod-slot-' + i; t.dataset.net = c.net; t.dataset.tg = String(c.tg); t.dataset.i = i;
     t.innerHTML = '<button type="button" class="ptt-btn" tabindex="-1"></button><button type="button" class="select-btn"><b></b><span class="mod-call"></span><span class="mod-say"></span></button><i class="rx-led"></i><button type="button" class="more" aria-haspopup="true">&#9662;</button>';
-    t.querySelector('b').textContent = c.label;
+    t.querySelector('b').textContent = tileName(c);
     const key = t.querySelector('.ptt-btn'); key.onmousedown = e => { e.preventDefault(); consolePttOn(c.net, c.tg, e); }; key.onmouseup = key.onmouseleave = consolePttOff;
     t.querySelector('.select-btn').onclick = function () { this.blur(); if (c.net !== curNet || +c.tg !== +curTG) tileMoved = Date.now(); selectConsoleChannel(c.net, c.tg); };
-    const more = t.querySelector('.more'); more.setAttribute('aria-label', 'Change the box ' + c.label); more.onclick = e => { e.stopPropagation(); tileMenu(more, i); };
+    const more = t.querySelector('.more'); more.setAttribute('aria-label', 'Change the box ' + tileName(c)); more.onclick = e => { e.stopPropagation(); tileMenu(more, i); };
     t.oncontextmenu = e => { e.preventDefault(); tileMenu(more, i); };
     grid.appendChild(t);
   });
@@ -6099,8 +6135,8 @@ function tileMenu(at, i) {
   if (+curTG && !has(curNet, curTG) && !(curTG === 4000 && !LINKNET[curNet])) { const n = curNet, g = +curTG; item((i < 0 ? 'Add ' : 'Put here: ') + chanName(n, g), () => putTile(i, { label: chanName(n, g), net: n, tg: g }), 'on now'); sep(); }
   if (i < 0) {
     let k = 0; ['holden', 'tgif', 'pnw', 'bm', 'bctrbo', 'asl', 'el', 'ysf'].forEach(n => { if (!hasNet(n)) return;
-      const l = ((favs && favs[n]) || []).concat(((cfg.myTgs && cfg.myTgs[n]) || []).map(t => t.n)); if (n === 'holden') l.unshift(33611); if (n === 'tgif') l.unshift(33611);
-      l.filter((g, j) => +g && +g !== 4000 && l.indexOf(g) === j && !has(n, g)).forEach(g => { if (k++ < 14) item(chanName(n, +g), () => putTile(-1, { label: chanName(n, +g), net: n, tg: +g }), netLabel(n)); }); });
+      const l = ownCh.rows(n).map(r => r[1]).concat((favs && favs[n]) || [], ((cfg.myTgs && cfg.myTgs[n]) || []).map(t => t.n)); if (n === 'holden') l.unshift(33611); if (n === 'tgif') l.unshift(33611);
+      l.filter((g, j) => +g && +g !== 4000 && l.indexOf(g) === j && !has(n, g) && !ownCh.hidden(n, +g)).forEach(g => { if (k++ < 14) item(chanName(n, +g), () => putTile(-1, { label: chanName(n, +g), net: n, tg: +g }), netLabel(n)); }); });
     if (k) sep();
   } else {
     const seen = [].map.call($('consoleGrid').querySelectorAll('.tile[data-net]'), t => +t.dataset.i), k = seen.indexOf(i), move = j => { const c = cfg.consoleChannels; c.splice(j, 0, c.splice(i, 1)[0]); tilesChanged(); };

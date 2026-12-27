@@ -966,7 +966,7 @@ function iosShort(screenH,innerW,innerH,insetTop){ var gap=screenH-innerH; retur
     <p class="note">Leave it on to monitor all day; stop it to go quiet at night.</p>
     <button class="b" type="button" style="width:100%" onclick="signOutNow()">Sign out</button>
   </div>
-  <p class="build">HoldenRadio &middot; build hd2.37 &middot; 2026-12-26</p>
+  <p class="build">HoldenRadio &middot; build hd2.38 &middot; 2026-12-26</p>
 </section>
 
 <section id="tab-help" class="pane" aria-labelledby="h-help" hidden>
@@ -1051,7 +1051,7 @@ function iosShort(screenH,innerW,innerH,insetTop){ var gap=screenH-innerH; retur
     <a class="rowbtn" href="update.html"><span>How to update the app</span><span class="mut" aria-hidden="true">&rarr;</span></a></div>
   <button type="button" class="b" style="width:100%;margin-bottom:12px" onclick="openTour()">Show me the tour again</button>
   <a class="rowbtn" href="/dmr/guide/"><span>Full user guide</span><span class="mut" aria-hidden="true">&rarr;</span></a>
-  <p class="build">HoldenRadio &middot; build hd2.37 &middot; 2026-12-26</p>
+  <p class="build">HoldenRadio &middot; build hd2.38 &middot; 2026-12-26</p>
 </section>
 <div id="log" style="display:none"></div>
 </div>
@@ -1131,13 +1131,14 @@ function iosShort(screenH,innerW,innerH,insetTop){ var gap=screenH-innerH; retur
    The web app keeps the browser's own yes/no box. onYes runs only on a yes; a no sends nothing. */
 function askConfirm(msg, okLabel, onYes, opts){ var t=String(msg).split(String.fromCharCode(10)).join(' ').replace(/ +/g,' '); if(window.confirm(t)){ onYes(); } return true; }</script>
 <script src="holdencmd.js?v=hd2.15.6"></script>
-<script src="find.js?v=hd2.37"></script>   <!-- hd2.24: names, merging and ranking for the Find screen -->
-<script src="asldir.js?v=hd2.37"></script>   <!-- hd2.21: AllStar node search + "linked to" (shared with the PC app) -->
-<script src="aslactive.js?v=hd2.37"></script>   <!-- hd2.31: Active now, inside Find: AllStar nodes on the air right now -->
+<script src="find.js?v=hd2.38"></script>   <!-- hd2.24: names, merging and ranking for the Find screen -->
+<script src="asldir.js?v=hd2.38"></script>   <!-- hd2.21: AllStar node search + "linked to" (shared with the PC app) -->
+<script src="aslactive.js?v=hd2.38"></script>   <!-- hd2.31: Active now, inside Find: AllStar nodes on the air right now -->
 <script src="neardata.js?v=hd2.26"></script>   <!-- hd2.26: Near me: the repeater list (public AllStarLink facts only) -->
 <script src="nearme.js?v=hd2.29"></script>   <!-- hd2.26: Near me, inside Find: closest AllStar repeaters and how to dial them -->
-<script src="grizlink.js?v=hd2.37"></script>   <!-- hd2.31: Link repeaters, inside Find: Grizzly + Corbett and the link hub (KJ7DTS and KK7ION only) -->
-<script src="corbett.js?v=hd2.37"></script>   <!-- hd2.36: the Corbett link switch (shared with the PC app): only for accounts the server sends it to -->
+<script src="grizlink.js?v=hd2.38"></script>   <!-- hd2.31: Link repeaters, inside Find: Grizzly + Corbett and the link hub (KJ7DTS and KK7ION only) -->
+<script src="ownch.js?v=hd2.38"></script>   <!-- hd2.38: own channels (shared with the PC app): only for an account the server sends them to -->
+<script src="corbett.js?v=hd2.38"></script>   <!-- hd2.36: the Corbett link switch (shared with the PC app): only for accounts the server sends it to -->
 <script src="faceid.js?v=fid1"></script>   <!-- faceid 12-14: Face ID lock on KJ7DTS (gw decides; this only shows the lock screen) -->   <!-- hd2.6: the desktop's chat parser + family layer, copied word for word (test/holdencmd_parity.mjs) -->
 <script>
 const FBCFG={apiKey:"AIzaSyArDL_Cd-xDlmA_92xiaDKXXrSLHPbFUNU",authDomain:"holden-portal.firebaseapp.com",projectId:"holden-portal",storageBucket:"holden-portal.firebasestorage.app",messagingSenderId:"659387054117",appId:"1:659387054117:web:cf420bfd3a348e5aa6a7cc"};
@@ -1287,6 +1288,22 @@ const CATALOGS={asl:[
 ["HOLDEN 1 · 7033611",33611],["HOLDEN PARROT · 7009990",9990]
 ]};
 let curNet='tgif',TGS=CATALOGS.tgif,myNets=['tgif'];
+/* hd2.38 own channels: hello.own, checked and kept in memory by ownch.js. No own field = everything below does nothing.
+   The app never goes to one by itself (a tune can send a short burst on the air). A new start (the app opened, Stop and Resume, or 5 minutes
+   without the server) that finds the server on one, or a network button that lands on one, goes to where the server leaves that network
+   when nobody uses it. The server turns that down while another device of his is on the channel. A short dropout goes back to it, like to any channel. */
+const ownCh=window.HoldenOwn?HoldenOwn.make({getItem:function(k){return localStorage.getItem(k);},setItem:function(k,v){localStorage.setItem(k,v);}}):{set:function(){return false;},has:function(){return false;},marked:function(){return false;},hidden:function(){return false;},name:function(){return '';},all:function(){return [];},into:function(){},show:function(n,l){return l;},keep:function(n,l){return l;}};
+let ownNew=true,ownLeave=null;   // ownNew: no hello yet since the app opened or was stopped. ownLeave: on its way off such a channel
+function ownSet(raw){ var ch=ownCh.set(raw,myNets,CATALOGS); ownCh.into(CATALOGS); return ch; }
+function ownDrop(){ if(!ownSet(null))return; TGS=CATALOGS[curNet]||[]; loadFavs(); try{ closeFind(true); closePicker(true); buildFavs(); filterTGs(); showChannel(); paintStar(); talkPaint(); }catch(e){} }   // signed out, or somebody else: the names go
+function ownStale(){ return ownNew||Date.now()-lostAt>=300000; }
+function ownGo(startup){ ownLeave={net:curNet,startup:startup,t:Date.now()}; ownTry(); }
+function ownTap(net){ if(!netPend||netPend.net!==net||(chanGoS&&chanGoS.net===net))return;   // the answer to a network button on THIS device, with no channel picked
+  var ask=tuneAsk; setTimeout(function(){ if(tuneAsk===ask&&curNet===net&&ownCh.has(curNet,curTG))ownGo(false); },0); }
+function ownTry(){ var l=ownLeave; if(!l||!(ws&&ws.readyState===1))return;
+  if(l.net!==curNet||!ownCh.has(curNet,curTG)||Date.now()-l.t>120000){ ownLeave=null; return; }
+  if(!netUp&&!LINKNET[curNet])return;   // netstatus runs it again
+  doTune(HoldenOwn.idle(curNet),l.startup,'auto'); startTuneAt=Date.now(); ownLeave=l; }
 let elDirOn=false,elDirT=null,elDirQ='';   // hd2.16: gw's EchoLink callsign search (hello.eldir)
 const ANDROID_TONE_DELAY_MS=230;   // hd2.8.3: Android plays the permit tone (190 ms) BEFORE the mic opens, then waits this long (see startPress)
 let preToned=0;                    // pressId whose permit tone startPress already played (Android)
@@ -1352,6 +1369,7 @@ function setHoldenCatalog(list){
       if(Array.isArray(cl)&&cl.indexOf(773788)<0){cl.push(773788);localStorage.setItem('dmrptt_favs_holden',JSON.stringify(cl));}
       localStorage.setItem('dmrptt_cmfav_v1','1');}}catch(e){}
   }
+  ownCh.into(CATALOGS,'holden');
   if(curNet==='holden'){TGS=CATALOGS.holden;loadFavs();}
   talkPaint();   // hd2.18: quick-button labels follow the server's HOLDEN names
 }
@@ -1375,7 +1393,8 @@ function renderPatch(){
   document.body.classList.toggle('patched',el.style.display!=='none');   // hd2.18: the phone hides the next-net strip meanwhile
 }
 function netVisible(n){return n==='tgif'||n==='bm'||myNets.includes(n);}   // tgif/bm always shown (bm may be locked); pnw/bctrbo only when the account has them
-function loadFavs(){let k='dmrptt_favs_'+curNet,def=NET_DEFAULT_FAVS[curNet]||[33611,9990],raw=localStorage.getItem(k)||(curNet==='tgif'?localStorage.getItem('dmrptt_favs'):null);favs=raw?JSON.parse(raw):def;}
+function loadFavs(){let k='dmrptt_favs_'+curNet,def=NET_DEFAULT_FAVS[curNet]||[33611,9990],raw=localStorage.getItem(k)||(curNet==='tgif'?localStorage.getItem('dmrptt_favs'):null);favs=ownCh.show(curNet,raw?JSON.parse(raw):def);}
+function favStore(net,l){var k='dmrptt_favs_'+net,old=null;try{old=JSON.parse(localStorage.getItem(k)||'null');}catch(e){} localStorage.setItem(k,JSON.stringify(ownCh.keep(net,l,old)));}
 let favs=[];loadFavs();
 const $=id=>document.getElementById(id);
 function log(s){$('log').textContent=(s+'\n'+$('log').textContent).slice(0,1200);}
@@ -1402,7 +1421,8 @@ function rxShow(txt){ var was=rxLive; rxLive=true; if(!was||txt!==rxShow._t){ rx
   clearTimeout(rxTimer); rxTimer=setTimeout(()=>{ rxLive=false; rxShow._t=null; curTalker=null; curTalkerObj=null; paintRx(); renderPtt(); rogerBeep(); },1400); }
 
 firebase.auth().onAuthStateChanged(async function(u){
-  if(!u){ $('signin').style.display=''; $('request').style.display='none'; $('app').style.display='none'; $('connect').style.display='none'; $('me').textContent='not signed in'; setStatus('bad','Signed out'); heardOwner(''); return; }
+  if(!u){ $('signin').style.display=''; $('request').style.display='none'; $('app').style.display='none'; $('connect').style.display='none'; $('me').textContent='not signed in'; setStatus('bad','Signed out'); heardOwner(''); ownDrop(); return; }
+  if(user&&user.uid!==u.uid)ownDrop();
   user=u; heardOwner(u.uid); $('signin').style.display='none';
   try{ idToken=await u.getIdToken(); }catch(e){ log('token '+e); }
   $('me').textContent=u.email;
@@ -1538,15 +1558,15 @@ async function connect(){
       if(m.ev==='locked'){ fidLocked=true; txOff(); $('ptt').disabled=true; HoldenFaceID.onLocked(fidTok, fidUnlocked, m); return; }   // faceid
       if(m.ev==='dialauth'){ HoldenFaceID.onDialAuth(fidTok, m.pending); return; }   // faceid: Radio held a call made from this app
       if(m.ev==='corbett'||m.ev==='corbettack'){ if(ws===sock)corb.frame(m); return; }   // hd2.36
-      if(m.ev==='hello'){ netAnswer(); if(m.approved===false){ showRequest(m); } else { myCall=m.call; myDmrid=m.dmrid; myListen=m.listen_only===true; document.body.classList.toggle('lisonly',myListen); $('lisnote').hidden=!myListen; linkPc(); $('me').textContent=m.name+' · '+m.call; $('ptt').disabled=false; if(m.admin)$('adminlink').style.display=''; $('fidpair').style.display=HoldenFaceID.session()?'':'none'; if(m.monitor!==undefined)$('monitorchk').checked=m.monitor; if(m.nets)myNets=m.nets; elDirOn=!!m.eldir; canPage=!!m.can_page; pageTg=m.page_tg||33611; pageTargets=m.page_targets||[]; buildPageBtns(); setHoldenCatalog(m.holden_tgs); setPatches(m.patches,false); applyNet(m.net||'tgif', m.tg); setBridge(m.net_up!==false); chanGoCut(); pushRefresh(); updateSelfcare(); runPendingListen(); renderChrome(); maybeTour(); kaHello(m.ka); corb.hello(m.corbett); if(HCF){ HoldenCmd.setMe(m); HCF.famHello(m); } } }   /* hd2.6: roster / radiostate / rc_inflight (no roster = an old gw: no panel) */
+      if(m.ev==='hello'){ netAnswer(); if(m.approved===false){ ownDrop(); showRequest(m); } else { myCall=m.call; myDmrid=m.dmrid; myListen=m.listen_only===true; document.body.classList.toggle('lisonly',myListen); $('lisnote').hidden=!myListen; linkPc(); $('me').textContent=m.name+' · '+m.call; $('ptt').disabled=false; if(m.admin)$('adminlink').style.display=''; $('fidpair').style.display=HoldenFaceID.session()?'':'none'; if(m.monitor!==undefined)$('monitorchk').checked=m.monitor; if(m.nets)myNets=m.nets; ownSet(m.own); elDirOn=!!m.eldir; canPage=!!m.can_page; pageTg=m.page_tg||33611; pageTargets=m.page_targets||[]; buildPageBtns(); setHoldenCatalog(m.holden_tgs); setPatches(m.patches,false); applyNet(m.net||'tgif', m.tg); setBridge(m.net_up!==false); chanGoCut(); ownLeave=null; if(ownStale()&&ownCh.has(curNet,curTG)&&!pendingListen&&!chanGoS)ownGo(true); ownNew=false; pushRefresh(); updateSelfcare(); runPendingListen(); renderChrome(); maybeTour(); kaHello(m.ka); corb.hello(m.corbett); if(HCF){ HoldenCmd.setMe(m); HCF.famHello(m); } } }   /* hd2.6: roster / radiostate / rc_inflight (no roster = an old gw: no panel) */
       else if(m.ev==='monitor'){ $('monitorchk').checked=m.on; }
       else if(m.ev==='talker'&&m.who&&!holdenCross(m)){curTalkerObj=m;heardAdd(m);let d=m.who+(m.name?(' · '+m.name):'')+(m.qth?(' · '+m.qth):'');curTalker=d;lastHeard=d;showLast(d);rxShow('● RX  '+d);}
       else if(m.ev==='nets'){ netsGot(m); }
       else if(m.ev==='scan'){ scanAck(m); }
       else if(m.ev==='tuned'){ if((ptt||micWait)&&Number(m.tg)!==Number(curTG)&&!(tuneAsk.tg===Number(m.tg)&&Date.now()-tuneAsk.t<15000)){ log('channel changed while keyed - unkey'); txOff(); toast('Another device changed the channel. You are no longer talking.',5000); }
-        var prevTG=curTG;curTG=m.tg;recentNote(curNet,m.tg);refreshTGUI();paintLink();if(pendingListen&&curNet===pendingListen.net&&Number(m.tg)===pendingListen.bm)finishListen(); else if(curNet==='bm'&&prevTG!=null&&Number(prevTG)!==Number(m.tg))bmTuneHint(m.tg);}
-      else if(m.ev==='net'){ if(m.net!==curNet&&(ptt||micWait)){ log('network changed while keyed - unkey'); txOff(); } netAnswer(m.net); applyNet(m.net,m.tg,m.net_up); runPendingListen(); kaGoRun(); chanGoRun(); }   // hd2 r2: the gateway already force-unkeyed this device on the switch; this only stops the client showing TALKING into nothing
-      else if(m.ev==='netstatus'){ setBridge(m.up); }
+        ownLeave=null; var prevTG=curTG;curTG=m.tg;recentNote(curNet,m.tg);refreshTGUI();paintLink();if(pendingListen&&curNet===pendingListen.net&&Number(m.tg)===pendingListen.bm)finishListen(); else if(curNet==='bm'&&prevTG!=null&&Number(prevTG)!==Number(m.tg))bmTuneHint(m.tg);}
+      else if(m.ev==='net'){ if(m.net!==curNet&&(ptt||micWait)){ log('network changed while keyed - unkey'); txOff(); } ownTap(m.net); netAnswer(m.net); applyNet(m.net,m.tg,m.net_up); runPendingListen(); kaGoRun(); chanGoRun(); }   // hd2 r2: the gateway already force-unkeyed this device on the switch; this only stops the client showing TALKING into nothing
+      else if(m.ev==='netstatus'){ setBridge(m.up); if(m.up)ownTry(); }
       else if(m.ev==='patch'){ setPatches(m.patches,true); renderPatch(); }
       else if(m.ev==='holden_tgs'){ setHoldenCatalog(m.holden_tgs); if(curNet==='holden')refreshTGUI(); }
       else if(m.ev==='neterror'){ netAnswer(m.net); if(chanGoS&&(!m.net||m.net===chanGoS.net)){ chanGoS=null; clearTimeout(chanGoTO); } if(!m.net||m.net==='bm')showBmLocked(); else toast(m.reason||netLabel(m.net)+" isn't set up for your account.",5000); updateNetToggle(); renderPtt(); if(pendingListen){pendingListen.blocked=true;renderListenBanner();} }
@@ -1673,6 +1693,7 @@ function netAnswer(net){ if(netPend&&(!net||net===netPend.net))netPend=null; }  
 function doTune(t,startup,how){ if(keyedRefuse('channel'))return; if(!startup&&netHold())return;   // how: 'sure' = he was asked, 'auto' = the app itself. true comes back = the link hub is being asked first (hd2.28)
   if(!startup&&how!=='sure'&&window.HoldenGriz&&HoldenGriz.before(curNet==='asl'?+t:0,function(){ if(curNet==='asl')doTune(t,false,'sure'); },how==='auto'))return true;
   if(!startup&&+t===0&&LINKNET[curNet]){ linkAuto=curNet; aslOn=0; try{localStorage.removeItem('dmrptt_last_'+curNet);}catch(e){} }   // hd2.15: Unlink means stay unlinked
+  if(!startup)ownLeave=null;
   if(ws&&ws.readyState===1){ tuneAsk={tg:Number(t),t:Date.now()}; if(startup)startTuneAt=Date.now(); ws.send(JSON.stringify(startup?{cmd:'tune',tg:t,startup:true}:{cmd:'tune',tg:t}));log('tune '+t+(startup?' (startup)':''));} }   // startup: gw applies it only when no other device of ours is on the bridge (2026-10-22)
 function setNet(net){ if(net===curNet&&!netWait())return; if(keyedRefuse('network')||netHold())return; if(window.HoldenGriz)HoldenGriz.before(0);   // a newer tap: an AllStar tune still waiting for the hub is dropped
   if(!myNets.includes(net)){ showBmLocked(); return; } if(ws&&ws.readyState===1){ if(curNet==='asl'&&curTG&&net!=='asl'&&window.HoldenGriz&&HoldenGriz.holding&&HoldenGriz.holding())gateTune(0);   // hd2.28: his node links others: say he left this one, or Unlink and the time limit would spare it
@@ -1680,7 +1701,7 @@ function setNet(net){ if(net===curNet&&!netWait())return; if(keyedRefuse('networ
 /* A new socket. If a switch was cut off, the page can't know which network the server is on, so the usual startup tune
    (this page's channel) could land on the wrong one: leave it out. hello follows and says where we are. */
 function netOpened(){ var cut=netPend&&netPend.net, old=curNet==='asl'&&curTG>0&&Date.now()-lostAt>=300000;   // off for 5 minutes: this tune would link the node again by itself
-  if(!pendingListen&&!cut&&!old)doTune(curTG,true); netPend={net:cut||'',t:Date.now()}; }
+  if(!pendingListen&&!cut&&!old&&!(ownStale()&&ownCh.marked(curNet,curTG)))doTune(curTG,true); netPend={net:cut||'',t:Date.now()}; }
 function applyNet(net,tg,netUpVal){ if(net!==curNet)linkAuto=''; if(net!=='asl')aslOn=0; curNet=net; TGS=CATALOGS[net]||[]; loadFavs(); if(tg!==undefined&&tg!==null){ curTG=tg; recentNote(net,tg); } localStorage.setItem('dmrptt_net',net); setTimeout(scanSend,0); var _sb=$('scanbtn'); if(_sb)_sb.style.display=LINKNET[net]?'none':'';
   /* TGIF's primary bridge never stops, so it's always immediately usable. BM/PNW go through
      the exclusive-lock handoff (stop the hotspot's leg, start the app's bridge, wait for it
@@ -1705,8 +1726,8 @@ function updateNetToggle(){
      was removed (see filterTGs). It told you to do something that no longer works. */
   let s=$('tgsearch'); if(s)s.placeholder=curNet==='el'?(elDirOn?'EchoLink callsign or node, e.g. W7PRA':'EchoLink node number, e.g. 9999'):curNet==='asl'?'AllStar callsign, city, freq or node':curNet==='ysf'?'YSF reflector, or its 5-digit ID':'Search '+netLabel(curNet)+' talkgroups'; }
 function showBmLocked(){ let p=$('bmlock'); if(p)p.style.display=''; }
-function toggleStar(){ if(favs.includes(curTG))favs=favs.filter(x=>x!==curTG); else favs.push(curTG); localStorage.setItem('dmrptt_favs_'+curNet,JSON.stringify(favs)); buildFavs(); paintStar(); }
-function favTG(t){ if(favs.includes(t))favs=favs.filter(x=>x!==t); else favs.push(t); localStorage.setItem('dmrptt_favs_'+curNet,JSON.stringify(favs)); buildFavs(); filterTGs(); if(t===curTG)paintStar(); }
+function toggleStar(){ if(favs.includes(curTG))favs=favs.filter(x=>x!==curTG); else favs.push(curTG); favStore(curNet,favs); buildFavs(); paintStar(); }
+function favTG(t){ if(favs.includes(t))favs=favs.filter(x=>x!==t); else favs.push(t); favStore(curNet,favs); buildFavs(); filterTGs(); if(t===curTG)paintStar(); }
 function paintStar(){ var s=$('starbtn'); if(!s)return; var on=favs.includes(curTG); s.innerHTML=on?'&#9733;':'&#9734;'; s.classList.toggle('on',on); s.setAttribute('aria-pressed',on?'true':'false'); s.setAttribute('aria-label',on?'Remove this channel from favourites':'Add this channel to favourites'); }
 let connecting=false, myCall='', myDmrid='', myListen=false;   // myListen: an account that may only listen gets no talk button here
 let fidLocked=false;   /* faceid: gw said this login needs Face ID; no reconnects until the lock screen unlocks */
@@ -2150,7 +2171,7 @@ function toast(s,ms,quiet){ var t=$('toast'); if(!t){ t=document.createElement('
    came back. Same stuck-TX guard as rx's renderTalk; it only acts on this device's own transmission (txOff sends ptt off
    only on the socket that keyed, only while it is open). */
 function setBridge(up){ if(!up&&(ptt||micWait)){ var wasOn=ptt; log('bridge down - unkey'); txOff(); if(wasOn)toast('Network dropped — you are no longer talking',5000); }
-  netUp=!!up; if(up&&LINKNET[curNet]&&curTG>0){ linkSeen(curNet,Number(curTG),true); try{localStorage.setItem('dmrptt_last_'+curNet,String(curTG)); if(curNet==='asl')localStorage.setItem('dmrptt_prev_asl',String(curTG));}catch(e){} if(curNet==='asl')aslOn=Number(curTG); }
+  netUp=!!up; if(up&&LINKNET[curNet]&&curTG>0){ linkSeen(curNet,Number(curTG),true); if(!ownCh.marked(curNet,curTG))try{localStorage.setItem('dmrptt_last_'+curNet,String(curTG)); if(curNet==='asl')localStorage.setItem('dmrptt_prev_asl',String(curTG));}catch(e){} if(curNet==='asl')aslOn=Number(curTG); }
   paintLink(); var p=$('ptt'); if(p)p.disabled=!up; renderPtt(); findPaint(); }
 /* hd2.15 (2026-11-14, Christian: "YSF was not connecting"). EchoLink and YSF start unlinked: gw tunes 0 when the last
    device leaves, and "unlinked" reads as net down on the server. So the tab showed "Bridge offline - reconnecting" and a
@@ -2271,7 +2292,7 @@ function sheetRefuse(){ if(!(ptt||micWait))return false; toast($('pttmode').valu
    PTT stays on the tuned TG. A scan talker arrives with scan:true and shows in amber. */
 var scanSet={};
 function scanKey(){ return 'hd2_scan_'+curNet; }
-function scanList(){ try{ var a=JSON.parse(localStorage.getItem(scanKey())||'[]'); return Array.isArray(a)?a.map(Number).filter(function(x){ return x>0; }).slice(0,6):[]; }catch(e){ return []; } }
+function scanList(){ try{ var a=JSON.parse(localStorage.getItem(scanKey())||'[]'); return Array.isArray(a)?ownCh.show(curNet,a.map(Number).filter(function(x){ return x>0; })).slice(0,6):[]; }catch(e){ return []; } }
 function scanSave(l){ try{ localStorage.setItem(scanKey(),JSON.stringify(l.slice(0,6))); }catch(e){} }
 function scanSend(){ var l=scanList(); paintScan(l); if(ws&&ws.readyState===1&&curNet){ try{ ws.send(JSON.stringify({cmd:'scan',net:curNet,tgs:l})); }catch(e){} } }
 function scanAck(m){ if(m.net===curNet)paintScan(m.tgs||[]); }
@@ -2387,7 +2408,7 @@ async function requestWake(){ if(pcMode)return;   /* hd2.5: a computer may sleep
 function setWake(on){ try{ localStorage.setItem('hd2_wake',on?'1':'0'); }catch(e){}
   if(on){ if(wantConnect)requestWake(); } else if(wakeLock){ try{ wakeLock.release(); }catch(e){} wakeLock=null; } }
 try{ if(localStorage.getItem('hd2_wake')==='0')$('wakelk').checked=false; }catch(e){}
-function goOffline(){ wantConnect=false; clearTimeout(reconnectT); stopHeartbeat(); if(ws){try{ws.close();}catch(e){}} if(wakeLock){try{wakeLock.release();}catch(e){} wakeLock=null;} if('mediaSession'in navigator)navigator.mediaSession.playbackState='paused'; setStatus('bad','Off'); $('app').style.display='none'; $('presence').textContent=''; $('connect').textContent='▶ Resume monitoring'; $('connect').style.display=''; log('monitoring off'); renderChrome(); }
+function goOffline(){ wantConnect=false; ownNew=true; ownLeave=null; clearTimeout(reconnectT); stopHeartbeat(); if(ws){try{ws.close();}catch(e){}} if(wakeLock){try{wakeLock.release();}catch(e){} wakeLock=null;} if('mediaSession'in navigator)navigator.mediaSession.playbackState='paused'; setStatus('bad','Off'); $('app').style.display='none'; $('presence').textContent=''; $('connect').textContent='▶ Resume monitoring'; $('connect').style.display=''; log('monitoring off'); renderChrome(); }
 function pdbg(s){log(s);}   // hd2.5.1 W4: local log only (the gateway has no pushdbg command)
 function registerToken(){ let t=localStorage.getItem('dmrptt_fcmtoken'); if(t&&ws&&ws.readyState===1){ws.send(JSON.stringify({cmd:'pushtoken',token:t}));pdbg('token sent ('+t.length+')');} }
 async function enableAlerts(){
@@ -2768,7 +2789,7 @@ function heardViewShown(){ if(heardView===undefined)return;   // a repaint durin
   paintHeardSeg(); if(on)heardPing();
   if(!on||lhLoading||lhBroken)return;
   lhLoading=true; lhNote=heardView==='map'?'Loading the map…':'Getting the network calls…'; heardPing();
-  var s=document.createElement('script'); s.src='lastheard.js?v=hd2.37';   // a NEW tag on every lastheard.js release, or phones keep the cached file (hd2.4.1: the TGIF feed, HOLDEN1 as one talkgroup; hd2.4.2: feed text cleaned, capped and isolated)
+  var s=document.createElement('script'); s.src='lastheard.js?v=hd2.38';   // a NEW tag on every lastheard.js release, or phones keep the cached file (hd2.4.1: the TGIF feed, HOLDEN1 as one talkgroup; hd2.4.2: feed text cleaned, capped and isolated)
   s.onload=function(){ lhLoading=false;
     if(!window.LH){ lhBroken=true; lhNote='The network calls and the map couldn’t start. Close the app and open it again.'; heardPing(); return; }   // loaded but broken: don't fetch it again on every repaint
     heardViewShown(); };
@@ -3131,7 +3152,7 @@ function pedalConnect(){ pedalRetryT=0; if(!pedalOn||pedalWs)return; var w;
   try{ w=new WebSocket(PEDAL_URL); }catch(e){ pedalRetry(); return; }
   pedalWs=w; pedalSeq=-1;
   w.onopen=function(){ pedalUp=true; pedalBackoff=2000; pedalStatus('Pedal: connected. Right pedal talks.'); log('foot pedal relay connected');
-    try{ w.send(JSON.stringify({v:1,hello:'holdendmr',ver:'hd2.37'})); }catch(e){} };
+    try{ w.send(JSON.stringify({v:1,hello:'holdendmr',ver:'hd2.38'})); }catch(e){} };
   w.onmessage=function(ev){ var m; try{ m=JSON.parse(ev.data); }catch(e){ return; } if(!m||m.v!==1)return;
     if(typeof m.seq==='number'){ if(m.seq<=pedalSeq)return; pedalSeq=m.seq; }
     if(m.pedal!=='radio')return;
@@ -3292,7 +3313,7 @@ function chanPickTap(){ if(pcMode){ toggleTGs(); return; } openPicker(); }
 /* ---------- Recent channels (any network) and the two quick buttons, both saved on this device ---------- */
 var RECENT_KEY='hd2_recent', RECENT_MAX=6, QUICK_KEY='hd2_quick';
 function chanOk(c){ return !!c&&typeof c==='object'&&NET_ORDER.indexOf(c.net)>=0&&Number.isInteger(c.tg)&&c.tg>0&&c.tg!==4000; }
-function recentList(){ try{ var a=JSON.parse(localStorage.getItem(RECENT_KEY)||'[]'); return Array.isArray(a)?a.filter(chanOk).slice(0,RECENT_MAX):[]; }catch(e){ return []; } }
+function recentList(){ try{ var a=JSON.parse(localStorage.getItem(RECENT_KEY)||'[]'); return Array.isArray(a)?a.filter(function(c){ return chanOk(c)&&!ownCh.hidden(c.net,c.tg); }).slice(0,RECENT_MAX):[]; }catch(e){ return []; } }
 function recentNote(net,tg){ var c={net:net,tg:Number(tg)}; if(!chanOk(c))return;
   var l=recentList().filter(function(x){ return !(x.net===c.net&&x.tg===c.tg); }); l.unshift(c);
   try{ localStorage.setItem(RECENT_KEY,JSON.stringify(l.slice(0,RECENT_MAX))); }catch(e){} }
@@ -3300,19 +3321,19 @@ function recentNote(net,tg){ var c={net:net,tg:Number(tg)}; if(!chanOk(c))return
    KANE'S TG (773786) when this account's HOLDEN catalog carries it, else the next HOLDEN default. An account without the
    HOLDEN network gets TGIF HOLDEN1 + Parrot. Labels always come from the catalog (cleanName), never typed in here. */
 function quickDefaults(){
-  if(myNets.indexOf('holden')>=0){ var c=(CATALOGS.holden||[]).filter(function(r){ return r[1]!=='#'; }).map(function(r){ return r[1]; });
+  if(myNets.indexOf('holden')>=0){ var c=(CATALOGS.holden||[]).filter(function(r){ return r[1]!=='#'&&!ownCh.has('holden',r[1]); }).map(function(r){ return r[1]; });
     var d1=c.indexOf(33611)>=0?33611:(c[0]||33611);
     var d2=c.indexOf(773786)>=0?773786:((NET_DEFAULT_FAVS.holden||[]).concat(c).filter(function(t){ return t!==d1; })[0]||9990);
     return [{net:'holden',tg:d1},{net:'holden',tg:d2}]; }
   return [{net:'tgif',tg:33611},{net:'tgif',tg:9990}]; }
 function quickSaved(){ try{ var a=JSON.parse(localStorage.getItem(QUICK_KEY)||'[]'); return Array.isArray(a)?a:[]; }catch(e){ return []; } }
-function quickSlots(){ var s=quickSaved(), d=quickDefaults(); return [0,1].map(function(i){ return chanOk(s[i])?{net:s[i].net,tg:s[i].tg,mine:true}:d[i]; }); }
+function quickSlots(){ var s=quickSaved(), d=quickDefaults(); return [0,1].map(function(i){ return chanOk(s[i])&&!ownCh.hidden(s[i].net,s[i].tg)?{net:s[i].net,tg:s[i].tg,mine:true}:d[i]; }); }
 function quickSave(i,c){ var s=quickSaved(); s=[chanOk(s[0])?s[0]:null,chanOk(s[1])?s[1]:null]; s[i]=c; try{ localStorage.setItem(QUICK_KEY,JSON.stringify(s)); }catch(e){} }
 function netOpen(net){ return net==='tgif'||myNets.indexOf(net)>=0; }
 function quickTap(i){ var q=quickSlots()[i]; if(q)chanGo(q.net,q.tg); }
 /* switch network if needed (setNet), then tune once the 'net' answer lands (chanGoRun, from the socket handler) */
 var chanGoS=null, chanGoTO=null;
-function chanGo(net,tg,sure){ tg=Number(tg);
+function chanGo(net,tg,sure){ tg=Number(tg); ownLeave=null;
   if(keyedRefuse(net===curNet?'channel':'network'))return;
   if(!(ws&&ws.readyState===1)){ toast('Not connected yet. Try again in a moment.',3000); return; }
   if(netHold())return;
@@ -3421,13 +3442,13 @@ var FD={open:false,group:'',filter:'all',lim:25,favAll:false,list:[],rows:{},asl
 function findNets(){ return NET_TAB_ORDER.filter(function(n){ return myNets.indexOf(n)>=0; }); }   // the account's own list only: no locked or missing network
 /* favourites = the app's own per-network lists (dmrptt_favs_<net>), read together */
 function favsOf(net){ if(net===curNet)return favs.slice(); var a=null; try{ a=JSON.parse(localStorage.getItem('dmrptt_favs_'+net)||(net==='tgif'?localStorage.getItem('dmrptt_favs'):null)||'null'); }catch(e){}
-  return Array.isArray(a)?a:(NET_DEFAULT_FAVS[net]||[]).slice(); }
+  return ownCh.show(net,Array.isArray(a)?a:(NET_DEFAULT_FAVS[net]||[]).slice()); }
 function favSet(net,tg,on){ var f=favsOf(net), i=f.indexOf(tg); if((i>=0)===on)return; if(net===curNet){ favTG(tg); return; }
-  if(on)f.push(tg); else f.splice(i,1); try{ localStorage.setItem('dmrptt_favs_'+net,JSON.stringify(f)); }catch(e){} }
+  if(on)f.push(tg); else f.splice(i,1); try{ favStore(net,f); }catch(e){} }
 function findFavOn(e){ return e.ways.some(function(w){ return favsOf(w.net).indexOf(w.tg)>=0; }); }
 /* names for nodes that are not in our own lists (picked from a directory), kept on this phone so Talk can say who it is */
 function nameSaved(net,tg){ try{ var o=JSON.parse(localStorage.getItem('hd2_names')||'{}'), n=o&&o[net+':'+tg]; return typeof n==='string'?n:''; }catch(e){ return ''; } }
-function nameNote(net,tg,name){ try{ var o=JSON.parse(localStorage.getItem('hd2_names')||'{}')||{}, k=net+':'+tg; delete o[k]; o[k]=String(name).slice(0,80);
+function nameNote(net,tg,name){ if(ownCh.marked(net,tg))return; try{ var o=JSON.parse(localStorage.getItem('hd2_names')||'{}')||{}, k=net+':'+tg; delete o[k]; o[k]=String(name).slice(0,80);
   Object.keys(o).slice(0,-60).forEach(function(x){ delete o[x]; }); localStorage.setItem('hd2_names',JSON.stringify(o)); }catch(e){} }
 /* did this node really link? (setBridge / paintLink) */
 function linkSeen(net,tg,up){ var k=net+':'+tg; if(up){ FD.seen[k]=1; delete FD.failed[k]; } else { FD.failed[k]=Date.now(); delete FD.seen[k]; } }
@@ -3456,6 +3477,7 @@ function findHome(box){ var nets=findNets(), seen={}, favl=[], rec=[], own=[], d
     favsOf(n).forEach(function(tg){ if(!(tg>0)||tg===4000)return; var e=findEntry(n,tg); if(seen[e.id])return; seen[e.id]=1; (saved?own:def).push(e); }); });
   favl=own.concat(def);   // the lists this person made first, then the usual ones
   recentList().forEach(function(c){ if(nets.indexOf(c.net)<0)return; var e=findEntry(c.net,c.tg); if(!seen[e.id]){ seen[e.id]=1; rec.push(e); } });
+  var mine=ownCh.all().map(function(c){ return findEntry(c.net,c.tg); }); if(mine.length){ box.appendChild(fdEl('h3','','Mine')); findRows(box,mine,99,''); mine.forEach(function(e){ [favl,rec].forEach(function(l){ var i=l.indexOf(e); if(i>=0)l.splice(i,1); }); }); }   // hd2.38
   if(quickArm<0&&window.HoldenNear)HoldenNear.button(box);   // hd2.26 Near me
   if(quickArm<0&&window.HoldenGriz)HoldenGriz.button(box,myCall,function(f){ return user.getIdToken(!!f); });   // Link repeaters: KJ7DTS and KK7ION only; the sign-in token is asked for only while its screen is open (KK7ION: once more, to see if the hub lets him in)
   if(quickArm<0)corbFind(box);   // hd2.36 Corbett link
