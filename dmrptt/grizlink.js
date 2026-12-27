@@ -200,7 +200,11 @@
     }
     function abort() { return root.AbortController ? new root.AbortController() : null; }
     function active() { var j = h.st && h.st.job; return !!j && (j.state === 'checking' || j.state === 'linking') && !(h.net !== 'ok' && env.now() - h.at > 90000); }
-    function plan(ms) { env.clear(timer); if (live) timer = env.set(poll, ms === undefined ? active() || h.pend || (h.st && h.st.links.some(function (l) { return going(h.st, l); })) ? FAST : SLOW : ms); }
+    function plan(ms) {      // env.pace(ms), if it is there, says how long to wait instead: the button of the PC app is there all day, the card only while he looks at it
+      env.clear(timer); if (!live) return;
+      if (ms === undefined) { ms = active() || h.pend || (h.st && h.st.links.some(function (l) { return going(h.st, l); })) ? FAST : SLOW; if (env.pace) ms = env.pace(ms); }
+      timer = env.set(poll, ms);
+    }
     function poll() {
       if (!live) return;
       if (asking || posts || !env.visible()) { plan(); return; }
@@ -499,13 +503,15 @@
   function where() { return page('where') || 'Find, Link repeaters'; }      // a computer and the PC app have no Find
   function hrs(h) { return h + (h === 1 ? ' hour' : ' hours'); }
 
+  function readPage(node, on) {      // AllStar's own page about the two repeaters. on() = somebody still wants to know
+    var ask = patient(root.HoldenASL, node, on, 1200);
+    return check(function (n) { return on() ? ask(n) : Promise.resolve(null); }).catch(function () { return { s: 'unknown', why: 'silent', g: [], c: [] }; });
+  }
   function run() {
     if (!S) return; if (!S.busy) S.node = hubNode();      // whose node it is decides what counts as a way round
     if (S.busy || !online() || !root.HoldenASL) { paint(); return; }
-    var my = S, A = root.HoldenASL; S.busy = true; S.tried = Date.now(); paint();
-    var ask = patient(A, my.node, function () { return S === my; }, 1200);
-    check(function (n) { return S === my ? ask(n) : Promise.resolve(null); }).catch(function () { return { s: 'unknown', why: 'silent', g: [], c: [] }; })
-      .then(function (v) { if (S !== my) return; S.busy = false; if (S.node !== hubNode()) { run(); return; } v.at = S.tried; S.v = v; S.at = Date.now(); paint(); });      // v.at = when it was asked: nothing later is in it
+    var my = S; S.busy = true; S.tried = Date.now(); paint();
+    readPage(my.node, function () { return S === my; }).then(function (v) { if (S !== my) return; S.busy = false; if (S.node !== hubNode()) { run(); return; } v.at = S.tried; S.v = v; S.at = Date.now(); paint(); });      // v.at = when it was asked: nothing later is in it
   }
   function fresh() { return S.v && online() && Date.now() - S.at < HOLD; }      // an old answer must not leave a link code on the screen
   function step(u, text, code) { var l = add(u, 'li', '', text), b; if (code) { b = add(l, 'b', '', code); b.setAttribute('aria-hidden', 'true'); add(l, 'span', 'sr', spell(code)); } return l; }
@@ -750,6 +756,16 @@
     if (own() || !first(page('call'))) return false;
     if (!gate) { var e = real(function (f) { return page('token', f); }, null); e.show = ask; e.can = function () { return !!page('can'); }; e.hold = function (x) { page('hold', x); }; e.retune = function (n) { page('retune', n); }; e.saw = function (v) { holds().saw(v); }; e.note = function (k, q) { page('note', SAID[k](q)); }; gate = Gate(e); }
     return gate.ask(node, go, auto);
+  };
+
+  /* the one-click button of the PC app (dmr/desktop/quicklink.js): the card's own hub client, sign-in and check, for a second place on the page */
+  root.HoldenGriz.seat = function (change, pace, busy) {      // busy() = a click is being worked on: then the hub is asked in a hidden window too
+    var e = real(function (f) { return page('token', f); }, change); e.pace = pace; e.visible = function () { return !doc.hidden || busy(); };
+    return { hub: Hub(e), pair: [GRIZ, CORB], need: need, name: plain,
+      check: function (on) { var t = Date.now(); return readPage(hubNode(), on).then(function (v) { v.at = t; return v; }); },
+      saw: function (v) { if (v.own && v.net === 'ok') holds().saw(v); },      // so the light and the words over the talk button know it too
+      out: function () { if (first(page('call'))) return false; hubNode(APP); return true; },      // "not for you": KK7ION's button goes, as in the card
+      card: function () { return !!S; }, cardLook: function () { if (S) H.look(); } };
   };
 
   function rid() { var a = new Uint8Array(12), s = 'app-'; root.crypto.getRandomValues(a); a.forEach(function (x) { s += ('0' + x.toString(16)).slice(-2); }); return s; }
