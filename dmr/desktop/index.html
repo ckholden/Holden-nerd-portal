@@ -397,6 +397,7 @@ try{(function(){var z=window.dmrZoomFor(localStorage.getItem('dmr_textsize')||'a
       </div></div>
     <div class="m" data-m="audio"><span class="lbl"><u>A</u>udio</span>
       <div class="menu">
+        <div class="mi" data-a="sound">Microphone and speakers...</div>
         <div class="mi" data-a="settings">Settings & Favorites...</div>
         <div class="sep"></div>
         <div class="mi" data-a="toggletone"><span><span class="tick" id="tickTone"></span>Talk-permit tone</span></div>
@@ -1168,9 +1169,19 @@ function findPick(devs, k) {
   const kind = k === 'mic' ? 'mic:' : 'spk:', lv = cfg.levels[kind + cfg[k]]; if (lv !== undefined) cfg.levels[kind + same[0].deviceId] = lv;
   cfg[k] = same[0].deviceId; saveCfg(); return same[0];
 }
+/* 12-26, Christian: "i want the headset to be default always for mic and speaker 1". On his login a headset is the pick by itself,
+   as long as he has not chosen something else in the menu (micOwn / spkOwn). With no headset, or two different ones, nothing is picked. */
+function headsetFirst(devs, k) {
+  if (me.call !== 'KJ7DTS' || isPick(cfg[k]) || cfg[k + 'Own']) return;
+  const hs = devs.filter(d => isPick(d.deviceId) && /headset|headphone/i.test(d.label)); if (hs.length !== 1) return;
+  const lv = k + ':' + hs[0].deviceId, was = cfg.levels[levelKeyFor(k)]; if (cfg.levels[lv] === undefined && was !== undefined) cfg.levels[lv] = was;       // no volume of its own yet: as loud as it was
+  cfg[k] = hs[0].deviceId; cfg[k + 'Label'] = hs[0].label; saveCfg();
+  const l = loadLevels(); if (k === 'mic') { $('micgain').value = l.micGain; $('micgain').dispatchEvent(new Event('input')); } else { $('volume').value = l.vol; $('volume').dispatchEvent(new Event('input')); applyVolume(); }
+}
 /* what to open now: '' = the Windows default */
 async function deviceFor(k) {
   const kind = k === 'mic' ? 'audioinput' : 'audiooutput';
+  if (!isPick(cfg[k])) { try { headsetFirst((await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === kind), k); } catch (e) {} }
   if (cfg[k] === 'default') return '';
   if (!isPick(cfg[k])) return preferredDeviceId(kind, cfg[k]);
   try {
@@ -1351,6 +1362,7 @@ async function listDevices() {
   if (!devs.length) return;
   const mics = devs.filter(d => d.kind === 'audioinput');
   const spks = devs.filter(d => d.kind === 'audiooutput');
+  headsetFirst(mics, 'mic'); headsetFirst(spks, 'spk');
   fill($('micsel'), mics, 'mic', 'Windows default');
   fill($('spksel'), spks, 'spk', 'Windows default');
   fill2($('spk2sel'), spks);
@@ -1471,6 +1483,19 @@ function startVu() {
   tick();
 }
 
+/* A muted headset looks fine everywhere (right name, right volume) and sends one flat line: say so while he talks. Once anything was
+   heard in this over it is not muted, so a pause says nothing. A timer, not the meter's loop: that one stops while the window is hidden. */
+let quietAt = 0, quietSaid = false, quietHeard = false, quietShown = false; const quietBuf = new Float32Array(512);
+function micSilent() {
+  if (!keyed || !micAnalyser || !ctx || ctx.state !== 'running') { quietAt = 0; quietSaid = quietHeard = false; return; }
+  if (quietHeard) return;
+  micAnalyser.getFloatTimeDomainData(quietBuf);
+  let lo = 1, hi = -1; for (let i = 0; i < quietBuf.length; i++) { if (quietBuf[i] < lo) lo = quietBuf[i]; if (quietBuf[i] > hi) hi = quietBuf[i]; }
+  if (hi - lo > 0.0001) { quietHeard = true; if (quietShown) { quietShown = false; paintNetStatus(); } return; }     // also when he unmuted between two overs
+  if (!quietAt) quietAt = Date.now();
+  if (!quietSaid && Date.now() - quietAt > 2500) { quietSaid = quietShown = true; toast('No sound from your microphone - nobody hears you. Check the mute button on the headset.'); }
+}
+setInterval(micSilent, 100);
 /* Main window VU meter loop for RX and TX */
 function startMainWindowVu() {
   cancelAnimationFrame(mainVuRaf);
@@ -1934,6 +1959,7 @@ function handle(m) {
     me = m;
     if (window.dmrCorbett) dmrCorbett.hello(m.approved ? m.corbett : null);
     if (!m.approved) { DmrCalls.bye(); setStatus('Not approved - open ' + location.origin + '/dmrptt to request access', 'bad'); return; }
+    if (m.call === 'KJ7DTS') { applySink().then(() => ctx && applySink2()).catch(() => {}); deviceFor('mic').then(micRight).catch(() => {}); }       // only now is it known whose headset it is
     setStatus('Connected as ' + (m.call || '?'), 'ok');
     $('wtitle').textContent = 'HoldenRadio - ' + (m.call || '');
     curTG = m.tg; curNet = m.net || 'tgif'; netPendAt = 0; talkWait('tune', 0); if (!LINKNET[curNet]) talkWait('link', 0);     // a short drop doesn't mean the old node is unlinked
@@ -2974,8 +3000,8 @@ function renderNetStatus() {
 }
 $('audioX').onclick = closeAudio;
 $('audioDone').onclick = closeAudio;
-$('micsel').onchange = async (e) => { const o = e.target.selectedOptions[0]; cfg.mic = e.target.value; cfg.micLabel = isPick(cfg.mic) && o ? o.textContent.replace(/ \(not plugged in\)$/, '') : ''; micAway = false; cfg.micNot = []; const l = loadLevels(); $('micgain').value = l.micGain; saveCfg(); await openMic().catch(() => toast('Could not open that microphone')); };
-$('spksel').onchange = async (e) => { const o = e.target.selectedOptions[0]; cfg.spk = e.target.value; cfg.spkLabel = isPick(cfg.spk) && o ? o.textContent.replace(/ \(not plugged in\)$/, '') : ''; spkAway = false; cfg.spkNot = []; const l = loadLevels(); $('volume').value = l.vol; applyVolume(); saveCfg(); await applySink(); if (ctx) await applySink2(); };
+$('micsel').onchange = async (e) => { const o = e.target.selectedOptions[0]; cfg.mic = e.target.value; cfg.micLabel = isPick(cfg.mic) && o ? o.textContent.replace(/ \(not plugged in\)$/, '') : ''; micAway = false; cfg.micNot = []; cfg.micOwn = true; const l = loadLevels(); $('micgain').value = l.micGain; saveCfg(); await openMic().catch(() => toast('Could not open that microphone')); };
+$('spksel').onchange = async (e) => { const o = e.target.selectedOptions[0]; cfg.spk = e.target.value; cfg.spkLabel = isPick(cfg.spk) && o ? o.textContent.replace(/ \(not plugged in\)$/, '') : ''; spkAway = false; cfg.spkNot = []; cfg.spkOwn = true; const l = loadLevels(); $('volume').value = l.vol; applyVolume(); saveCfg(); await applySink(); if (ctx) await applySink2(); };
 $('spk2sel').onchange = async (e) => {
   const v = e.target.value; const o = e.target.selectedOptions[0];
   cfg.spk2 = v; cfg.spk2Label = v ? (o ? o.textContent.replace(/ \(not plugged in\)$/, '') : '') : '';
@@ -3040,6 +3066,7 @@ document.querySelectorAll('.menu .mi').forEach(mi => {
 
 function menuAction(a) {
   if (a === 'settings') return openAudio();
+  if (a === 'sound') return openAudio('audio');          // 12-26, Christian: the Audio menu must land on the audio settings, not on the tab used last
   if (a === 'kaalerts') return openAudio('alerts');
   if (a === 'signoff') return doSignOff();
   if (a === 'fidpair') return HoldenFaceID.openPair(fidTok);
