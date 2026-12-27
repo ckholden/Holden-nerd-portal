@@ -1621,10 +1621,12 @@ function linkAutoMaybe() {
    while it is asked, and on a node the relay refused, there is no talking. For any other account all of this does nothing. ---- */
 /* 12-26 own channels: hello.own, checked and kept in memory by dmrptt/ownch.js (the same rules as the phone app). No own field = all of this does
    nothing. The app never goes to one by itself (a tune can send a short burst on the air): a new start, 5 minutes without the server, or a network
-   button that finds the server on one goes to where the server leaves that network when nobody uses it. A box or a list row he clicks goes there. */
+   button that finds the server on one goes to where the server leaves that network when nobody uses it. A box or a list row he clicks goes there.
+   The server turns the first two down while another device of his is on it, or while it still holds the app he closed a moment ago: one more try
+   50 s later, unless he did something meanwhile. ownAt = the last time the server was surely there (the same rule as in the phone app). */
 const ownCh = window.HoldenOwn ? HoldenOwn.make({ getItem: k => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) })
   : { set: () => false, has: () => false, marked: () => false, hidden: () => false, name: () => '', all: () => [], rows: () => [], into: () => {} };
-let ownNew = true, ownLeave = null, ownBtn = '';   // ownNew: no hello yet since the start or a sign-in. ownLeave: on its way off one. ownBtn: the network a button went to
+let ownNew = true, ownLeave = null, ownT = null, ownAt = 0, ownBtn = '';   // ownNew: no hello yet since the start or a sign-in. ownLeave: on its way off one. ownBtn: the network a button went to
 const myTg = (net, tg) => ownCh.marked(net, tg) ? undefined : ((cfg.myTgs && cfg.myTgs[net]) || []).find(t => t.n === tg);
 const tileName = c => ownCh.name(c.net, +c.tg) || c.label;
 function ownSet(raw) {
@@ -1634,8 +1636,15 @@ function ownSet(raw) {
   if (gone.length) [...$('chatlog').children].forEach(d => { if (gone.some(n => d.textContent.indexOf(n) >= 0)) d.remove(); });
   return ch;
 }
-function ownDrop() { ownLeave = null; if (!ownSet(null)) return; closeTileMenu(); renderTGs(); paintTg(); renderTgEditor(); fillConsoleEditor(); renderConsoleGrid(); }      // signed out, or not approved: the names go
-function ownStale() { return ownNew || Date.now() - lostAt >= 300000; }
+function ownDrop() { ownStop(); if (!ownSet(null)) return; closeTileMenu(); renderTGs(); paintTg(); renderTgEditor(); fillConsoleEditor(); renderConsoleGrid(); }      // signed out, or not approved: the names go
+function ownAlive() { const n = Date.now(); if (n - ownAt < 300000) ownAt = n; }
+function ownStale() { return ownNew || Date.now() - ownAt >= 300000; }
+function ownStop() { ownLeave = null; clearTimeout(ownT); }
+function ownHello(stay) { const old = ownStale(); ownStop(); ownNew = false; ownAt = Date.now(); ws.own = true; if (stay && old && ownCh.has(curNet, +curTG)) ownGo(true); }
+function ownTuned(tg) {
+  const l = ownLeave; ownStop(); if (!l || !l.startup || l.again || !ownCh.has(curNet, +tg)) return;      // held: another device, or his own closed app
+  ownT = setTimeout(() => { if (keyed || pttSource || !ownCh.has(curNet, +curTG)) return; ownLeave = { net: curNet, startup: true, again: true, t: Date.now() }; ownTry(); }, 50000);
+}
 function ownGo(startup) { ownLeave = { net: curNet, startup: startup, t: Date.now() }; ownTry(); }
 function ownTry() {
   const l = ownLeave; if (!l || !ws || ws.readyState !== 1) return;
@@ -1971,7 +1980,7 @@ async function connect() {
     setTimeout(connect, backoff + Math.random() * 800);
   };
   ws.onmessage = (ev) => {
-    lastRx = Date.now();
+    lastRx = Date.now(); if (ws && ws.own) ownAlive();
     if (typeof ev.data !== 'string') return playPcm(ev.data);
     let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
     handle(m);
@@ -1994,7 +2003,7 @@ function handle(m) {
     curTG = m.tg; curNet = m.net || 'tgif'; netPendAt = 0; talkWait('tune', 0); if (!LINKNET[curNet]) talkWait('link', 0);     // a short drop doesn't mean the old node is unlinked
     netUp = m.net_up !== false;
     $('ptt').disabled = !!m.listen_only;
-    ownSet(m.own); ownBtn = ''; ownLeave = null;
+    const ownNow = ownSet(m.own); ownBtn = ''; ownStop();
     setHoldenCatalog(m.holden_tgs);      // the TGs the private master carries for this device (CONTRACT 8e)
     setPatches(m.patches, false);
     renderTGs();
@@ -2011,10 +2020,10 @@ function handle(m) {
       /* on an AllStar node: first hear (3 s at most) whether his node links others, so that switchNet can say he left this one */
       if (curNet === 'asl' && curTG && grizMine()) HoldenGriz.held(Number(curTG)).catch(function () {}).then(function () { if (curNet === 'asl' && curTG === m.tg && !netPending()) home(); });
       else home();
-    } else { startedHome = true; if (ownStale() && ownCh.has(curNet, +curTG)) ownGo(true); linkAutoMaybe(); }
-    ownNew = false;
+      ownHello(false);
+    } else { startedHome = true; ownHello(true); linkAutoMaybe(); }
     /* hello is the first moment the account's network list is known (the tiles were drawn before connect) */
-    migrateShippedTiles(); paintNetChoices(); if ($('cRows').children.length) fillConsoleEditor(); renderConsoleGrid();
+    migrateShippedTiles(); paintNetChoices(); if (ownNow && $('cRows').children.length) fillConsoleEditor(); renderConsoleGrid();      // only when the names changed: he may be typing in a box
     if (typeof m.monitor === 'boolean') $('kaAway').checked = m.monitor;
     kaHello(m.ka);                        // hd2.4: absent on an older gateway -> the Alerts tab stays hidden
     famHello(m);                          // wave 2: roster / radiostate / rc_inflight; no roster = an old gw
@@ -2053,7 +2062,7 @@ function handle(m) {
     if ((keyed || pttSource) && +m.tg !== +curTG) { txOff('ui'); toast('The channel changed - you are no longer transmitting'); }
     if (LINKNET[curNet] && netUp && +curTG > 0 && +m.tg !== +curTG) talkWait('link', 6000);     // also on the way to no node at all
     if (+m.tg !== +curTG) rxClear();
-    curTG = m.tg; if (tuneAsk.tg === +m.tg || ownLeave) talkWait('tune', 0); ownLeave = null; paintTg(); renderTGs(); renderPatch(); paintNetStatus();
+    curTG = m.tg; if (tuneAsk.tg === +m.tg || ownLeave) talkWait('tune', 0); ownTuned(m.tg); paintTg(); renderTGs(); renderPatch(); paintNetStatus();
     try { updateSelectedConsoleModule(); } catch (e) {}
     /* Audio device choice is a static app setting, not per-TG - re-assert it on every
        tune so nothing (a stale sink, a driver hiccup) can quietly drift it back. */
@@ -2266,7 +2275,7 @@ function renderPatch() {
 let tuneAsk = { tg: -1 };                // the last channel THIS app asked for: talking waits for the answer to that one (12-26)
 function send(o) {
   if (!ws || ws.readyState !== 1) return;
-  if (o.cmd === 'tune') { ownLeave = null;
+  if (o.cmd === 'tune') { ownStop(); if (!o.startup && ownCh.has(curNet, +o.tg)) ownAt = Date.now();
     if (keyed || pttSource) txOff('ui');           // the over ends BEFORE the channel changes, never after
     tuneAsk = { tg: +o.tg };
     if (+o.tg !== +curTG || netPending()) talkWait('tune', 12000);
@@ -2382,6 +2391,7 @@ async function txOn(src) {
   $('ptt').textContent = 'TRANSMITTING';
   $('sTx').textContent = 'TX'; DmrCalls.tx(true, curNet, curTG); tilesSoon();
   if (DESK) DESK.setTx(true);
+  ownStop(); if (ownCh.has(curNet, +curTG)) ownAt = Date.now();
   send({ cmd: 'ptt', on: true, src: pttSource });
   clearTimeout(txGateT);
   txPending.length = 0;
@@ -3367,7 +3377,7 @@ function switchNet(net) {
     if (keyed || pttSource) txOff('ui');   // never carry a live key across a bridge swap
     /* his node links others: say he left this one, or Unlink and the time limit would spare it (as the phone app does) */
     if (curNet === 'asl' && curTG && !netPending() && window.HoldenGriz && HoldenGriz.holding && HoldenGriz.holding()) gateTune(0);
-    netPendAt = Date.now(); ownBtn = net; ownLeave = null;
+    netPendAt = Date.now(); ownBtn = net; ownStop();
     netUp = false;
     setStatus(netLabel(net) + ' connecting...', 'warn');
   }
