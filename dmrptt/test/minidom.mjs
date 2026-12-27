@@ -4,7 +4,7 @@ const kebab = k => 'data-' + k.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
 class Node { constructor(doc) { this.ownerDocument = doc; this.parentNode = null; this.childNodes = []; } get isConnected() { let n = this; while (n.parentNode) n = n.parentNode; return n === this.ownerDocument.documentElement; } remove() { if (this.parentNode) { const l = this.parentNode.childNodes; l.splice(l.indexOf(this), 1); this.parentNode = null; } } }
 class Text extends Node { constructor(doc, t) { super(doc); this.nodeType = 3; this.data = t; } get textContent() { return this.data; } }
 class Element extends Node {
-  constructor(doc, tag) { super(doc); this.nodeType = 1; this.tagName = tag.toUpperCase(); this.attrs = {}; this.on = {}; this.style = { setProperty() {} }; this.classList = new ClassList(this); this.value = ''; this.scrollTop = 0; for (const k of ['clientWidth', 'clientHeight', 'offsetWidth', 'offsetHeight']) this[k] = 0;
+  constructor(doc, tag) { super(doc); this.nodeType = 1; this.tagName = tag.toUpperCase(); this.attrs = {}; this.on = {}; this.style = { setProperty() {}, getPropertyValue: () => '' }; this.classList = new ClassList(this); this.value = ''; this.scrollTop = 0; for (const k of ['clientWidth', 'clientHeight', 'offsetWidth', 'offsetHeight']) this[k] = 0;
     this.dataset = new Proxy({}, { get: (_, k) => typeof k === 'string' ? this.attrs[kebab(k)] : undefined, set: (_, k, v) => { this.attrs[kebab(k)] = String(v); return true; }, has: (_, k) => kebab(k) in this.attrs }); }
   setAttribute(k, v) { this.attrs[k] = String(v); } getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; } removeAttribute(k) { delete this.attrs[k]; }
   get className() { return this.attrs.class || ''; } set className(v) { this.attrs.class = v; } get id() { return this.attrs.id || ''; } set id(v) { this.attrs.id = v; }
@@ -17,7 +17,8 @@ class Element extends Node {
   closest(s) { let n = this; while (n && !n.matches(s)) n = n.parentNode; return n; } querySelectorAll(s) { return this.all.filter(e => e.matches(s)); } querySelector(s) { return this.querySelectorAll(s)[0] || null; }
   addEventListener(t, f) { (this.on[t] ||= []).push(f); } removeEventListener(t, f) { this.on[t] = (this.on[t] || []).filter(x => x !== f); } focus() { this.ownerDocument.focused = this; } getBoundingClientRect() { return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }; } getClientRects() { return []; }
   /* a tap: the listeners above it first (all of them listen on the way down), then its own onclick. detail 1 = what a phone says for each of two quick taps */
-  tap(detail = 1) { if (this.disabled) return false; let stop = false, up = []; const e = { type: 'click', target: this, detail, timeStamp: 0, preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() { stop = true; } }; for (let n = this; n; n = n.parentNode) up.unshift(n); for (const n of up) for (const f of n.on?.click || []) { f(e); if (stop) return false; } if (this.onclick) this.onclick(e); return true; }
+  click() { this.tap(0, false); }      // pressed by the page itself
+  tap(detail = 1, isTrusted = true) { if (this.disabled) return false; let stop = false, up = []; const e = { type: 'click', target: this, detail, isTrusted, timeStamp: 0, preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() { stop = true; } }; for (let n = this; n; n = n.parentNode) up.unshift(n); for (const n of up) for (const f of n.on?.click || []) { f(e); if (stop) return false; } if (this.onclick) this.onclick(e); return true; }
 }
 for (const k of ['hidden', 'disabled', 'checked']) Object.defineProperty(Element.prototype, k, { get() { return k in this.attrs; }, set(v) { if (v) this.attrs[k] = ''; else delete this.attrs[k]; } });
 export function page() {
