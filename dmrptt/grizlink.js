@@ -759,8 +759,8 @@
   };
 
   /* the one-click button of the PC app (dmr/desktop/quicklink.js): the card's own hub client, sign-in and check, for a second place on the page */
-  root.HoldenGriz.seat = function (change, pace) {
-    var e = real(function (f) { return page('token', f); }, change); e.pace = pace;
+  root.HoldenGriz.seat = function (change, pace, busy) {      // busy() = a click is being worked on: then the hub is asked in a hidden window too
+    var e = real(function (f) { return page('token', f); }, change); e.pace = pace; e.visible = function () { return !doc.hidden || busy(); };
     return { hub: Hub(e), pair: [GRIZ, CORB], need: need, name: plain,
       check: function (on) { var t = Date.now(); return readPage(hubNode(), on).then(function (v) { v.at = t; return v; }); },
       saw: function (v) { if (v.own && v.net === 'ok') holds().saw(v); },      // so the light and the words over the talk button know it too

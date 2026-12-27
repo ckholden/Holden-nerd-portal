@@ -12,7 +12,7 @@ async function start(f) {
   w.go = async ms => { const end = w.t + ms; await settle(); for (;;) { const n = w.timers.filter(x => x.at <= end).sort((a, b) => a.at - b.at || a.id - b.id)[0]; if (!n) break; w.t = Math.max(w.t, n.at); clear(n.id); n.g(); await settle(); } w.t = end; };
   const fetch = (u, o) => { const r = w.srv.handle(o.method, u.slice(HUB.length), o.headers, o.body); return r ? Promise.resolve({ status: r.code, json: async () => JSON.parse(JSON.stringify(r.body)) }) : Promise.reject(new TypeError('no')); };
   w.hub = Z.hub({ fetch, token: async () => 'tok-1', now: () => w.t, set, clear, online: () => w.online, visible: () => true, change: () => {}, rid: () => 'test-rid-' + (++w.id), tuned: () => 0, name });
-  w.say = more => { const v = w.hub.view(); if (v.note !== w.note) { w.note = v.note; w.noteAt = v.now; } return Q.words(v, { pair: [G, C], name, limit: 95000, noteAt: w.noteAt, check: false, why: null, maybe: null, ...more }); };
+  w.say = more => { const v = w.hub.view(); if (v.note !== w.note) { w.note = v.note; w.noteAt = v.now; } return Q.words(v, { pair: [G, C], name, limit: 95000, noteAt: w.noteAt, check: null, why: null, maybe: null, un: !!w.un, ...more }); };
   w.is = (line, act, more, what) => { const o = w.say(more); assert.deepEqual([(o.line + o.rest).replace(/\d\d:\d\d/, 'HH:MM'), o.act], [line, act], what); return o; };
   w.link = () => w.hub.link([G, C], 4, false, 'pair'); w.hub.open(); await settle(); return w;
 }
@@ -20,7 +20,7 @@ let w, o;
 
 /* not linked -> a click -> linked, with the time left -> a click -> not linked */
 w = await start(); o = w.is('Not linked by your hub.', 'link'); assert.deepEqual([o.label, o.lamp, o.on], ['Link', 'off', false]);
-o = w.is('Checking for a loop\u2026', 'stop', { check: true }); assert.equal(o.nodes, null, 'nothing was asked for yet, so Stop unlinks nothing'); assert.ok(o.busy);
+o = w.is('Checking for a loop\u2026', 'stop', { check: [G, C] }); assert.ok(o.busy);
 w.link(); o = w.is('Linking\u2026', 'stop'); assert.deepEqual(o.nodes, [G, C]); await settle(); w.is('Checking for a loop\u2026', 'stop'); await w.go(4000); w.is('Linking\u2026', 'stop'); await w.go(6000);
 o = w.is('Linked, 4 h left', 'unlink'); assert.deepEqual([o.label, o.lamp, o.on, o.line], ['Unlink', 'ok', true, 'Linked'], 'the minutes are not in the words that are read out'); await w.go(60000); w.is('Linked, 3 h 59 min left', 'unlink');
 w.hub.unlink([G, C], 'pair'); w.is('Unlinking\u2026', ''); await settle(); w.is('Not linked by your hub.', 'link');
@@ -44,10 +44,25 @@ w = await start(s => { s.ready = false; s.why = 'off'; }); w.is('Your hub is swi
 /* no answer = in doubt, and the safe direction is offered */
 w = await start(s => { s.down = false; }); w.srv.lose = 'after'; w.link(); await settle(); w.srv.down = true; await w.go(1000); o = w.is('No answer. It may be linked.', 'unlink'); assert.deepEqual([o.nodes, o.label, o.on, o.lamp], [[G, C], 'Unlink', false, 'warn']); w.srv.down = false; await w.go(12000); w.is('Linked, 4 h left', 'unlink');
 w = await start(); w.srv.lose = 'before'; w.link(); await settle(); await w.go(4000); w.is('Your hub didn\u2019t get that click. Not linked.', 'link'); assert.equal(w.srv.posts().length, 1);
-w = await start(s => s.put(G, C)); w.srv.down = true; w.hub.unlink([G, C], 'pair'); await settle(); await w.go(1000); w.is('No answer. It may still be linked.', 'unlink'); w.srv.down = false; await w.go(15000); w.is('Unlinking failed. Still linked, 4 h left', 'unlink');
+w = await start(s => s.put(G, C)); w.srv.down = true; w.un = true; w.hub.unlink([G, C], 'pair'); await settle(); await w.go(1000); w.is('No answer. It may still be linked.', 'unlink'); w.srv.down = false; await w.go(15000); w.is('Unlinking failed. Still linked, 4 h left', 'unlink');
 w = await start(s => { s.down = true; }); w.is('Can\u2019t reach your hub.', 'link'); w.is('Can\u2019t reach your hub. It may be linked.', 'unlink', { maybe: [G, C] });
 w = await start(s => s.put(G, C)); w.srv.down = true; await w.go(60000); assert.equal(w.say().line, 'Linked', 'a minute old is still an answer'); await w.go(60000); o = w.is('Can\u2019t reach your hub. Linked at HH:MM.', 'unlink'); assert.equal(o.on, false, 'not green on an old answer');
 w = await start((s, x) => { x.online = false; }); w.is('No internet.', 'link'); w = await start(s => { s.good.clear(); }); assert.match(w.say().line, /^Your sign-in has run out/); w = await start(s => { s.person = false; }); assert.equal(w.say().act, '');
+
+/* a doubt stays until the hub answers, also when its last answer is a second old and the Unlink was turned down */
+w = await start(); w.srv.lose = 'after'; w.link(); await settle(); w.srv.down = true; await w.go(1000); w.srv.handle = m => m === 'POST' ? { code: 401, body: {} } : null; w.un = true; w.hub.unlink([G, C], 'pair'); await settle(); await w.go(1000);
+o = w.is('Your sign-in was old. Click again. It may be linked.', 'unlink', { maybe: [G, C] }); assert.equal(o.on, false); await w.go(300000); w.is('Can\u2019t reach your hub. It may be linked.', 'unlink', { maybe: [G, C] });
+/* the hub goes silent during a link: never "still reaching", however long it lasts */
+for (const [by, limit] of [[null, 95000], ['KK7ION', 335000]]) { w = await start(s => { s.job = { rid: 'x', state: 'linking', code: '', nodes: [G, C], at: s.s(), hours: 4, by }; s.linkS = 1; }); w.srv.down = true; for (let t = 1; t <= 340; t++) { await w.go(1000); if (t < 10) continue; o = w.say({ limit, maybe: [G, C] }); assert.ok(/It may be linked\.$/.test(o.line) && o.act === 'unlink' && !o.on, t + ' s: ' + o.line); } }
+/* an Unlink or Stop that did nothing says so, and what is on stays shown */
+for (const [code, t] of [[401, 'Your sign-in was old. Click again'], [409, 'Your hub is busy with another link'], [400, 'Your hub didn\u2019t accept that']]) { w = await start(s => s.put(G, C)); const h = w.srv.handle.bind(w.srv); w.srv.handle = (m, ...a) => m === 'POST' ? { code, body: {} } : h(m, ...a); w.un = true; w.hub.unlink([G, C], 'pair'); await settle(); await w.go(4000); o = w.is(t + '. Still linked, 4 h left', 'unlink'); assert.deepEqual([o.on, o.lamp], [true, 'warn']); await w.go(121000); assert.equal(w.say().lamp, 'ok', 'not for ever'); }
+w = await start(s => { s.linkS = 60; }); w.link(); await w.go(4000); w.srv.good.clear(); w.un = true; w.hub.unlink([G, C], 'pair'); await settle(); w.is('Your sign-in was old. Click again. Linking\u2026', 'stop');
+
+/* another pair: named, and never this button's to stop */
+const Q2 = 'Hood River 145.150 and Node 551585'; w = await start(s => { s.linkS = 60; }); assert.equal(w.is('Your hub is linking ' + Q2 + '\u2026', '', { check: [Y, X] }).busy, true); w.hub.link([Y, X], 4, false, 'hub'); w.is('Your hub is linking ' + Q2 + '\u2026', ''); await w.go(5000); w.is('Your hub is linking ' + Q2 + '\u2026', '');
+w.srv.down = true; await w.go(5000); w.is('No answer. ' + Q2 + ' may be linked.', '', { maybe: [Y, X] }); await w.go(200000); w.is('Can\u2019t reach your hub. ' + Q2 + ' may be linked.', '', { maybe: [Y, X] });
+/* the pair is linked and a third node is being added: it stays "Linked", and can be unlinked */
+w = await start(s => { s.put(G, C); s.linkS = 60; s.job = { rid: 'x', state: 'checking', code: '', nodes: [Y], at: s.s(), hours: 4, by: 'KK7ION' }; }); for (let i = 0; i < 3; i++) { o = w.is('Linked. Hood River 145.150 is being added. 4 h left', 'unlink'); assert.deepEqual([o.on, o.lamp, o.nodes], [true, 'ok', [G, C]]); await w.go(4000); } w.is('Linked. Hood River 145.150 is being added. 4 h left', 'unlink', { check: [Y, X] });
 
 /* other nodes on the hub */
 w = await start(s => s.put(G, C, Y)); o = w.is('Linked. Hood River 145.150 is on too, and stays if you unlink. 4 h left', 'unlink'); assert.deepEqual(o.nodes, [G, C], 'only these two');
