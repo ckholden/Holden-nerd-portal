@@ -1,14 +1,14 @@
 // The talk button, in a real browser: the real phone/web page and the real PC app page, with a fake gateway and Chrome's fake microphone.
 // Every way an over can be interrupted has to end it: no TALKING left on the screen, no open mic, and "ptt off" sent (or the connection gone).
 // Run from the repo root:  node dmrptt/test/press.test.mjs [phone|small|computer|pc]     (all side by side). Offline: nothing can reach a real gateway.
-import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http'; import { spawn } from 'node:child_process'; import assert from 'node:assert/strict';
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http'; import { spawn } from 'node:child_process'; import assert from 'node:assert/strict'; import { freshProfile } from './profile.mjs';
 const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', sleep = ms => new Promise(r => setTimeout(r, ms));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.txt': 'text/plain', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const site = http.createServer((q, r) => { try { const f = path.join('.', decodeURIComponent(q.url.split('?')[0])), b = fs.readFileSync(f); r.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-store' }); r.end(b); } catch { r.writeHead(404); r.end(); } });
 await new Promise(r => site.listen(0, '127.0.0.1', r)); const BASE = 'http://127.0.0.1:' + site.address().port;
 
 async function browser() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'press-chrome-'));
+  const dir = freshProfile('press-chrome-');
   const p = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + dir, '--no-first-run', '--disable-extensions', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--mute-audio', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   const url = await new Promise((ok, no) => { let s = ''; p.stderr.on('data', d => { s += d; const m = /DevTools listening on (ws:\S+)/.exec(s); if (m) ok(m[1]); }); p.on('exit', () => no(new Error('Chrome stopped: ' + s))); });
   const ws = new WebSocket(url); await new Promise(r => { ws.onopen = r; }); let id = 0; const wait = {}, on = [];

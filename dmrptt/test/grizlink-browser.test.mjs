@@ -1,7 +1,7 @@
 // Link repeaters in a real browser: the real dmrptt/index.html in headless Chrome at 320 and 390 px, with a fake hub.
 // Run from the repo root:  node dmrptt/test/grizlink-browser.test.mjs [folder for the pictures] [320|390|900|1366] [1|2|3]     (320 and 390: three parts, side by side; wider: a computer, one part. 1 and 2 = tonight's hub on the app's node, as in hd2.28; 3 = the hub on its own node 697846)
 // Offline: Chrome can look up no name at all, and every request that is not for the local folder server is answered here or refused.
-import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http'; import { spawn } from 'node:child_process';
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http'; import { spawn } from 'node:child_process'; import { freshProfile } from './profile.mjs';
 import assert from 'node:assert/strict';
 import { FakeHub, G, C, HUB } from './grizlink-fake.mjs';
 const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', CLASSIC = process.argv.includes('classic'), OUT = process.argv[2] || '', WIDTHS = process.argv[3] ? [+process.argv[3]] : [320, 390, 900, 1366], PARTS = process.argv[4] ? [+process.argv[4]] : [1, 2, 3];
@@ -10,7 +10,7 @@ const site = http.createServer((q, r) => { const f = path.join('dmrptt', decodeU
 await new Promise(r => site.listen(0, '127.0.0.1', r)); const BASE = 'http://127.0.0.1:' + site.address().port;
 
 async function browser() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'griz-chrome-'));
+  const dir = freshProfile('griz-chrome-');
   const p = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + dir, '--no-first-run', '--disable-extensions', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--mute-audio', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   const url = await new Promise((ok, no) => { let s = ''; p.stderr.on('data', d => { s += d; const m = /DevTools listening on (ws:\S+)/.exec(s); if (m) ok(m[1]); }); p.on('exit', () => no(new Error('Chrome stopped: ' + s))); });
   const ws = new WebSocket(url); await new Promise(r => { ws.onopen = r; }); let id = 0; const wait = {}, on = [];
