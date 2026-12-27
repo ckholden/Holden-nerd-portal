@@ -229,7 +229,7 @@
   function mount(host, opts) {
     if (!able()) return null; if (live) live.close(); style(); opts = opts || {};
     var say = GZ.say, phone = opts.look === 'phone', B = { d: null, at: 0, skew: 0, miss: 0, busy: false, t: 0, ctl: null };
-    var S = { slot: [0, 0, 0, 0], up: [], lim: 40, hours: null, more: false, sheet: false, target: -1, q: '', why: null, hush: null, check: null, reach: {}, m: null, drop: null, all: false, ping: '', me: !opts.alone, no: false };
+    var S = { slot: [0, 0, 0, 0], up: [], lim: 40, hours: null, more: false, sheet: false, told: false, target: -1, q: '', why: null, hush: null, check: null, reach: {}, m: null, drop: null, all: false, ping: '', me: !opts.alone, no: false };
     var box, E = {}, turn = 0, actAt = 0, turned = 0, tickT, typeT, sayT, waits = [], on = true, cords = [], raf = 0, ro, still = root.matchMedia ? root.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
     var seat = GZ.seat(changed, undefined, function () { return !!S.check; }), hub = seat.hub;
 
@@ -248,7 +248,7 @@
 
     function changed() {      // the hub answered, or didn't, or something was sent
       if (!on) return; var v = view(), a, w;
-      if (v.net === 'denied' && opts.alone && opts.other) opts.other();
+      if (v.net === 'denied' && opts.alone && opts.other && !S.told) { S.told = true; opts.other(); }
       if (v.net === 'ok') {
         if (opts.alone && v.you && v.you !== ME) { only(); return; }
         if (v.you === ME) S.me = true;
