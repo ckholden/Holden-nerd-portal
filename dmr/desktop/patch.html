@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>HoldenRadio Patch board</title>
+<link rel="icon" href="/dmrptt/icon.svg">
+<!--
+  The patch board on a page of its own (12-27): "Pop out" in the PC app. The installed app opens it in his default browser, so it stands alone: its own
+  sign-in (the same account as the app), its own palette, no gateway, no microphone, no talk code. The board is /dmrptt/patchboard.js, the same as in the app.
+  Closing this page sends nothing: what is linked stays linked. Only the hub decides who gets in; "only for KJ7DTS" here is just the words for that.
+-->
+<style>
+  /* the colors of dmr/desktop/index.html, by the same names */
+  :root{
+    --face:#d4d0c8; --hi:#ffffff; --light:#dfdfdf; --shadow:#808080; --dark:#000000;
+    --title1:#000080; --title2:#1084d0; --green:#008000; --red:#c00000; --amber:#a06000;
+    --paper:#fff; --ink:#000; --hint:#404040; --hdrfg:#000080; --okfg:#006000;
+    --font:"MS Sans Serif","Microsoft Sans Serif",Tahoma,Geneva,sans-serif;
+  }
+  html.night{
+    --face:#353535; --hi:#5a5a5a; --light:#454545; --shadow:#6a6a6a; --dark:#000;
+    --paper:#1e1e1e; --ink:#e2e2e2; --hint:#a8a8a8; --hdrfg:#8fb6e8; --okfg:#5fce7f; color-scheme:dark;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  html,body{height:100%;margin:0}
+  body{display:flex;flex-direction:column;background:var(--face);color:var(--ink);font:14px/1.35 var(--font);overflow:hidden}
+  .titlebar{flex:0 0 auto;display:flex;align-items:center;gap:8px;min-height:32px;padding:2px 6px;background:linear-gradient(90deg,var(--title1),var(--title2));color:#fff}
+  .titlebar img{width:16px;height:16px}
+  h1{flex:1;margin:0;font-size:15px}
+  .btn{min-height:28px;padding:2px 14px;font:bold 14px var(--font);color:var(--ink);background:var(--face);border:2px solid;border-color:var(--hi) var(--dark) var(--dark) var(--hi)}
+  .btn:active{border-color:var(--dark) var(--hi) var(--hi) var(--dark)}
+  .btn:focus-visible{outline:2px solid var(--hdrfg);outline-offset:2px}
+  .titlebar .btn:focus-visible{outline-color:#fff;outline-offset:-5px}
+  .btn:disabled{color:var(--hint)}
+  #sign{max-width:420px;margin:48px auto;padding:16px;text-align:center;border:2px solid;border-color:var(--hi) var(--dark) var(--dark) var(--hi)}
+  #sign p{margin:0 0 12px}
+  #sign .btn{min-height:44px;font-size:16px}
+  #signMsg{margin:12px 0 0!important}
+  #board{flex:1 1 auto;min-height:0}
+</style>
+</head>
+<body>
+<script>try{if(localStorage.getItem('dmr_night')==='1')document.documentElement.classList.add('night');}catch(e){}</script>
+<header class="titlebar"><img src="/dmrptt/icon.svg" alt=""><h1>Patch board</h1><button type="button" class="btn" id="look">Night</button></header>
+<main id="sign" hidden><p id="signWhy">Sign in with the account you use in HoldenRadio.</p><button type="button" class="btn" id="signinBtn">Sign in with Google</button><p id="signMsg" role="status"></p></main>
+<div id="board"></div>
+<script src="/dmrptt/asldir.js?v=hd2.36"></script>
+<script src="/dmrptt/grizlink.js?v=hd2.39"></script>
+<script src="/dmrptt/patchboard.js?v=pb1"></script>
+<!-- the site's own Firebase settings, from the one file that holds them. Its page gate gets an empty stand-in and does nothing: this page has its own sign-in -->
+<script>window.firebase={apps:[1],auth:function(){return{onAuthStateChanged:function(){}}}};</script>
+<script src="/portal-auth.js"></script>
+<script>document.documentElement.style.visibility='';</script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+const $ = id => document.getElementById(id), auth = getAuth(initializeApp(window.FIREBASE_CONFIG)), root = document.documentElement;
+let board = null;
+
+/* what grizlink.js needs from a page. No channel here, so nothing to tune and nothing to listen with. who() = the call sign the hub gave this sign-in */
+HoldenGriz.page = {
+  call: () => '', asl: () => false, tuned: () => 0, name: () => '', can: () => false, note: () => {}, shield: () => {}, held: () => {}, left: () => {},
+  token: f => auth.currentUser ? auth.currentUser.getIdToken(!!f) : null,
+  hubnode: n => { try { if (!n) return localStorage.getItem('hd2_hubnode'); localStorage.setItem('hd2_hubnode', n); } catch (e) {} return 0; },
+  list: () => '/dmrptt/asldir.txt?v=20261223'
+};
+function sign(why, again) { $('sign').hidden = false; $('signWhy').textContent = why; $('signinBtn').textContent = again ? 'Use another account' : 'Sign in with Google'; $('signinBtn').disabled = false; $('signMsg').textContent = ''; }
+$('signinBtn').onclick = async () => {
+  $('signinBtn').disabled = true; $('signMsg').textContent = 'Opening Google sign-in…';
+  const p = new GoogleAuthProvider(); if (auth.currentUser) p.setCustomParameters({ prompt: 'select_account' });
+  try { await signInWithPopup(auth, p); show(auth.currentUser); }
+  catch (e) { $('signMsg').textContent = 'Sign-in failed: ' + (e.code || e.message); $('signinBtn').disabled = false; }
+};
+let who = null;
+function show(user) {
+  if (user && who === user.uid && board) return;
+  if (board) board.close(); board = null; $('board').textContent = ''; who = user ? user.uid : null;
+  if (!user) { sign('Sign in with the account you use in HoldenRadio.'); return; }
+  $('sign').hidden = true;
+  if (!window.HoldenPatch || !HoldenPatch.able()) { $('board').textContent = 'The board did not load. Reload the page.'; return; }
+  board = HoldenPatch.mount($('board'), { look: 'pc', alone: true, listen: null, other: () => { board = null; sign('Signed in with another account?', true); } });
+}
+onAuthStateChanged(auth, show);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && board) board.escape(); });
+
+function lookBtn() { $('look').textContent = root.classList.contains('night') ? 'Day' : 'Night'; $('look').setAttribute('aria-label', 'Change to the ' + $('look').textContent.toLowerCase() + ' look'); }
+function night(on) { root.classList.toggle('night', on); lookBtn(); }
+$('look').onclick = () => { const on = !root.classList.contains('night'); night(on); try { localStorage.setItem('dmr_night', on ? '1' : '0'); } catch (e) {} };
+addEventListener('storage', e => { if (e.key === 'dmr_night') night(e.newValue === '1'); });          // the app in this browser changed it
+lookBtn();
+</script>
+</body>
+</html>

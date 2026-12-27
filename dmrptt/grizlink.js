@@ -278,6 +278,7 @@
           newest: s ? s.links.reduce(function (a, l) { return Math.max(a, l.since * 1000 - h.skew); }, 0) : 0, ends: s && s.ends ? s.ends * 1000 - h.skew : 0, keeps: !!s && s.keeps, alone: !!s && s.alone,
           open: !!s && s.keeps && !s.ends && s.links.some(function (l) { return !going(s, l); }), last: s && s.last ? { code: s.last.code, nodes: s.last.nodes, at: s.last.at * 1000 - h.skew, by: other(s.last.by) } : null, job: null, busy: active(), note: h.note, pend: null, tuned: env.tuned ? env.tuned() : 0 };
         if (s) s.links.forEach(function (l) { v.links[l.node] = { up: l.up, going: going(s, l), since: l.since * 1000 - h.skew, by: other(l.by), back: l.back, next: l.next ? l.next * 1000 - h.skew : 0 }; });
+        v.you = s ? s.you : '';      // patchboard: whose sign-in the hub sees
         if (h.pend) v.pend = { kind: h.pend.kind, nodes: h.pend.nodes, all: !!h.pend.all, where: h.pend.where, lost: h.pend.lost, slow: now - h.pend.at > 5000 };
         if (j && (active() || (j.state === 'refused' && !gone[j.rid] && ((mine && mine.rid === j.rid) || (s.now - j.at < 120 && !has(['tuned', 'unknown'], j.code)))))) {
           var my = mine && mine.rid === j.rid ? mine : null;
@@ -481,6 +482,8 @@
   function first(call) { return String(call || '').toUpperCase() === WHO[0]; }      // the only one the older hub knows
 
   root.HoldenGriz = { check: check, look: look, patient: patient, words: words, allowed: allowed, hub: Hub, top: top, clean: clean, canLink: canLink, left: left, until: until, gate: Gate, holds: Held, page: null, before: function () { return false; }, button: function () {}, close: function () {} };
+  /* patchboard: the words, times and address for the patch board (patchboard.js), so there is one set of them. LAST is added below */
+  root.HoldenGriz.say = { api: HUBAPI, REFUSE: REFUSE, NOTE: NOTE, DOWN: DOWN, AWAY: AWAY, clock: clock, choices: choices, usual: usual, hrs: hrs };
   if (!root.document) return;
 
   /* ==== the screen ==== */
@@ -615,6 +618,7 @@
 
   /* ---- "Your link hub" ---- */
   var LAST = { loop: 'Audio loop, so your hub dropped ', doubt: 'Possible loop, so your hub dropped ', keyed: 'Both sides were on the air at once, so your hub dropped ', quiet: 'Unlinked after 30 quiet minutes', time: 'Time ran out, so your hub dropped ', off: 'Your hub was switched off and dropped ', restart: 'Your hub restarted and dropped ', gone: 'Couldn\u2019t keep it linked, so your hub gave up on ' };
+  root.HoldenGriz.say.LAST = LAST;      // patchboard
   function paintHub(h, ready) {
     var c = E.hub, ok = h.net === 'ok', p = h.pend, j = h.job && h.job.where === 'hub' ? h.job : null, n = h.list.length, up = h.list.filter(function (x) { return h.links[x].up; }).length, t, say = [], cls = '', warn = '', l = n ? until(h) : null, bk = backs(h, h.list);
     if (!ok) { t = AWAY[h.net]; cls = h.net === 'wait' || h.net === 'old' ? '' : 'warn'; say = t[1] ? [h.net === 'lost' && h.keeps ? 'Your hub isn\u2019t answering. What it links stays linked until its time is up, or until you unlink.' : t[1]] : []; t = t[0]; if (n) say.push('Last seen on it at ' + clock(h.at) + ': ' + join(h.list.map(name)) + '.'); }
