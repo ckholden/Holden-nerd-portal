@@ -2022,6 +2022,7 @@ function handle(m) {
   } else if (m.ev === 'tuned') {
     if ((keyed || pttSource) && +m.tg !== +curTG) { txOff('ui'); toast('The channel changed - you are no longer transmitting'); }
     if (LINKNET[curNet] && netUp && +curTG > 0 && +m.tg !== +curTG) talkWait('link', 6000);     // also on the way to no node at all
+    if (+m.tg !== +curTG) rxClear();
     curTG = m.tg; if (tuneAsk.tg === +m.tg) talkWait('tune', 0); paintTg(); renderTGs(); renderPatch(); paintNetStatus();
     try { updateSelectedConsoleModule(); } catch (e) {}
     /* Audio device choice is a static app setting, not per-TG - re-assert it on every
@@ -2047,6 +2048,7 @@ function handle(m) {
     if (m.net !== curNet) linkAuto = '';
     if (m.net !== curNet && (keyed || pttSource)) { txOff('ui'); toast('Another device changed the network - you are no longer transmitting'); }
     if (m.net !== curNet) talkWait('link', 0);
+    if (m.net !== curNet || +m.tg !== +curTG) rxClear();
     curNet = m.net; curTG = m.tg; netPendAt = 0; if (curNet !== 'asl') aslOn = 0;
     /* TGIF's primary bridge never stops, so it's always immediately usable. BM/PNW go
        through the exclusive-lock handoff (stop the hotspot's leg, start the app's bridge,
@@ -2150,8 +2152,10 @@ function handle(m) {
 function bumpRxAlive() {
   $('rx').classList.add('on');
   clearTimeout(handle._t);
-  handle._t = setTimeout(() => { $('rx').classList.remove('on'); $('rx').textContent = 'Idle'; $('onair').textContent = '-'; DmrCalls.idle(); tilesSoon(); }, 1600);
+  handle._t = setTimeout(rxClear, 1600);
 }
+/* Also run when the channel or network really changes: "Receiving" belonged to the channel he left. */
+function rxClear() { clearTimeout(handle._t); $('rx').classList.remove('on'); $('rx').textContent = 'Idle'; $('onair').textContent = '-'; DmrCalls.idle(); tilesSoon(); }
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 /* ---- HOLDEN private master: device TG list + PATCHED indicator (2026-10-12, CONTRACT 8e) ----
@@ -5635,18 +5639,19 @@ let tileMoved = 0;
    (holdMsg, netUp), and only while he still holds: letting go, leaving the window, or 4 s without an answer means he only moved.
    A short click (under a quarter second) never talks, nor does a double click. Somebody on the air there: he goes there and hears them. */
 let tileWant = null, tileWantT = null;
-const TILE_HOLD = 250, TILE_LISTEN = 700, TILE_WAIT = 4000;       // LISTEN: nobody tells this PC who talks there, so once there it listens a moment first
+const TILE_HOLD = 250, TILE_LISTEN = 700, TILE_WAIT = 4000;       // LISTEN: once there it always listens a moment first. The live feed runs seconds behind: it can stop a key-up, never shorten this
 function tileDrop() { clearInterval(tileWantT); tileWantT = null; if (tileWant) { tileWant = null; tilesSoon(); } }
 function tileTry() {
   const w = tileWant, now = Date.now(); if (!w) { tileDrop(); return; }
   if (keyed || pttSource || onPhone() || document.hidden || !document.hasFocus() || !ws || ws.readyState !== 1 || tileOut(w.net + '-' + w.tg)) { tileDrop(); return; }
+  const lv = live.at(w.net, w.tg); if ((lv && lv.now) || (w.at && $('rx').classList.contains('on'))) { tileDrop(); toast('Somebody is talking there. Listen, then press again to talk.'); return; }
   if (now > w.till) { tileDrop(); toast('Not there yet. Wait until the box says Ready, then hold the bolt again.'); return; }
   if (now < w.from || curNet !== w.net || +curTG !== w.tg || !netUp || netPending() || holdMsg()) return;
   if (!w.at) w.at = now;
-  if (now - w.at < w.listen) return;
+  if (now - w.at < TILE_LISTEN) return;
   tileDrop(); txOn('mouse');
 }
-function tileHold(net, tg, from, listen) { tileDrop(); tileWant = { net: net, tg: +tg, from: from, listen: listen || 0, at: 0, till: Date.now() + TILE_WAIT }; tileWantT = setInterval(tileTry, 30); tilesSoon(); }
+function tileHold(net, tg, from) { tileDrop(); tileWant = { net: net, tg: +tg, from: from, at: 0, till: Date.now() + TILE_WAIT }; tileWantT = setInterval(tileTry, 30); tilesSoon(); }
 function consolePttOn(net, tg, ev) {
   if (ev && ev.button) return;                                   // left button only
   if (!ws || ws.readyState !== 1) return;
@@ -5655,7 +5660,7 @@ function consolePttOn(net, tg, ev) {
     tileDrop(); tileMoved = Date.now();
     const lv = live.at(net, +tg), can = con2() && !LINKNET[net] && tileCan(net, +tg) && !onPhone();
     if (selectConsoleChannel(net, tg) === true || !hasNet(net)) return;
-    if (can && !(lv && lv.now)) tileHold(net, tg, tileMoved + TILE_HOLD, lv ? 0 : TILE_LISTEN);
+    if (can && !(lv && lv.now)) tileHold(net, tg, tileMoved + TILE_HOLD);
     else toast(can ? 'Somebody is talking there. Listen, then press again to talk.' : 'Going there. Listen, then press again to talk.');
     return;
   }
@@ -6050,7 +6055,7 @@ function paintTiles() {
   const online = !!(ws && ws.readyState === 1), listen = !!me.listen_only, on = $('rx').classList.contains('on');
   live.want(online && me.approved ? cfg.consoleChannels.filter(c => hasNet(c.net)) : []);
   grid.querySelectorAll('.tile[data-net]').forEach(t => {
-    const net = t.dataset.net, tg = +t.dataset.tg, sel = net === curNet && tg === +curTG, link = !!LINKNET[net], lv = live.at(net, tg), h0 = heardAt[net + '-' + tg], h = lv && lv.t && (!h0 || lv.t > h0.t) ? { w: lv.call, n: lv.name, t: lv.t } : h0, fresh = h && Date.now() - h.t < HEARD_KEEP ? h : null;
+    const net = t.dataset.net, tg = +t.dataset.tg, sel = net === curNet && tg === +curTG, link = !!LINKNET[net], lv = live.at(net, tg), h0 = heardAt[net + '-' + tg], h = !sel && lv && lv.now ? { w: lv.call, n: lv.name, t: Date.now() } : lv && lv.t && (!h0 || lv.t > h0.t) ? { w: lv.call, n: lv.name, t: lv.t } : h0, fresh = h && Date.now() - h.t < HEARD_KEEP ? h : null;
     let say, st = '';
     if (sel) {
       if (!online) say = 'Not online'; else if (keyed) { say = 'Talking'; st = 'tx'; } else if (netUp && on) { say = 'Receiving'; st = 'rx'; }
