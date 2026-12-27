@@ -759,7 +759,8 @@ try{(function(){var z=window.dmrZoomFor(localStorage.getItem('dmr_textsize')||'a
 <script src="/dmrptt/asldir.js?v=hd2.36"></script>   <!-- hd2.21: AllStar node search + "linked to" (shared with the phone app) -->
 <script src="/dmrptt/grizlink.js?v=hd2.38"></script>   <!-- 12-25: Link repeaters, the phone app's own card (KJ7DTS and KK7ION only) -->
 <script src="/dmrptt/faceid.js?v=fid1"></script>   <!-- faceid 12-14: Face ID lock on KJ7DTS (shared with the phone app) -->
-<script src="/dmr/desktop/calls.js?v=c7"></script>   <!-- 12-26: the call record, missed calls and replay. Before console.js, which draws it -->
+<script src="/dmr/desktop/calls.js?v=c8"></script>   <!-- 12-26: the call record, missed calls and replay. Before console.js, which draws it -->
+<script src="/dmr/desktop/recordings.js?v=r1"></script>   <!-- 12-26: View > Recordings (KJ7DTS only). After calls.js, before the module -->
 <script>/* the radio must work without the call log: if calls.js did not load, every call to it does nothing */
 if (!window.DmrCalls) { window.DmrCalls = {}; 'init hello bye talker pcm idle tx phone stop pull seen on playing live last wipe unwipe wiped'.split(' ').forEach(function (k) { DmrCalls[k] = function () { return null; }; }); DmrCalls.mine = function () { return false; }; DmrCalls.shown = function () { return true; }; DmrCalls.rows = DmrCalls.missed = function () { return []; }; DmrCalls.missedCount = function () { return 0; }; DmrCalls.play = DmrCalls.canReplay = function () { return false; }; DmrCalls.known = function () { return 'wait'; }; }</script>
 <script src="/dmr/desktop/live.js?v=l1"></script>   <!-- 12-26: who is on the air on the boxes he is not on. Listens only -->
@@ -2549,7 +2550,7 @@ document.addEventListener('keydown', (e) => {
   if (!isPttKey || e.repeat) return;
   /* 2026-11-03 (Christian): Space doesn't key while Settings is open -- it presses the button there, as
      anywhere. The foot pedal and the PTT button still key. */
-  if (keysOff(e.code)) return;
+  if (keysOff(e.code) || (typeof recKeys === 'function' && recKeys(e.code))) return;          // recKeys: recordings.js
   /* 2026-10-17 (Christian): while typing in a text field only the F24 foot pedal keys up. Space, Right-Shift,
      Right-Ctrl and a remapped key type normally there; F24 types nothing, so hold-pedal-and-type keeps working. */
   if (typingInField() && e.code !== 'F24') return;
@@ -2569,7 +2570,7 @@ document.addEventListener('keyup', (e) => {
      mid-over (the old key must still end the over it started). Review catches 2026-08-18. */
   const armed = keyed && pttSource === 'key:' + e.code;
   if (e.code === 'Space' && !armed && cfg.spacePtt === false) return;   // Space isn't a PTT key on this PC
-  if (!armed && !capturingPttKey && keysOff(e.code)) return;   // Settings or a box's menu open: the key does its own job
+  if (!armed && !capturingPttKey && (keysOff(e.code) || (typeof recKeys === 'function' && recKeys(e.code)))) return;   // Settings or a box's menu open: the key does its own job
   const isPttKey = armed || (e.code === targetCode || e.code === 'F24' || e.code === 'ControlRight' || e.code === 'ShiftRight');
   if (!isPttKey) return;
   /* The ARMED key always releases (stuck-TX rule). Any other PTT-key release while typing is just typing:
@@ -2586,9 +2587,10 @@ function updatePttHint() {
   if (me.listen_only) { $('ptthint').textContent = 'Listen-only account - receive and chat, no transmit'; return; }
   const key = cfg.pttKey || 'Space';
   let label = key === 'Space' ? 'SPACEBAR' : keyName(key);
-  if (key === 'Space' && cfg.spacePtt === false) label = 'your foot pedal (F24)';
+  if ((key === 'Space' && cfg.spacePtt === false) || (typeof recKeys === 'function' && recKeys(key))) label = 'your foot pedal (F24)';
   $('ptthint').innerHTML = '<b>Hold ' + label + ' to talk</b> &mdash; or hold the button. Release to stop.';
 }
+addEventListener('recwin', updatePttHint);          // Recordings opened or closed
 
 /* ⚠ NONE of these used to check whether you were typing, and #chatin deliberately
    lets F-keys bubble up to this listener (see its own keydown handler). So F1 and
