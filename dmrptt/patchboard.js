@@ -48,7 +48,7 @@
     function sec(x) { return whole(x) && x < 1e11 ? x : 0; } function part(x) { return x && typeof x === 'object' ? x : {}; } function nums(a) { return (Array.isArray(a) ? a : []).filter(whole).slice(0, 8); }
     var t = part(d.talk), n = part(d.nodes), e = part(d.events), l = part(t.last);
     return { now: d.now,
-      talk: { ok: t.ok === true, keyed: (Array.isArray(t.keyed) ? t.keyed : []).filter(function (k) { return k && whole(k.node) && sec(k.since); }).slice(0, 4).map(function (k) { return { node: k.node, since: k.since }; }), last: whole(l.node) && sec(l.at) ? { node: l.node, at: l.at } : null },
+      talk: { ok: t.ok === true, keyed: (Array.isArray(t.keyed) ? t.keyed : []).filter(function (k) { return k && whole(k.node); }).slice(0, 4).map(function (k) { return { node: k.node, since: sec(k.since) }; }), last: whole(l.node) && sec(l.at) ? { node: l.node, at: l.at } : null },
       nodes: { ok: n.ok === true, list: (Array.isArray(n.list) ? n.list : []).filter(function (x) { return x && whole(x.node); }).slice(0, 8).map(function (x) { return { node: x.node, name: str(x.name, 24) || 'Node ' + x.node, up: x.up === true ? true : x.up === false ? false : null, since: sec(x.since) }; }) },
       events: { ok: e.ok === true, list: (Array.isArray(e.list) ? e.list : []).filter(function (x) { return x && whole(x.id) && sec(x.at) && typeof x.kind === 'string'; }).slice(0, 40).map(function (x) {
         return { id: x.id, at: x.at, kind: x.kind, nodes: nums(x.nodes), by: /^[A-Z0-9]{3,8}$/.test(x.by) ? x.by : '', why: /^[a-z]{1,20}$/.test(x.why) ? x.why : '', auto: x.auto === true }; }) } };
@@ -59,7 +59,7 @@
     if (!b || !b.talk.ok || !on.length) return null;
     var k = b.talk.keyed.filter(function (x) { return has(on, x.node); }), l = b.talk.last, who = k.map(function (x) { return x.node; }), n = who.map(function (x) { return name(x); });
     if (k.length > 1) return { who: who, line: join(n) + (k.length === 2 ? ' are both talking' : ' are talking'), sub: '' };
-    if (k.length) return { who: who, line: n[0] + ' is talking' + (s - k[0].since > 600 ? '' : ' ' + mmss(s - k[0].since)), sub: '' };      // a mark can stick: no counter after 10 minutes
+    if (k.length) return { who: who, line: n[0] + ' is talking' + (!k[0].since || s - k[0].since > 600 ? '' : ' ' + mmss(s - k[0].since)), sub: '' };      // no counter when nobody knows since when, and after 10 minutes: a mark can stick
     return { who: [], line: 'Quiet right now', sub: l ? 'Last: ' + name(l.node) + ', ' + clock(l.at) : '' };
   }
 
@@ -79,17 +79,33 @@
     all = all.filter(function (d) { return d.nodes.length && !d.nodes.every(function (n) { return v.links[n]; }); }).sort(function (a, b) { return Math.abs(a.at - b.at) < 5000 ? b.id - a.id : b.at - a.at; });
     return all[0] && !seen(all[0], mark) ? all[0] : null;
   }
-  /* nodes that were linked in the last good answer and are not in this one, when nobody says why. was = {up, last} */
+  /* nodes that were linked in the last good answer and are not in this one. was = {up, at: when that was, last, what: how the hub's last end was then}, un = what he took off here (true = all)
+     -> null or {nodes, at, seen, sure}. sure = two looks right after each other and no new word from the hub: the far side let go just now. Else nobody knows when or why */
+  function what(l) { return l ? l.code + l.nodes.join() : ''; }
   function vanished(was, v, un) {
-    if (!was || un === true) return [];
-    var told = v.last && v.last.at > was.last + 2500 ? v.last.nodes : [];
-    return was.up.filter(function (n) { return !v.links[n] && !has(told, n) && !(un && has(un, n)); });
+    if (!was || un === true) return null;
+    var l = v.last, news = !!l && (l.at > was.last + 2500 || what(l) !== was.what), a = was.up.filter(function (n) { return !v.links[n] && !(news && has(l.nodes, n)) && !(un && has(un, n)); });
+    return a.length ? { nodes: a, at: v.at, seen: was.at, sure: !news && v.at - was.at <= 3e4 } : null;      // 30 s: the hub is asked every 20 s at the slowest
   }
+  /* the plain line for the ones that are not sure. Not when asl-board tells it, and for 12 hours at most */
+  function goneWords(g, events, v, say, list) {
+    var a = g ? g.nodes.filter(function (n) { return !v.links[n] && !(events || []).some(function (e) { return e.t > g.seen - 5000 && e.kind !== 'linked' && e.kind !== 'refused' && has(e.nodes, n); }); }) : [];
+    return a.length && v.now - g.at < HALF ? list(a) + (a.length > 1 ? ' are' : ' is') + ' no longer linked. Last seen linked ' + when(g.seen, v.now, say.clock) + '.' : '';
+  }
+  /* for how many hours a dropped one is plugged back in. What is linked keeps its end (the hub never makes it shorter); else as near to the old end as the hub's choices come; else `other`.
+     old = {nodes, ends, open} of when it was linked. term() says it on the button */
+  function backFor(v, say, old, nodes, other) {
+    var c = say.choices(v).filter(Boolean), r = old && old.ends - v.now;
+    if (v.list.length && (v.open || v.ends)) return v.open ? 0 : c[0];
+    if (!old || !nodes.some(function (n) { return has(old.nodes, n); }) || (old.open ? !v.keeps : !old.ends)) return other;
+    return old.open ? 0 : c.reduce(function (a, b) { return Math.abs(b * 36e5 - r) < Math.abs(a * 36e5 - r) ? b : a; });
+  }
+  function term(v, say, h) { return !h || v.open ? 'until you unlink' : v.list.length && v.ends > v.now + h * 36e5 ? 'until ' + say.clock(v.ends) : 'for ' + say.hrs(h); }
   function dropWords(d, say, list, now) {
     return d.why === 'lost' ? list(d.nodes) + ' dropped off ' + when(d.at, now, say.clock) + '. The other side let go or the connection broke.' : say.LAST[d.why] + (list(d.nodes) || 'its links') + ' ' + when(d.at, now, say.clock) + '.';
   }
 
-  /* ---- the one sentence in the middle. o = {v, say, list(nodes) -> names, drop, had: {nodes, at}, picked, check: nodes, why, hush: a note he has put away}
+  /* ---- the one sentence in the middle. o = {v, say, list(nodes) -> names, drop, gone: the words for what is only gone, had: {nodes, at}, picked, check: nodes, why, hush: a note he has put away}
      -> {m: what it is about, head, sub, tone: ok | plain | work | warn | bad} ---- */
   function middle(o) {
     var v = o.v, S = o.say, p = v.pend, j = v.job, list = o.list, now = v.now, picked = o.picked || [];
@@ -121,19 +137,19 @@
       return out('back', list(back) + ' dropped off. Your hub ' + (t > now ? 'tries again at ' + S.clock(t) + '.' : 'is linking ' + it + ' again now.'), 'warn', up.length > 1 ? linked() : '');
     }
     if (on.length > up.length) return out('link', 'Still reaching ' + list(on.filter(function (n) { return !v.links[n].up; })) + '…', 'work', up.length > 1 ? linked() : '');
-    if (up.length) return out(up.length > 1 ? 'on' : 'one', linked(), up.length > 1 ? 'ok' : 'warn', picked.length ? list(picked) + ': not linked yet.' : ended());
+    if (up.length) return out(up.length > 1 ? 'on' : 'one', linked(), up.length > 1 ? 'ok' : 'warn', picked.length ? list(picked) + ': not linked yet.' : [ended(), o.gone].filter(Boolean).join(' '));
     if (picked.length) return out('picked', list(picked) + ': not linked yet.', 'plain', picked.length > 1 ? '' : 'Plug in another to join them.');
-    var e = ended(); return out('idle', 'Nothing is linked.' + (e ? ' ' + e : ''), 'plain');
+    var e = ended(); return out('idle', 'Nothing is linked.' + (e ? ' ' + e : ''), 'plain', o.gone);
   }
 
   /* ---- "What happened lately" ---- */
   var NOT = { joined: 'already joined another way', loop: 'audio loop there', doubt: 'possible loop', keyed: 'both sides were on the air at once', toobig: 'too many nodes there to check for a loop', pause: 'your hub was waiting after the last try', unknown: 'not every node could be read', tuned: 'your node can’t do both', badnode: 'that number can’t be linked',
     blocked: 'on your do-not-link list', full: 'your hub was full', cap: 'too many links in 10 minutes', off: 'your hub was switched off', asterisk: 'your node wasn’t running', unregistered: 'AllStar didn’t see your node', noanswer: 'a node didn’t answer', starting: 'your hub was starting up' };
   function eventWords(e, say, list) {
-    var n = list(e.nodes) || 'its links', who = e.by && e.by !== ME ? e.by : 'You';
-    if (e.kind === 'linked') return e.auto ? n + (e.nodes.length > 1 ? ' are' : ' is') + ' linked again.' : who + ' linked ' + n + '.';
-    if (e.kind === 'refused') return n + (who === 'You' ? '' : ', asked by ' + who) + '. Not linked: ' + (NOT[e.why] || 'your hub said no') + '.';
-    if (e.kind === 'unlinked') return who + ' unlinked ' + n + '.';
+    var n = list(e.nodes) || 'its links', who = e.by === ME ? 'You' : e.by;      // '' = nobody knows who
+    if (e.kind === 'linked') return e.auto ? n + (e.nodes.length > 1 ? ' are' : ' is') + ' linked again.' : who ? who + ' linked ' + n + '.' : 'Linked: ' + n + '.';
+    if (e.kind === 'refused') return n + (!who || who === 'You' ? '' : ', asked by ' + who) + '. Not linked: ' + (NOT[e.why] || 'your hub said no') + '.';
+    if (e.kind === 'unlinked') return who ? who + ' unlinked ' + n + '.' : 'Unlinked: ' + n + '.';
     if (e.kind === 'time') return say.LAST.time + n + '.';
     if (e.kind === 'back') return n + ' dropped off. Your hub tries again by itself.';
     if (e.kind === 'dropped') return e.why === 'lost' ? n + ' dropped off. The other side let go or the connection broke.' : e.why === 'quiet' ? say.LAST.quiet + ': ' + n + '.' : say.LAST[e.why] ? say.LAST[e.why] + n + '.' : n + ' dropped off.';
@@ -150,13 +166,13 @@
     return { rows: l, total: l.length };          // by town, all of them: the shelf shows 40 and more on a tap
   }
 
-  var pure = { str: str, Names: Names, order: order, pairNew: pairNew, canPick: canPick, hello: hello, clean: clean, talk: talk, seen: seen, dropOf: dropOf, vanished: vanished, dropWords: dropWords, middle: middle, eventWords: eventWords, nodeWords: nodeWords, search: search, state: state, town: town, left: left, RED: RED };
+  var pure = { str: str, Names: Names, order: order, pairNew: pairNew, canPick: canPick, hello: hello, clean: clean, talk: talk, seen: seen, dropOf: dropOf, vanished: vanished, what: what, goneWords: goneWords, backFor: backFor, term: term, dropWords: dropWords, middle: middle, eventWords: eventWords, nodeWords: nodeWords, search: search, state: state, town: town, left: left, RED: RED };
   if (typeof module === 'object' && module && module.exports) { module.exports = pure; return; }
   if (!root.document) return;
 
   /* ==== on the page ==== */
   var doc = root.document, GZ = root.HoldenGriz, A = root.HoldenASL, SEEN = 'hdmr_patch_seen', STARS = 'hdmr_patch_stars', PING = 'hdmr_patch_look', LIST = '/dmrptt/asldir.txt?v=20261223';
-  var MEMO = { was: null, lost: null, had: null, off: false, un: null }, ROWS = {}, all = null, live = null;      // MEMO outlives a closed board: what it saw last, so a drop in between is still told
+  var MEMO = { was: null, lost: null, gone: null, term: null, had: null, off: false, un: null }, ROWS = {}, all = null, live = null;      // MEMO outlives a closed board: what it saw last, so a drop in between is still told
   function able() { return !!(GZ && GZ.seat && GZ.say && GZ.page && A); }          // an older grizlink.js in a cache: no board, no half of one
   function row(n) { return ROWS[n]; }
   var name = Names(row);
@@ -175,10 +191,12 @@
   /* new contents only when they differ, and the focus stays on the same button */
   function fill(host, key, kids) {
     if (host.key === key) return false; host.key = key;
-    var f = doc.activeElement, k = host.contains(f) && f !== host && (f.dataset.k || '-'); host.textContent = ''; kids().forEach(function (x) { if (x) host.appendChild(x); });
+    var was = labels(host), f = doc.activeElement, k = host.contains(f) && f !== host && (f.dataset.k || '-'); host.textContent = ''; kids().forEach(function (x) { if (x) host.appendChild(x); });
     if (k) { var e = host.querySelector('[data-k="' + k + '"]'); focus(e && !e.disabled ? e : live && live.home()); }
+    if (labels(host) !== was) host.turned = Date.now();      // other buttons under the finger: see the guard in build()
     return true;
   }
+  function labels(host) { return [].map.call(host.querySelectorAll('button'), function (b) { return b.textContent; }).join('|'); }
 
   var styled = false;
   function style() {
@@ -228,9 +246,9 @@
   /* host = an empty element with a height. opts = {look: 'pc' | 'phone', alone: a page of its own, listen(node) or null, leave() = not his any more, or null} */
   function mount(host, opts) {
     if (!able()) return null; if (live) live.close(); style(); opts = opts || {};
-    var say = GZ.say, phone = opts.look === 'phone', B = { d: null, at: 0, skew: 0, miss: 0, busy: false, t: 0, ctl: null };
+    var say = GZ.say, phone = opts.look === 'phone', B = { d: null, ev: null, top: -1, at: 0, skew: 0, miss: 0, busy: false, t: 0, ctl: null };
     var S = { slot: [0, 0, 0, 0], up: [], lim: 40, hours: null, more: false, sheet: false, told: false, target: -1, q: '', why: null, hush: null, check: null, reach: {}, m: null, drop: null, all: false, ping: '', me: !opts.alone, no: false };
-    var box, E = {}, turn = 0, actAt = 0, turned = 0, tickT, typeT, sayT, waits = [], on = true, cords = [], raf = 0, ro, still = root.matchMedia ? root.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+    var box, E = {}, turn = 0, actAt = 0, tickT, typeT, sayT, waits = [], on = true, cords = [], raf = 0, ro, still = root.matchMedia ? root.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
     var seat = GZ.seat(changed, undefined, function () { return !!S.check; }), hub = seat.hub;
 
     /* ---- what is known ---- */
@@ -240,11 +258,14 @@
     function nm(n) { return name(n, near()); }
     function list(a) { var x = near().concat(a); return join(order(a).map(function (n) { return name(n, x); })); }
     function picked(v) { return S.slot.filter(function (n) { return n && !v.links[n] && !(S.drop && has(S.drop.nodes, n)); }); }
-    function events() { return B.d ? B.d.events.list.map(function (e) { var o = {}; for (var k in e) o[k] = e[k]; o.t = e.at * 1000 - B.skew; return o; }) : null; }
+    function dropped(v) { return S.drop ? S.drop.nodes.filter(function (n) { return !v.links[n]; }) : []; }
+    function canBack(v) { return dropped(v).filter(function (n) { return canPick(n, GZ.canLink); }); }          // PRA, linked by somebody else, is not for this board to link
+    function events() { return B.ev ? B.ev.map(function (e) { var o = {}; for (var k in e) o[k] = e[k]; o.t = e.at * 1000 - B.skew; return o; }) : null; }
     function clockS(s) { return say.clock(s * 1000 - B.skew); }          // the server's seconds, on this device's clock
     function upNow(v) { return v.net === 'ok' ? v.list.filter(function (n) { return v.links[n].up && !v.links[n].going; }) : []; }
     function working(v) { return !!(v.pend || v.busy || S.check); }
     function hoursOf(v) { return S.hours !== null && has(say.choices(v), S.hours) ? S.hours : say.usual(v); }
+    function hoursBack(v, a) { return backFor(v, say, MEMO.term, a, hoursOf(v)); }
 
     function changed() {      // the hub answered, or didn't, or something was sent
       if (!on) return; var v = view(), a, w;
@@ -254,11 +275,13 @@
         if (v.you === ME) S.me = true;
         if (!S.me) return;
         if (!v.busy && !v.pend) {      // a drop the hub has no word for: a node that was linked is only gone
-          a = vanished(MEMO.was, v, MEMO.un); if (a.length) MEMO.lost = { nodes: a, at: v.at };
+          a = vanished(MEMO.was, v, MEMO.un); if (a) MEMO[a.sure ? 'lost' : 'gone'] = a;
           if (MEMO.lost && (MEMO.lost.nodes.every(function (n) { return v.links[n]; }) || (v.last && v.last.at > MEMO.lost.at + 2500))) MEMO.lost = null;
-          MEMO.un = null; MEMO.was = { up: upNow(v), last: v.last ? v.last.at : 0 };
+          if (MEMO.gone && MEMO.gone.nodes.every(function (n) { return v.links[n]; })) MEMO.gone = null;
+          MEMO.un = null; MEMO.was = { up: upNow(v), at: v.at, last: v.last ? v.last.at : 0, what: what(v.last) }; if (MEMO.was.up.length) MEMO.term = { nodes: MEMO.was.up, ends: v.ends, open: v.open };
         }
         MEMO.had = { nodes: upNow(v), at: v.at };
+        if (B.ev && !B.d) B.ev = B.ev.filter(function (e) { return e.kind !== 'dropped' || !e.nodes.every(function (n) { return v.links[n] && v.links[n].up; }); });      // nobody tells any more that they were linked again: that drop is over
         feeding = true; seat.saw(v); feeding = false;
         a = v.list.join() + v.busy; if (a !== S.ping) { if (S.ping) keep(PING, Date.now()); S.ping = a; }      // another board in this browser looks at once
         if (!B.at && !B.busy) ask();
@@ -269,17 +292,18 @@
     function only() { S.no = true; close(true); host.textContent = ''; var p = h('p', { role: 'alert' }, 'This board is only for ' + ME + '.'); p.style.cssText = 'padding:16px;font-size:18px'; host.appendChild(p); if (opts.other) opts.other(); }
     /* the four slots follow the hub: what it links has a slot, what it let go of leaves it. What he only picked stays */
     function sync(v) {
-      S.drop = S.me && v.net === 'ok' ? dropOf(v, events(), MEMO.lost, mark()) : S.drop;
+      var was = S.drop; S.drop = S.me && v.net === 'ok' ? dropOf(v, events(), MEMO.lost, mark()) : S.drop;
       if (v.net !== 'ok') return;
-      var up = upNow(v), dn = S.drop ? S.drop.nodes : [];
-      S.slot = S.slot.map(function (n) { return n && !v.links[n] && has(S.up, n) && !has(dn, n) ? 0 : n; }); S.up = up;
+      var up = upNow(v), dn = S.drop ? S.drop.nodes : [], old = was && was !== S.drop && seen(was, mark()) ? was.nodes : [];      // old: he has seen it on another board, so it leaves the slots here too. What he does with it here goes through see() and never gets this far
+      S.slot = S.slot.map(function (n) { return n && !v.links[n] && !has(dn, n) && (has(S.up, n) || has(old, n) || n === PRA) ? 0 : n; }); S.up = up;
       v.list.concat(dn).forEach(function (n) { if (has(S.slot, n)) return; var i = S.slot.indexOf(0); if (i < 0 && v.links[n]) S.slot.forEach(function (x, k) { if (!v.links[x]) i = k; }); if (i >= 0) S.slot[i] = n; });
-      if (near().concat(B.d ? [].concat.apply([], B.d.events.list.map(function (e) { return e.nodes; })) : []).some(function (n) { return !ROWS[n]; })) names();
+      if (near().concat(B.ev ? [].concat.apply([], B.ev.map(function (e) { return e.nodes; })) : []).some(function (n) { return !ROWS[n]; })) names();
     }
     function names() { if (!all && !S.names) { S.names = true; load().then(function () { if (on) draw(true); }, function () { /* numbers do */ }); } }
 
     /* ---- asl-board: read only. Every 2 s while something is linked, else every 15 s (under 16 KB each, from his own server), only while the board is on the screen ---- */
     function pace() { var v = view(); return B.miss ? [15e3, 6e4, 3e5][Math.min(B.miss, 3) - 1] : v.list.length || working(v) ? 2000 : 15000; }
+    function newest(a) { return a.reduce(function (m, x) { return Math.max(m, x.id); }, 0); }
     function plan(ms) { clearTimeout(B.t); if (on && !MEMO.off) B.t = setTimeout(ask, ms === undefined ? pace() : ms); }
     function ask() {
       if (!on || !S.me || MEMO.off || B.busy) return; clearTimeout(B.t); if (doc.hidden || root.navigator.onLine === false) return;      // visibilitychange asks again
@@ -293,6 +317,7 @@
       function done(d) {
         if (over) return; over = true; clearTimeout(t); B.busy = false; if (!on) return;
         B.at = Date.now(); B.d = d; B.miss = d ? 0 : B.miss + 1; if (d) B.skew = Math.abs(d.now * 1000 - B.at - B.skew) > 1500 ? d.now * 1000 - B.at : B.skew;
+        if (d) { var top = newest(d.events.list), news = B.top >= 0 && top !== B.top; B.top = top; B.ev = d.events.list; if (news) hub.look(); }      // something happened: ask the hub now, not in up to 20 s. After a miss B.ev stays: a drop is red until he has seen it
         sync(view()); draw(); plan();
       }
       get(false).then(function (r) { return r.status === 401 ? get(true) : r; }).then(function (r) { if (r.status === 403) MEMO.off = true; return r.ok ? r.json() : null; }).then(function (j) { done(clean(j)); }, function () { done(null); });
@@ -301,16 +326,17 @@
     /* ---- what he can do. Everything that is sent goes through one of these, once for one tap ---- */
     function toast(t) { put(E.toast, t); clearTimeout(sayT); sayT = setTimeout(function () { put(E.toast, ''); }, 4500); }
     function sent() { actAt = Date.now(); S.why = null; S.more = false; }
-    function send(nodes, hours, force) { sent(); see(nodes); if (!hub.link(order(nodes), hours, !!force, 'board')) S.why = say.NOTE.busy; draw(); }
-    function see(nodes) { var d = S.drop; if (!d || (nodes && !nodes.some(function (n) { return has(d.nodes, n); }))) return; var e = B.d ? B.d.events.list : []; keep(SEEN, { id: e.reduce(function (m, x) { return Math.max(m, x.id); }, 0), at: Math.round(d.at / 1000) }); if (MEMO.lost && MEMO.lost.at <= d.at + 12e4) MEMO.lost = null; S.drop = null; }
-    function link() { var v = view(), a = picked(v); if (a.length) start(a, hoursOf(v)); }
+    function send(nodes, hours, force) { sent(); nodes = nodes.filter(function (n) { return canPick(n, GZ.canLink); }); if (!nodes.length) { draw(); return; } MEMO.gone = null; see(nodes); if (!hub.link(order(nodes), hours, !!force, 'board')) S.why = say.NOTE.busy; draw(); }
+    function see(nodes) { var d = S.drop; if (!d || (nodes && !nodes.some(function (n) { return has(d.nodes, n); }))) return; keep(SEEN, { id: newest(B.ev || []), at: Math.round(d.at / 1000) }); if (MEMO.lost && MEMO.lost.at <= d.at + 12e4) MEMO.lost = null; S.drop = null; }
+    function link() { var v = view(), a = picked(v); if (a.length) start(a, S.m && S.m.m === 'drop' ? hoursBack(v, a) : hoursOf(v)); }
     function start(nodes, hours) { if (pairNew(nodes, view().list)) pairFirst(nodes, hours); else send(nodes, hours); }
     /* Grizzly with Corbett: the look at AllStar's own page that the card does before it offers Link (as the one-click button does, quicklink.js) */
     function fresh() { return new Promise(function (ok) { var f = { at: Date.now(), go: function (v) { clearTimeout(t); ok(v); } }, t = setTimeout(function () { waits = waits.filter(function (x) { return x !== f; }); ok(null); }, 25000); waits.push(f); hub.look(); }); }
     function pairFirst(nodes, hours) {
-      var my = ++turn, was = view(); sent(); see(nodes); hub.forget(); S.check = [GRIZ, CORB]; draw();
+      var my = ++turn, was = view(); sent(); see(nodes); hub.forget(); S.check = nodes.slice(); draw();      // all of this try: none of them can be taken out meanwhile
       function mine() { return on && my === turn; }
       function end(t) { S.check = null; S.why = t; draw(); }
+      function there(v) { return nodes.every(function (n) { return has(S.slot, n) && !v.links[n]; }); }
       function same(v) { return v.list.slice().sort().join() === was.list.slice().sort().join(); }
       fresh().then(function (v) {
         if (!mine()) return; if (!v) return end('Can’t reach your hub. Nothing was linked.'); if (v.busy || !same(v)) return end('Your hub’s links just changed. Nothing was linked.');
@@ -318,15 +344,16 @@
           if (!mine()) return; if (!r) return end('AllStar is slow to answer. Nothing was linked.');
           return fresh().then(function (v) {
             if (!mine()) return; if (!v) return end('Can’t reach your hub. Nothing was linked.'); if (v.busy || !same(v)) return end('Your hub’s links just changed. Nothing was linked.');
+            if (!there(v)) return end('The board changed meanwhile. Nothing was linked.');
             var o = GZ.top(r, v); if (o && o.btn === 'link') { S.check = null; send(nodes, hours); return; }
             end(!v.ready ? null : !o || r.s === 'free' || r.s === 'unknown' ? 'Can’t tell if they are linked already. Nothing was linked.' : r.s === 'hubs' ? 'Already linked through the hubs. Just talk.' : r.s === 'direct' ? 'Already linked to each other. Just talk.' : o.head + '. Nothing was linked.');
           });
         });
       }).catch(function () { if (mine()) end('That didn’t work. Nothing was linked.'); });
     }
-    function unlink(nodes) { sent(); turn++; S.check = null; MEMO.un = nodes || true; hub.unlink(nodes || null, 'board'); }
+    function unlink(nodes) { sent(); turn++; S.check = null; MEMO.un = nodes || true; MEMO.gone = null; hub.unlink(nodes || null, 'board'); }
     function stop() { var v = view(), x = v.busy && v.job ? v.job : v.pend; if (S.check) { turn++; S.check = null; sent(); draw(); toast('Stopped. Nothing was linked.'); return; } if (x) unlink(x.nodes); }
-    function again() { var v = view(), a = S.drop ? S.drop.nodes.filter(function (n) { return !v.links[n]; }) : []; if (a.length + v.list.length > 1) start(a, hoursOf(v)); else { see(); draw(); } }
+    function again() { var v = view(), a = canBack(v); if (a.length && a.length + v.list.length > 1) start(a, hoursBack(v, a)); else { see(); draw(); } }
     function leave() { var a = S.drop ? S.drop.nodes : [], v = view(); see(); S.slot = S.slot.map(function (n) { return has(a, n) && !v.links[n] ? 0 : n; }); draw(); }
     function settle() { var v = view(), j = v.job; S.why = null; S.hush = v.note; if (j && j.state === 'refused') hub.forget(); }
     function plug(n) {      // only fills a slot
@@ -354,7 +381,7 @@
       if (!on) return;
       if (!S.me) { if (E.wait) put(E.wait, middle({ v: view(), say: say, list: list }).head); return; }          // a page of its own: nothing until the hub says who is signed in
       if (E.wait) { E.wait.remove(); E.wait = null; E.cols.hidden = E.bar.hidden = false; size(); }
-      var v = view(), m = S.m = middle({ v: v, say: say, list: list, drop: S.drop, had: MEMO.had, picked: picked(v), check: S.check, why: S.why, hush: S.hush }), t = Date.now(), srv = (t + B.skew) / 1000;
+      var v = view(), m = S.m = middle({ v: v, say: say, list: list, drop: S.drop, gone: goneWords(MEMO.gone, events(), v, say, list), had: MEMO.had, picked: picked(v), check: S.check && [GRIZ, CORB], why: S.why, hush: S.hush }), t = Date.now(), srv = (t + B.skew) / 1000;
       var up = upNow(v), k = B.d && t - B.at < 7000 ? talk(B.d, up, nm, srv, clockS) : null;
       if (force) [E.hub, E.bar, E.hist, E.nodes, E.quick].concat(E.slot).forEach(function (e) { e.key = null; });
       drawHub(v, m, k); E.slot.forEach(function (e, i) { drawSlot(e, i, v, k); }); drawBar(v, m); drawQuick(v); drawSide(srv); shelf(); air(k); cord(v, k);
@@ -362,11 +389,11 @@
     }
     function drawHub(v, m, k) {
       var p = picked(v), on2 = v.list.concat(p), hi = m.tone === 'bad' || m.m === 'refused' || !on2.length || (v.net !== 'ok') ? '' : hello(order(on2), row), hrs = say.choices(v), cur = hoursOf(v), canEnd = v.net === 'ok' && !!(v.ends || v.open) && !p.length && !working(v) && m.m !== 'drop' && m.m !== 'refused';
-      var ask2 = v.net === 'ok' && v.ready && p.length && p.length + v.list.length > 1 && !working(v) && m.m !== 'drop' && m.m !== 'refused', first = ask2 && has(p, GRIZ) && !!v.links[CORB], longer = ask2 && v.list.length && cur && (v.open ? 'you unlink' : v.ends > v.now + cur * 36e5 ? say.clock(v.ends) : ''), j = v.job, gone = S.drop && m.m === 'drop' ? S.drop.nodes.filter(function (n) { return !v.links[n]; }) : [];
+      var ask2 = v.net === 'ok' && v.ready && p.length && p.length + v.list.length > 1 && !working(v) && m.m !== 'drop' && m.m !== 'refused', first = ask2 && has(p, GRIZ) && !!v.links[CORB], longer = ask2 && v.list.length && cur && (v.open ? 'you unlink' : v.ends > v.now + cur * 36e5 ? say.clock(v.ends) : ''), j = v.job, drop = m.m === 'drop', gone = drop ? dropped(v) : [], can = drop && v.ready ? canBack(v) : [], how = can.length && can.length + v.list.length > 1 ? ' ' + term(v, say, hoursBack(v, can)) : '';
       E.hub.dataset.tone = m.tone; E.hub.dataset.m = m.m;
-      fill(E.hub, JSON.stringify([m, !!k, hi, ask2 && hrs, first, longer, canEnd, S.more, gone, v.ready, j && j.state === 'refused' && [j.code, j.mine]]), function () {
+      if (fill(E.hub, JSON.stringify([m, !!k, hi, ask2 && hrs, first, longer, canEnd, S.more, gone, can, how, v.ready, j && j.state === 'refused' && [j.code, j.mine]]), function () {
         return [h('h2', { tabindex: '-1' }, m.head), m.sub && h('p', null, m.sub), k && (E.air = h('div.air', null, h('b'), h('span'))),
-          m.m === 'drop' && h('div.two', null, v.ready && act('again', gone.length > 1 ? 'Plug them back in' : 'Plug it back in'), v.list.length ? act('leave', gone.length > 1 ? 'Leave them out' : 'Leave it out') : act('got', 'Got it')),
+          drop && h('div.two', null, can.length && act('again', 'Plug ' + (can.length < gone.length ? list(can) : can.length > 1 ? 'them' : 'it') + ' back in' + how), can.length && v.list.length ? act('leave', gone.length > 1 ? 'Leave them out' : 'Leave it out') : act('got', 'Got it')),
           m.m === 'refused' && h('div.two', null, j && j.state === 'refused' && j.code === 'unknown' && j.mine && !S.why && act('force', 'Link anyway', '.un'), act('no', j && j.state === 'refused' && j.code === 'unknown' && j.mine && !S.why ? 'Don’t link' : 'OK')),
           ask2 && h('fieldset', null, h('legend', null, 'Keep ' + (v.list.length ? 'all of them' : 'them') + ' linked:'), h('div.hrs' + (hrs.length < 4 ? '.three' : ''), null, hrs.map(function (x) {
             var r = h('input', { type: 'radio', name: 'pbhrs', k: 'h' + x }), l = h('label' + (x === cur ? '.on' : ''), { 'data-u': x ? null : '1' }, r, say.hrs(x)); r.checked = x === cur;
@@ -374,12 +401,12 @@
           first ? h('p.hi', null, 'Unlink Corbett first, then link both. Your hub may drop Grizzly otherwise.') : longer && h('p.hi', null, 'It already runs until ' + longer + '. Linking doesn’t shorten that.'),
           canEnd && (S.more ? h('fieldset', null, h('legend', null, 'From now, keep it linked:'), h('div.hrs' + (hrs.length < 4 ? '.three' : ''), null, hrs.map(function (x) { return h('button', { k: 'x' + x, 'data-act': 'x', 'data-u': x ? null : '1', on: function () { sent(); hub.extend(x); draw(); } }, say.hrs(x)); }))) : h('div.two', null, act('more', 'Change the time'))),
           hi && h('p.hi', null, hi)];
-      });
+      })) E.hub.turned = Date.now();
       if (!k) E.air = null;
     }
     function drawSlot(e, i, v, k) {
-      var n = S.slot[i], l = n && v.links[n], r = n && row(n), w = n && S.reach[n], busy = working(v), empty = S.slot.indexOf(0) === i, st = !n ? '' : S.drop && has(S.drop.nodes, n) && !l ? 'drop' : l ? l.going ? 'work' : l.up ? 'up' : l.back ? 'back' : 'work' : (v.busy && v.job && has(v.job.nodes, n)) || (S.check && has(S.check, n)) || (v.pend && v.pend.kind === 'link' && has(v.pend.nodes, n)) ? 'work' : 'in';
-      var tag = { drop: S.drop && 'Dropped ' + say.clock(S.drop.at), up: 'Linked', back: 'Coming back', work: l && l.going ? 'Unlinking…' : l ? 'Linking…' : 'Checking…', in: 'Not linked yet' }[st] || '', by = st === 'up' ? (l.by ? 'By ' + l.by + ', since ' : 'Since ') + say.clock(l.since) : '', tuned = GZ.page.tuned && GZ.page.tuned() === n, off = v.net === 'wait' || v.net === 'denied';
+      var n = S.slot[i], l = n && v.links[n], r = n && row(n), w = n && S.reach[n], busy = working(v), empty = S.slot.indexOf(0) === i, st = !n ? '' : S.drop && has(S.drop.nodes, n) && !l ? 'drop' : l ? v.net !== 'ok' ? 'was' : l.going ? 'work' : l.up ? 'up' : l.back ? 'back' : 'work' : (v.busy && v.job && has(v.job.nodes, n)) || (S.check && has(S.check, n)) || (v.pend && v.pend.kind === 'link' && has(v.pend.nodes, n)) ? 'work' : 'in';
+      var tag = { drop: S.drop && 'Dropped ' + say.clock(S.drop.at), up: 'Linked', was: l && (l.up ? 'Linked at ' : 'Last seen at ') + say.clock(v.at), back: 'Coming back', work: l && l.going ? 'Unlinking…' : l ? 'Linking…' : 'Checking…', in: 'Not linked yet' }[st] || '', by = st === 'up' ? (l.by ? 'By ' + l.by + ', since ' : 'Since ') + say.clock(l.since) : '', tuned = GZ.page.tuned && GZ.page.tuned() === n, off = v.net === 'wait' || v.net === 'denied';
       e.dataset.st = st; e.dataset.t = !k || st !== 'up' ? '' : has(k.who, n) ? 'from' : k.who.length ? 'to' : ''; if (e.dataset.t) tag = e.dataset.t === 'from' ? 'Talking' : 'Hearing it';
       e.classList.toggle('none', !n); e.hidden = phone && !n && !empty;
       fill(e, JSON.stringify([n, n && nm(n), r && 1, st, by, w, busy, tuned, off, !n && board().length < 2]), function () {
@@ -396,13 +423,13 @@
     }
     function drawBar(v, m) {
       var p = picked(v), n = v.list.length, busy = working(v), up = upNow(v).length, room = p.length + n <= MOST, can = v.net === 'ok' && v.ready && p.length && p.length + n > 1 && room && !busy, U = n && v.net !== 'denied' && !(v.pend && v.pend.kind === 'unlink' && !v.pend.lost), away = m.m === 'away' || m.m === 'doubt';
-      var kind = S.check || (v.busy && !(v.pend && v.pend.kind === 'unlink')) || (v.pend && v.pend.kind === 'link') ? 'stop' : away ? 'away' : can ? 'link' : n ? 'on' : 'none', tail = E.bar.dataset.kind; if (tail !== kind) { turned = Date.now(); E.bar.dataset.kind = kind; }
+      var kind = S.check || (v.busy && !(v.pend && v.pend.kind === 'unlink')) || (v.pend && v.pend.kind === 'link') ? 'stop' : away ? 'away' : can ? 'link' : n ? 'on' : 'none', how = m.m === 'drop' || m.m === 'refused' ? ' ' + term(v, say, m.m === 'drop' ? hoursBack(v, p) : hoursOf(v)) : ''; E.bar.dataset.kind = kind;      // how: there the middle shows no hours to choose
       E.bar.className = 'pb-bar' + (m.m === 'drop' ? ' bad' : '');
-      fill(E.bar, JSON.stringify([kind, m.m, m.tone, p, n, up, U, m.m === 'drop' && m.head, S.drop && S.drop.nodes, p.map(nm)]), function () {
+      fill(E.bar, JSON.stringify([kind, m.m, m.tone, p, n, up, U, m.m === 'drop' && m.head, S.drop && S.drop.nodes, p.map(nm), how]), function () {
         var un = U && act('all', n > 1 ? 'Unlink all' : 'Unlink', '.un'); E.left = null;
         if (kind === 'stop') return [h('div.w', null, m.m === 'link' ? 'Linking…' : m.m === 'doubt' ? 'Not sure it linked' : 'Checking for a loop…'), act('stop', 'Stop', '.un')];
         if (kind === 'away') return [act('try', 'Try again', '.full'), un];
-        if (kind === 'link') return [act('link', 'Link ' + (n ? list(p) + ' too' : p.length > 2 ? 'all ' + (p.length === 3 ? 'three' : 'four') : list(p)), '.go.full'), un];
+        if (kind === 'link') return [act('link', 'Link ' + (n ? list(p) + ' too' : p.length > 2 ? 'all ' + (p.length === 3 ? 'three' : 'four') : list(p)) + how, '.go.full'), un];
         if (kind === 'on') return [h('div.w', null, m.m === 'drop' ? list(S.drop.nodes) + ' dropped' : m.m === 'unlink' ? 'Unlinking…' : up > 1 ? 'Linked' : m.m === 'down' ? 'Can’t link right now' : list(v.list), E.left = h('small')), un];
         return [m.m === 'wait' || m.m === 'ask' || m.m === 'unlink' ? h('div.w', null, m.head) : m.m === 'down' || m.m === 'denied' ? h('div.w', null, 'Can’t link right now') : h('button.k.full', { k: 'plug', on: function () { find(-1); } }, p.length ? 'Plug in another' : 'Plug in a repeater')];
       });
@@ -478,7 +505,7 @@
       [E.main, E.sheet, E.bar, E.toast, E.live, E.loud].forEach(function (e) { box.appendChild(e); }); host.textContent = ''; host.appendChild(box); makeCords();
       if (!S.me) { E.cols.hidden = E.bar.hidden = true; E.main.insertBefore(E.wait = h('p.hint', { role: 'status' }, say.AWAY.wait[0]), E.cols); }
       box.addEventListener('click', function (e) {      // one tap, one request: not the second half of a double tap, and not on words that changed under the finger
-        var b = e.target.closest && e.target.closest('[data-act]'), t = Date.now(); if (!b) return; if (e.detail > 1 || t - actAt < 700 || (t - turned < 350 && E.bar.contains(b))) { e.preventDefault(); e.stopImmediatePropagation(); }
+        var b = e.target.closest && e.target.closest('[data-act]'), t = Date.now(), p = b && b.closest('.pb-hub,.slot,.pb-bar'); if (!b) return; if (e.detail > 1 || t - actAt < 700 || (p && t - p.turned < (p === E.hub ? 500 : 350))) { e.preventDefault(); e.stopImmediatePropagation(); }
       }, true);
       box.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.repeat && e.target.tagName === 'BUTTON') e.preventDefault(); if (e.key === 'Enter' && e.target === E.q) { clearTimeout(typeT); S.q = E.q.value; shelf(); } });
     }
@@ -503,9 +530,9 @@
 
   /* ==== the phone app: a button in Find, under Link repeaters, and a page over the screen ==== */
   var page = null, inst = null;
-  function shut(quiet) { if (!page) return; if (inst) inst.close(); inst = null; page.remove(); page = null; if (!quiet) focus(doc.querySelector('[data-fk="patch"]')); }
+  function shut(quiet) { if (!page) return; GZ.page.shield(); if (inst) inst.close(); inst = null; page.remove(); page = null; if (!quiet) focus(doc.querySelector('[data-fk="patch"]')); }
   function open() {
-    if (page || !able() || GZ.page.call() !== ME) return; style(); var b = h('button.gzback', { 'aria-label': 'Back', on: function () { GZ.page.shield(); shut(); } }, '‹'), body = h('div'); body.style.cssText = 'flex:1 1 auto;min-height:0;display:flex;flex-direction:column';
+    if (page || !able() || GZ.page.call() !== ME) return; style(); var b = h('button.gzback', { 'aria-label': 'Back', on: function () { shut(); } }, '‹'), body = h('div'); body.style.cssText = 'flex:1 1 auto;min-height:0;display:flex;flex-direction:column';
     page = h('div', { id: 'patch', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'pbh' }, h('div.fdtop', null, h('div.fdhd', null, b, h('h2', { id: 'pbh', tabindex: '-1' }, 'Patch board'))), body); doc.body.appendChild(page);
     inst = mount(body, { look: 'phone', leave: function () { shut(true); }, listen: GZ.page.asl() ? function (n) { shut(true); GZ.page.listen(n); } : null }); focus(page.querySelector('#pbh'));
   }

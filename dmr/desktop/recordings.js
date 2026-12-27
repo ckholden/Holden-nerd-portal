@@ -97,8 +97,8 @@
     [bar, t, U.list, f].forEach(function (e) { win.appendChild(e); }); var body = document.querySelector('.window .body'); body.classList.add('rec'); body.appendChild(win); place(); if (covered() && window.DmrPanel && DmrPanel.isOpen()) DmrPanel.toggle(); if (covered()) { close(); return; }
     see = new MutationObserver(clash); see.observe(body, { attributes: true, attributeFilter: ['class'] }); win.focus(); dispatchEvent(new Event('recwin')); load();
   }
-  function close() {
-    if (!win) return; var w = win; if (cur) C.stop(); cur = null; halt(); if (dctl) dctl.abort(); dctl = null; clearTimeout(typeT); clearInterval(barT); barT = null; win = null; w.remove(); document.querySelector('.window .body').classList.remove('rec'); U = last = null; if (see) see.disconnect(); see = null; rows = shown = days = []; drawn = chans = {}; q = ''; dispatchEvent(new Event('recwin'));
+  function close(e) {      // it lies over the talk boxes: the second half of a double click must not land on them. Not when the Patch board takes its place (patchwin.js presses the X, not he)
+    if (!win) return; if (!(e && e.type === 'click' && !e.isTrusted) && window.HoldenGriz && HoldenGriz.page) HoldenGriz.page.shield(); var w = win; if (cur) C.stop(); cur = null; halt(); if (dctl) dctl.abort(); dctl = null; clearTimeout(typeT); clearInterval(barT); barT = null; win = null; w.remove(); document.querySelector('.window .body').classList.remove('rec'); U = last = null; if (see) see.disconnect(); see = null; rows = shown = days = []; drawn = chans = {}; q = ''; dispatchEvent(new Event('recwin'));
   }
   /* the classic console: over all of it except the box with the talk button */
   function place() {

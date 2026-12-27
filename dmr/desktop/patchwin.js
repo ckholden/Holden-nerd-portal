@@ -28,8 +28,9 @@
     board = P.mount(b, { look: 'pc', leave: close, listen: window.HoldenGriz.page.asl() ? function (n) { window.HoldenGriz.page.listen(n); } : null });
     see = new MutationObserver(clash); see.observe(body, { attributes: true, attributeFilter: ['class'] }); board.focus(); hint();
   }
+  /* it lies over the talk boxes, and it also goes by itself: the second half of a double click must not land on them. Not when Recordings takes its place: that window can be used at once */
   function close() {
-    if (!win) return; var w = win; win = null; if (board) board.close(); board = null; w.remove(); document.querySelector('.window .body').classList.remove('patch'); if (see) see.disconnect(); see = last = null; hint();
+    if (!win) return; if (!document.getElementById('recWin')) window.HoldenGriz.page.shield(); var w = win; win = null; if (board) board.close(); board = null; w.remove(); document.querySelector('.window .body').classList.remove('patch'); if (see) see.disconnect(); see = last = null; hint();
   }
   /* the installed app sends this to his default browser (main.js, setWindowOpenHandler); there he signs in once. A second click finds the same window */
   function pop() { window.open(location.origin + '/dmr/desktop/patch.html', 'hdmr-patch', 'popup,width=1100,height=760'); }
