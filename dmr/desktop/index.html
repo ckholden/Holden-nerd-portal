@@ -1157,8 +1157,13 @@ const devName = l => String(l || '').replace(/ \([0-9a-f]{4}:[0-9a-f]{4}\)$/i, '
 function findPick(devs, k) {
   if (!isPick(cfg[k])) return null;
   const real = devs.filter(d => isPick(d.deviceId)), d = real.find(x => x.deviceId === cfg[k]);
-  if (d) { if (d.label && d.label !== cfg[k + 'Label']) { cfg[k + 'Label'] = d.label; saveCfg(); } return d; }
-  const same = cfg[k + 'Label'] ? real.filter(x => x.label && devName(x.label) === devName(cfg[k + 'Label'])) : [];
+  const alike = l => real.filter(x => x.deviceId !== cfg[k] && x.label && devName(x.label) === devName(l)), not = cfg[k + 'Not'] || [];
+  if (d) {       // remember the others of the same name: they are not his pick, also when his is unplugged later
+    const n = d.label ? alike(d.label).map(x => x.deviceId) : not;
+    if (d.label && (d.label !== cfg[k + 'Label'] || n.join() !== not.join())) { cfg[k + 'Label'] = d.label; cfg[k + 'Not'] = n; saveCfg(); }
+    return d;
+  }
+  const same = cfg[k + 'Label'] ? alike(cfg[k + 'Label']).filter(x => not.indexOf(x.deviceId) < 0) : [];
   if (same.length !== 1) return null;
   const kind = k === 'mic' ? 'mic:' : 'spk:', lv = cfg.levels[kind + cfg[k]]; if (lv !== undefined) cfg.levels[kind + same[0].deviceId] = lv;
   cfg[k] = same[0].deviceId; saveCfg(); return same[0];
@@ -1383,8 +1388,8 @@ function fill(sel, devs, k, defLabel) {
 }
 
 /* one at a time: two openings at once would leave the first microphone open and mixed in */
-let micTurn = null;
-function openMic() { const p = (micTurn || Promise.resolve()).catch(() => {}).then(openMicNow); micTurn = p; const done = () => { if (micTurn === p) micTurn = null; }; p.then(done, done); return p; }
+let micTurn = null, micAway = false, spkAway = false;       // away = his pick is not there and he has been told
+function openMic() { const p = (micTurn || Promise.resolve()).catch(() => {}).then(openMicNow); micTurn = p; const done = () => { if (micTurn === p) micTurn = null; }; p.then(done, () => { done(); if (keyed && !micStream) txOff('mic-lost'); }); return p; }
 async function openMicNow() {
   await ensureCtx();
   /* Disconnect the OLD source from the shared processor before dropping it.
@@ -1399,6 +1404,7 @@ async function openMicNow() {
   if (wantMic) c.deviceId = { exact: wantMic };
   try {
     micStream = await navigator.mediaDevices.getUserMedia({ audio: c });
+    if (isPick(wantMic)) micAway = false;
   } catch (e) {
     /* A saved deviceId can silently stop matching the live enumeration after a relaunch
        or a mic re-plug (Chromium rotates the salted id) - and { exact } then THROWS
@@ -1410,7 +1416,6 @@ async function openMicNow() {
     log('mic ' + e.name + ' on saved device -> retrying on default');
     delete c.deviceId;
     micStream = await navigator.mediaDevices.getUserMedia({ audio: c });
-    try { toast((cfg.micLabel || 'Your microphone') + (busy ? ' is busy' : ' did not open') + ' - using the Windows default for now'); } catch (_e) {}
   }
 
   /* ⚠ CONFIRM WHAT'S ACTUALLY LIVE, don't trust the request. getUserMedia can
@@ -1427,6 +1432,7 @@ async function openMicNow() {
     if (isPick(cfg.mic) && gotId && gotId !== cfg.mic) {
       micStatus.textContent = (cfg.micLabel || 'Your microphone') + ' is not available. Using for now: ' + (track.label || 'the Windows default');
       micStatus.style.color = 'var(--rxon-fg)';
+      if (!micAway) { micAway = true; toast((cfg.micLabel || 'Your microphone') + ' is not available - using ' + (track.label || 'the Windows default') + ' for now'); }
     } else {
       micStatus.textContent = 'Using: ' + (track && track.label ? track.label : 'default microphone');
       micStatus.style.color = 'var(--okfg)';
@@ -1500,22 +1506,25 @@ function startMainWindowVu() {
 /* ⚠ Device monitoring. A headset unplugged mid-session otherwise leaves the app
    transmitting into a device that is gone, with no visible signal that anything
    is wrong. Re-enumerate, warn, and fall back to default. */
-let micAway = false, spkAway = false;
 /* an open microphone that is not the picked one (his headset came back): change over, but never in the middle of a word */
 async function micRight() {
+  if (micTurn) await micTurn.catch(() => {});
   if (!micStream || !isPick(cfg.mic)) return;
   if (keyed || pttSource) { setTimeout(micRight, 1000); return; }
   const t = micStream.getAudioTracks()[0], id = t && t.getSettings ? t.getSettings().deviceId : null;
   if (id !== cfg.mic && await deviceFor('mic') === cfg.mic && !keyed && !pttSource) await openMic().catch(() => {});
 }
-navigator.mediaDevices.addEventListener('devicechange', async () => {
+/* one at a time: a headset is a microphone and a speaker, so Windows reports it twice in a row */
+let devTurn = Promise.resolve();
+navigator.mediaDevices.addEventListener('devicechange', () => { devTurn = devTurn.then(devicesChanged).catch(e => log('devices: ' + (e && e.message))); });
+async function devicesChanged() {
   const d = await listDevices();
-  if (!d || !d.mics.some(m => isPick(m.deviceId))) return;          // a list without names or ids says nothing about what is plugged in
+  if (!d || !d.mics.concat(d.spks).some(m => isPick(m.deviceId))) return;          // a list without names or ids says nothing about what is plugged in
   const away = (devs, k) => isPick(cfg[k]) && !findPick(devs, k), gone = [];
   if (away(d.mics, 'mic')) { gone.push(cfg.micLabel || 'Your microphone'); if (!micAway) { micAway = true; if (keyed || pttSource) txOff('mic-lost'); if (micStream) await openMic().catch(() => {}); toast(gone[0] + ' was disconnected - using the Windows default until it is back'); } }
   else { const back = micAway; micAway = false; if (back) toast((cfg.micLabel || 'Your microphone') + ' is back'); await micRight(); }
   const spkGone = away(d.spks, 'spk'); if (spkGone) gone.push(cfg.spkLabel || 'Your speaker');
-  if (spkGone !== spkAway) { spkAway = spkGone; await applySink(); if (spkGone && gone.length === 1) toast(gone[0] + ' was disconnected - using the Windows default until it is back'); }
+  if (spkGone !== spkAway || (ctx && ctx.sinkId !== undefined && ctx.sinkId !== await deviceFor('spk'))) { const told = spkAway; spkAway = spkGone; await applySink(); if (!told && spkGone && gone.length === 1) toast(gone[0] + ' was disconnected - using the Windows default until it is back'); }
   $('devwarn').style.display = gone.length ? '' : 'none';
   $('devwarn').textContent = gone.length ? gone.join(' and ') + (gone.length > 1 ? ' are' : ' is') + ' not plugged in. The Windows default is used until then.' : '';
   if (spk2Chosen()) {
@@ -1523,7 +1532,7 @@ navigator.mediaDevices.addEventListener('devicechange', async () => {
     if (ctx) await applySink2(); else paintSpkBtns();
     if (was && spk2Lost && cfg.out2On === true) toast('Speaker 2 was disconnected');
   }
-});
+}
 
 /* ---------- WebSocket ---------- */
 let ws = null, idToken = '', me = {}, curTG = null, curNet = 'tgif', wantConnect = true, netUp = true;
@@ -2300,7 +2309,7 @@ async function txOn(src) {
      await would make txOff() reject that release as source-mismatched and resurrect the
      2026-08-14 stuck-TX. */
   pttSource = src || 'ui';
-  try { if (micTurn) await micTurn.catch(() => {}); if (!micStream) await openMic(); } catch (e) { pttSource = null; toast('Microphone unavailable'); return; }
+  try { while (micTurn || !micStream) { if (micTurn) await micTurn.catch(() => {}); else await openMic(); } } catch (e) { pttSource = null; toast('Microphone unavailable'); return; }
   if (mySeq !== txSeq) return;          // released (or superseded) while awaiting the mic
   if (holdMsg() || !netUp) { pttSource = null; busyTone(); toast(holdMsg() || netBlockedMsg()); return; }   // the channel began to change meanwhile
   keyed = true;
