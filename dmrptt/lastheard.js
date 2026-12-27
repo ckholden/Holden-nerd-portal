@@ -1,45 +1,44 @@
-/* HoldenRadio in-app Last Heard + Map (build hd2.5.1, 2026-11-12; first shipped as hd2.3, 2026-11-03).
-   index.html loads this file the first time the Heard tab shows Last Heard or Map, so the Talk screen never pays for it.
-   Data: one GET of dmrfeed /snapshot every 15 s, only while one of those two views is on screen. Not the SSE stream:
-   that re-sends every feed in full every 3-5 s (~55 MB an hour on a phone's data plan) and holds one of dmrfeed's 16
-   viewer slots for as long as the app is open. A snapshot is ~55 KB and holds nothing.
-   Read-only: no Firebase database reads or writes at all (the web board's catalog and watch writes are left out).
-   Blocks marked "board" are copied unchanged from /svr/dmr/index.html, so the two screens agree on ages, merging and
-   pin placement; the build script that copies them is in the session notes. Everything else is written for the phone.
-   2026-11-10: a fourth feed, TGIF (dmrfeed's `tgif`, the bm envelope and rows). It has no Listen button: listenId()
-   is BrandMeister only, because tuning a bridge to a talkgroup keys it up on the air.
+/* HoldenRadio in-app Heard: the list and the map (12-26, drawing v3-10; first shipped as hd2.3, 2026-11-03).
+   index.html loads this file the first time the Heard tab is opened, so the Talk screen never pays for it.
+   Data: this app's own calls (index.html's heardOwn) and one GET of dmrfeed /snapshot every 15 s, only while Heard is on
+   screen. Not the SSE stream: that re-sends every feed in full every 3-5 s (~55 MB an hour on a phone's data plan) and holds
+   one of dmrfeed's 16 viewer slots for as long as the app is open. A snapshot is ~55 KB and holds nothing.
+   Read-only: no Firebase database reads or writes, and nothing here changes a channel or pages anyone. Rows, the sheet and
+   the buttons are index.html's (heardList, heardActs, heardGo, heardPage), with that page's own checks.
+   Blocks marked "board" are copied unchanged from /svr/dmr/index.html, so the two screens agree on ages and pin placement;
+   the build script that copies them is in the session notes. Everything else is written for the phone.
    hd2.4.2 (2026-11-10): feed text is third-party. The board's normalisers (copied below) clean and cap every field (tx), a
-   row that can't be read is skipped, and a talkgroup name is isolated (<bdi>) from the times printed after it. */
-/* hd2.16 (2026-11-14): a fifth source, Links: YSF / EchoLink / AllStar talkers this app heard (index.html's
-   window.hdLinkHeard), on the list and pinned by home town. Built with ../holden-dmrptt/server/asl-ysf-app-20261114. */
+   row that can't be read is skipped, and feed text only ever reaches the page as text. */
 (function(){
-var FEED='https://kj7dts-server.tail34c6a5.ts.net/dmrfeed', POLL_MS=15000, MAX_ROWS=60;
+var FEED='https://kj7dts-server.tail34c6a5.ts.net/dmrfeed', POLL_MS=15000, PAGE_ROWS=20;
 var feeds={hs:null,net:null,bm:null,tgif:null};
-var src='net'; try{   // PNW first, as on the web board: it is the family's home network and frames the map on the Northwest
-  var _s=localStorage.getItem('hd2_lhsrc'); if(_s==='all'||_s==='net'||_s==='bm'||_s==='tgif'||_s==='hs'||_s==='link')src=_s; }catch(e){}
-// one talkgroup (canonical key) picked from a "last 60 min" chip, or null. Kept in memory only: a filter saved across
+// everything, until he picks one source. Remembered, and always said on screen (renderFilter)
+var src='all'; try{ var _s=localStorage.getItem('hd2_hsrc'); if(_s==='own'||_s==='net'||_s==='bm'||_s==='tgif'||_s==='hs'||_s==='link')src=_s; }catch(e){}
+// one talkgroup picked from a "last 60 min" chip, or null. Kept in memory only: a filter saved across
 // launches is what silently emptied the web board on 2026-08-09, and on a phone nobody would know it was still on.
-var tgFilter=null, tgName='', query='';
-var view=null;                       // 'lh' | 'map' while one is on screen, null otherwise
-var pollT=null, inFlight=false, lastOk=0, lastErr=null, fails=0, n401=0, denied=false, skewMs=0;
+var tgFilter=null, tgName='', query='', fpOpen=false, lim=PAGE_ROWS;
+var view=null;                       // 'list' | 'map' while one is on screen, null otherwise
+var pollT=null, gen=0, inFlight=false, lastOk=0, lastErr=null, fails=0, n401=0, denied=false, skewMs=0;
 var FETCH_MS=12000;                  // a stuck Funnel connection is given up on, so the screen can say so
 // "Keep screen awake" means a phone left on this view never goes to the background: after 10 min with no touch the
 // updates pause (a snapshot every 15 s is ~13 MB an hour) until the next tap. A touch or scroll also holds a poll
 // redraw for 3 s (holdAt), so a row or chip doesn't move out from under a finger that is about to tap it.
 var IDLE_MS=600000, HOLD_MS=3000, lastTouch=Date.now(), holdAt=0, paused=false, waking=false, wakeDraw=false, renderT=null, wakeT=null, lastRenderAt=0;
 // a feed (hs/net/bm/tgif) or a redraw that tripped the code: said on screen, not hidden, and only on the networks it affects
-var badFeeds={}, renderErr=false, lastNoBm=null;
+var badFeeds={}, renderErr=false;
 var COARSE=false; try{ COARSE=matchMedia('(pointer: coarse)').matches; }catch(e){}   // a finger: 44 px tap boxes, pins kept apart
 var placeMode='rep';                 // pin at the repeater site first (the board's default); the phone has no toggle
-var mapObj=null, mapMk=[], tileLyr=null, userMoved=false, mapFocusPlace=null, mapOpen=false, leafletState=0, leafletFailAt=0;
-var shownRows=[], lastC={all:[],hidden:0}, stripSrc=null;
+var mapObj=null, mapMk=[], tileLyr=null, userMoved=false, mapOpen=false, leafletState=0, leafletFailAt=0;
+var shownRows=[], lastC={all:[],hidden:0};
 function $id(i){ return document.getElementById(i); }
 function el(tag,cls,txt){ var e=document.createElement(tag); if(cls)e.className=cls; if(txt!=null)e.textContent=txt; return e; }
+function btn(cls,txt,act){ var b=el('button',cls,txt); b.type='button'; if(act)b.dataset.act=act; return b; }
+function put(e,t){ if(e&&e.textContent!==t)e.textContent=t; }   // written only when it changed, so a poll says nothing to a screen reader
 // phone clock minus server clock, measured on every snapshot: row ages are read on the server's clock, so a phone whose
-// clock is a minute off still shows "just now" for someone who just unkeyed.
+// clock is a minute off still shows the right time for someone who just unkeyed.
 function srvNow(){ return Date.now()-skewMs; }
 
-/* ---------- board: helpers, normalising, merging, sorting ---------- */
+/* ---------- board: cleaning and normalising feed rows ---------- */
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function arr(v){return Array.isArray(v)?v:(v?Object.values(v):[]);}
 // Feed text (TGIF/BM/PNW names, RadioID QTHs, repeater names) is third-party. tx() makes one field safe to show and to
@@ -62,39 +61,6 @@ function normHS(d){d=d||{};return _rows(d.lh,function(r){return {t:tx(r.t,20),ca
 function normNET(d){d=d||{};return _rows(d.rows,function(r){return {t:tx(r.t,20),call:tx(r.call,32).toUpperCase(),name:tx(r.name,64),loc:tx(r.qth,96),tg:tx(r.tg,64),tgid:'',rep:tx(r.rep,128),site:tx(r.site,48),src:'net',dmrid:tx(r.dmrid,16),cnt:txCnt(r.cnt),now:!!r.now};});}
 function normBM(d){d=d||{};return _rows(d.rows,function(r){return {t:tx(r.t,20),startEpoch:_epochOrNull(r.startEpoch),call:tx(r.call,32).toUpperCase(),name:tx(r.name,64),loc:tx(r.qth,96),tg:tx(r.tg,64),tgid:txDig(r.tgid),rep:tx(r.rep,128),site:tx(r.site,48),src:'bm',dmrid:tx(r.dmrid,16),cnt:txCnt(r.cnt),now:!!r.now};});}   // startEpoch = the session start as a real unix time (seconds); rowAgeSec() prefers it over the `t` clock string
 function normTGIF(d){d=d||{};return _rows(d.rows,function(r){return {t:tx(r.t,20),startEpoch:_epochOrNull(r.startEpoch),call:tx(r.call,32).toUpperCase(),name:tx(r.name,64),loc:tx(r.qth,96),tg:tx(r.tg,64),tgid:txDig(r.tgid),rep:tx(r.rep,128),site:tx(r.site,48),src:'tgif',dmrid:tx(r.dmrid,16),cnt:txCnt(r.cnt),now:!!r.now};});}   // TGIF (dmrfeed only, no Firebase copy): the bm row shape, site "TGIF", or "TGIF-BRIDGE" for HOLDEN1 heard by our own bridge. A row that isn't an object is skipped, so the newest feed can't blank the other three
-function tgifNum(r){var t=String(r.tgid||'');if(!/^\d{1,10}$/.test(t))return '';if(r.src==='tgif')return t;if(r.src==='hs'&&/^5\d{6}$/.test(t))return String(parseInt(t.slice(1),10));return '';}   // a row's TGIF talkgroup number: a tgif row's own tgid, or a hotspot tgid 5xxxxxx (Pi-Star's TGIF prefix 5 + the TG padded to 6 digits: 5033611 = TGIF 33611)
-function tgifKey(k){var m=/^n5(\d{6})$/.exec(String(k));return m?'g'+parseInt(m[1],10):k;}   // the same rule for a key saved or counted before 2026-11-10 (hotspot n5033611 -> TGIF g33611)
-function tgCanon(r){var g=tgifNum(r);if(g)return 'g'+g;if(/^\d{1,10}$/.test(String(r.tgid||'')))return 'n'+r.tgid;var n=bmOf(r.tg);if(n)return 'n'+n;return 't'+String(r.tg||'').toLowerCase().trim();}   // g<n> = a TGIF talkgroup, one key for the hotspot and the tgif feed (HOLDEN1 is one entry), never merged with the BM talkgroup of the same number
-function stationCanon(r){if(r.dmrid)return 'id'+r.dmrid;if(r.call&&/^\d{4,9}$/.test(r.call))return 'id'+r.call;return r.call?'c'+r.call:'';}
-function keyOf(r){return (stationCanon(r)||'?')+'|'+tgCanon(r);}
-function sysOf(r){if(r.src==='tgif')return['TGIF','tgif','TGIF'];if(r.src==='hs')return['HS','hs','Hotspot'];var rep=r.rep||'',site=r.site||'';if(/bm/i.test(rep)&&/sourc/i.test(rep))return['BM','bm','BrandMeister'];if(/-bm-|^bm/i.test(site))return['BM','bm','BrandMeister'];if(/^pnw/i.test(site))return['PNW','pnw','PNWDigital'+(site!=='PNW'?' ('+site+')':'')];if(site)return[site.length>11?site.slice(0,11):site,'oth',site];return['PNW','pnw','PNWDigital'];}
-function merged(){
-  var hs=normHS(feeds.hs), net=normNET(feeds.net), tgif=normTGIF(feeds.tgif), bm=normBM(feeds.bm), list, nowMs=srvNow();   // app: the server clock, as every age shown
-  if(src==='hs') list=hs;
-  else if(src==='net') list=net;
-  else if(src==='bm') list=bm;
-  else if(src==='tgif') list=tgif;
-  else { var seen={}; list=[]; net.concat(hs,bm,tgif).forEach(function(r){var k=keyOf(r); var ex=seen[k];
-    if(ex){ ex.both=true; if(ex.srcs.indexOf(r.src)<0)ex.srcs.push(r.src);
-      if((!ex.call||/^\d+$/.test(ex.call))&&r.call&&!/^\d+$/.test(r.call)){ex.call=r.call;if(r.name)ex.name=r.name;if(r.loc)ex.loc=r.loc;}   // a bare numeric "call" is really an unresolved ID that leaked through -- prefer whichever source actually named the station
-      var _ae=rowAgeAt(ex,nowMs),_ar=rowAgeAt(r,nowMs);
-      if(_ar!=null&&(_ae==null||_ar<_ae)){ex.t=r.t;ex.startEpoch=r.startEpoch;}   // the union row is as young as its youngest source: carry that source's time, so the Time shown, the sort and the recent/stale tint all agree
-      return; }
-    var r2=Object.assign({},r); r2.srcs=[r.src]; seen[k]=r2; list.push(r2);}); }   // 4-way union (PNW+Hotspot+BrandMeister+TGIF, TGIF last so a BM row keeps its BM fields) on canonical station+talkgroup identity; first source seen for a station keeps its richer fields, .srcs tracks every network it was actually heard on
-  return sortByAge(list,nowMs);
-}
-// Newest first by real age, not by the text of `t`. A text sort put 00:05 below 23:58 after midnight and
-// ranked BM by a clock string when BM carries a real epoch. One `now` for the whole sort keeps the order
-// consistent; rows whose time can't be read sink to the bottom in feed order.
-function sortByAge(list,nowMs){
-  var k=list.map(function(r,i){return {r:r,a:rowAgeAt(r,nowMs),i:i};});
-  k.sort(function(x,y){
-    if(x.a==null||y.a==null)return (x.a==null)-(y.a==null)||x.i-y.i;
-    return (x.a-y.a)||(x.i-y.i);
-  });
-  return k.map(function(e){return e.r;});
-}
-function activeOnline(){var h=feeds.hs,n=feeds.net,b=feeds.bm,g=feeds.tgif;if(src==='hs')return h?h.online!==false:null;if(src==='net')return n?n.online!==false:null;if(src==='bm')return b?b.online!==false:null;if(src==='tgif')return g?g.online!==false:null;return ((h&&h.online!==false)||(n&&n.online!==false));}
 /* ---------- board: feed freshness (arrival vs content change vs bm true age) ---------- */
 // The web board keeps its own copy under dmrFeedSeen; this app keeps a separate one (same origin, different page).
 var SEEN_KEY='hd2_lhseen', _feedSeen={};
@@ -168,7 +134,6 @@ function _relMin(ms){
 }
 /* ---------- board: map tables (state, city, PNW tower and country centroids) and placement ---------- */
 var STCEN={AL:[32.8,-86.8],AK:[63.5,-152.0],AZ:[34.2,-111.7],AR:[34.9,-92.4],CA:[37.2,-119.3],CO:[39.0,-105.5],CT:[41.6,-72.7],DE:[39.0,-75.5],DC:[38.9,-77.0],FL:[28.6,-82.4],GA:[32.6,-83.4],HI:[20.5,-156.4],ID:[44.4,-114.6],IL:[40.0,-89.2],IN:[39.9,-86.3],IA:[42.0,-93.5],KS:[38.5,-98.4],KY:[37.5,-85.3],LA:[31.0,-92.0],ME:[45.4,-69.2],MD:[39.0,-76.8],MA:[42.3,-71.8],MI:[44.3,-85.4],MN:[46.3,-94.3],MS:[32.7,-89.7],MO:[38.4,-92.5],MT:[46.9,-110.0],NE:[41.5,-99.8],NV:[39.3,-116.6],NH:[43.7,-71.6],NJ:[40.2,-74.7],NM:[34.4,-106.1],NY:[42.9,-75.5],NC:[35.6,-79.4],ND:[47.5,-100.5],OH:[40.3,-82.8],OK:[35.6,-97.5],OR:[44.0,-120.5],PA:[40.9,-77.8],RI:[41.7,-71.5],SC:[33.9,-80.9],SD:[44.4,-100.2],TN:[35.9,-86.4],TX:[31.5,-99.3],UT:[39.3,-111.7],VT:[44.1,-72.7],VA:[37.5,-78.9],WA:[47.4,-120.4],WV:[38.6,-80.6],WI:[44.6,-90.0],WY:[43.0,-107.6],BC:[53.7,-125.0],AB:[54.0,-114.5],SK:[54.0,-106.0],MB:[55.0,-97.0],ON:[50.0,-85.0],QC:[52.0,-72.0],NB:[46.5,-66.0],NS:[45.0,-63.0],PE:[46.4,-63.2],NL:[53.1,-59.0],YT:[63.5,-135.0],NT:[64.0,-119.0],NU:[70.0,-90.0]};
-var SYSCOL={hs:'#43d183',pnw:'#4aa3ff',pnwe:'#ab86f2',bm:'#f2ab3c',tgif:'#38c8c8',oth:'#8298ae'};
 var ESRI='https://server.arcgisonline.com/ArcGIS/rest/services/';
 var BASE_ATTR='Tiles &copy; <a href="https://www.esri.com/">Esri</a> &mdash; Esri, HERE, Garmin, &copy; <a href="https://www.openstreetmap.org/copyright">OSM</a>';
 var BASEMAPS=[
@@ -248,7 +213,6 @@ function resolveLL(r){
   if(placeMode==='home')return homeLL(r)||repLL(r)||stateLL(r)||countryLL(r);
   return repLL(r)||homeLL(r)||stateLL(r)||countryLL(r);
 }
-function sysColorKey(r){var s=sysOf(r);if(s[1]==='hs')return 'hs';if(s[1]==='bm')return 'bm';if(s[1]==='tgif')return 'tgif';if(s[1]==='pnw')return /^PNW-?E/.test((r.site||'').toUpperCase())?'pnwe':'pnw';return 'oth';}
 /* ---------- board: row age on the Pacific clock ---------- */
 var _pacFmt=null;
 function pacSecOfDay(ms){   // seconds since Pacific midnight at instant ms
@@ -262,7 +226,6 @@ function pacSecOfDay(ms){   // seconds since Pacific midnight at instant ms
 var _pacNowAt=-1,_pacNowVal=0;
 function _pacNow(ms){var k=Math.floor(ms/1000);if(k!==_pacNowAt){_pacNowAt=k;_pacNowVal=pacSecOfDay(k*1000);}return _pacNowVal;}   // once per second, not once per row
 function _epochOrNull(v){if(typeof v!=='number'&&typeof v!=='string')return null;var n=+v;return (v!=null&&v!==''&&isFinite(n)&&n>1e9&&n<1e11)?n:null;}   // unix SECONDS only; anything else falls back to the `t` clock
-function rowAgeSec(r){ return rowAgeAt(r,srvNow()); }   // ONE argument on purpose (rows.map(rowAgeSec) passes an index second)
 function rowAgeAt(r,ms){
   if(!r)return null;
   if(r.now)return 0;
@@ -356,11 +319,11 @@ function poll(){
   if(pollT){ clearTimeout(pollT); pollT=null; }   // called early, its own timer must not fire too: that is a second chain
   if(!view||inFlight||paused)return;              // paused, only wake() or a fresh show() starts it again (not 'online')
   // the next touch starts it again (noteTouch). Not while refused: a 401 is tiny, and asking once a minute is what lets
-  // "ask Christian" clear by itself once .151 is back up, with nobody touching the phone.
+  // that clear by itself once the server is back up, with nobody touching the phone.
   if(!denied&&Date.now()-lastTouch>IDLE_MS){ paused=true; safeRender(); return; }
   var u=firebase.auth().currentUser;
   if(!u){ lastErr='signin'; waking=wakeDraw=false; safeRender(); return; }
-  inFlight=true;
+  inFlight=true; var g=gen;      // gen: an answer asked for by an account that has since signed out is thrown away (reset)
   var ac=(typeof AbortController==='function')?new AbortController():null, to=setTimeout(function(){ if(ac)ac.abort(); },FETCH_MS);
   u.getIdToken(n401===1).then(function(tok){                       // after the first 401, ask once with a fresh token
     return fetch(FEED+'/snapshot?token='+encodeURIComponent(tok),{cache:'no-store',signal:ac?ac.signal:undefined});
@@ -369,11 +332,11 @@ function poll(){
     if(!r.ok){ var e2=new Error('http '+r.status); e2.code=r.status; throw e2; }
     return r.json();
   }).then(function(j){
-    clearTimeout(to); inFlight=false; waking=false; fails=0; n401=0; denied=false; lastErr=null; lastOk=Date.now();
+    clearTimeout(to); if(g!==gen)return; inFlight=false; waking=false; fails=0; n401=0; denied=false; lastErr=null; lastOk=Date.now();
     schedule(POLL_MS);                 // first, so a snapshot that trips the drawing code can't stop the updates
     applySnap(j); if(wakeDraw)drawNow(); else renderSoon();
   }).catch(function(e){
-    clearTimeout(to); inFlight=false; waking=false; fails++; lastErr=(e&&e.code)||'net'; n401=(lastErr===401)?n401+1:0;
+    clearTimeout(to); if(g!==gen)return; inFlight=false; waking=false; fails++; lastErr=(e&&e.code)||'net'; n401=(lastErr===401)?n401+1:0;
     // Refused twice in a row, the second time with a fresh token. dmrfeed answers 401 for "not on the list" AND for its
     // own sign-in checks not being ready (after a .151 restart), so the words allow for both and it keeps asking once a minute.
     if(n401>=2)denied=true;
@@ -383,8 +346,8 @@ function poll(){
 }
 // fromPoll: a poll's (or a repaint's) redraw, which leaves an open map popup alone; anything the user did passes nothing
 function safeRender(fromPoll){ var was=renderErr;
-  try{ render(fromPoll); renderErr=false; if(was)renderStat(); }
-  catch(e){ renderErr=true; try{ console.error('lastheard',e); }catch(e2){} try{ renderStat(); }catch(e3){} } }
+  try{ render(fromPoll); renderErr=false; if(was&&window.heardViewShown)setTimeout(heardViewShown,0); }
+  catch(e){ renderErr=true; try{ console.error('lastheard',e); }catch(e2){} if(!was&&window.heardDown)setTimeout(heardDown,0); } }   // index.html then lists this app's own calls instead
 // A poll redraw waits HOLD_MS after the last touch while anything tappable is on screen (rows, or the chips and Show all
 // over a search that matches nobody). Nothing to move yet means nothing to hold, and the tap that opened the view doesn't
 // count (show() clears holdAt): the first data is drawn the moment it arrives.
@@ -397,209 +360,165 @@ function noteTouch(e){
   if(e&&e.type==='scroll'&&Date.now()-lastRenderAt<300)return;   // the browser's own scroll when a redraw shortened the page
   lastTouch=holdAt=Date.now();
   if(paused&&view&&!wakeT&&!(e&&e.type==='pointerdown'))wakeT=setTimeout(wake,120); }
-// Woken after the tap has landed (pointerup + 120 ms, past its click): the paused banner answers "Updating…" in place,
-// held at its height so nothing under the finger moves, until the fresh data replaces it (waking: a repaint meanwhile
+// Woken after the tap has landed (pointerup + 120 ms, past its click): the paused line answers "Updating…" in place,
+// until the fresh data replaces it (waking: a repaint meanwhile
 // keeps it). A tap that was leaving for another tab (hide) fetches nothing.
 function wake(){ wakeT=null; if(!paused||!view)return; paused=false; waking=wakeDraw=true; holdAt=0;
-  var s=$id('lhstat'); if(s){ if(s.offsetHeight>0)s.style.minHeight=s.offsetHeight+'px'; s.textContent='Updating…'; }
+  renderStat();
   if(!inFlight)poll(); }
-// "talking now" only from fresh data: someone keyed when the updates paused, or when the connection dropped, would
-// otherwise stay red and pulsing for as long as that lasts
-function liveOk(){ return !paused&&!waking&&!lastErr&&Date.now()-lastOk<45000; }
-function isNow(r){ return !!r.now&&liveOk(); }
+// "Talking now" only from fresh data: someone keyed when the updates paused, when the connection dropped or when that
+// network's collector died would otherwise stay on top in green for as long as that lasts
+var LIVE_MS=300000, FEEDKEY={hs:'dmr',net:'pnw',bm:'bm',tgif:'tgif'};
+function liveOk(){ return !paused&&!waking&&!lastErr&&!denied&&Date.now()-lastOk<45000; }
+function feedLive(k){ var f=feeds[k], s=_feedSeen[FEEDKEY[k]]; return liveOk()&&!!f&&f.online!==false&&!!s&&srvNow()-s.at<LIVE_MS; }
 
-/* ---------- hd2.16: YSF / EchoLink / AllStar talkers ("Links") ----------
-   These networks have no network-wide feed. index.html hands over who THIS app heard on them (gw's talker events: the
-   callsign, plus name and "City, State" from gw's cached radioid.net lookup; the phone looks nothing up) through
-   window.hdLinkHeard(). So a row exists only when one of our bridges was linked and someone talked on that room/node,
-   since the app was opened. Pins use the board's placement: home town (CITYLL), else the state centre. */
-var LNET={el:['ECHO','EchoLink'],ysf:['YSF','YSF'],asl:['ASL','AllStar']};
+/* ---------- one list out of this app's calls and the four feeds ----------
+   A row: who, name, loc, rep (feed), ch = the channel's name, net + tg only when both are certain ("Go to channel" uses them:
+   the PNWDigital feed sends a name and no number), cid = net:tg, lo..hi = when it was heard (server clock, ms), now, srcs, own. */
+var LNET={el:1,ysf:1,asl:1}, NETSRC={pnw:'net',bm:'bm',tgif:'tgif'};
 var USST={ALABAMA:'AL',ALASKA:'AK',ARIZONA:'AZ',ARKANSAS:'AR',CALIFORNIA:'CA',COLORADO:'CO',CONNECTICUT:'CT',DELAWARE:'DE','DISTRICT OF COLUMBIA':'DC',FLORIDA:'FL',GEORGIA:'GA',HAWAII:'HI',IDAHO:'ID',ILLINOIS:'IL',INDIANA:'IN',IOWA:'IA',KANSAS:'KS',KENTUCKY:'KY',LOUISIANA:'LA',MAINE:'ME',MARYLAND:'MD',MASSACHUSETTS:'MA',MICHIGAN:'MI',MINNESOTA:'MN',MISSISSIPPI:'MS',MISSOURI:'MO',MONTANA:'MT',NEBRASKA:'NE',NEVADA:'NV','NEW HAMPSHIRE':'NH','NEW JERSEY':'NJ','NEW MEXICO':'NM','NEW YORK':'NY','NORTH CAROLINA':'NC','NORTH DAKOTA':'ND',OHIO:'OH',OKLAHOMA:'OK',OREGON:'OR',PENNSYLVANIA:'PA','RHODE ISLAND':'RI','SOUTH CAROLINA':'SC','SOUTH DAKOTA':'SD',TENNESSEE:'TN',TEXAS:'TX',UTAH:'UT',VERMONT:'VT',VIRGINIA:'VA',WASHINGTON:'WA','WEST VIRGINIA':'WV',WISCONSIN:'WI',WYOMING:'WY',
   'BRITISH COLUMBIA':'BC',ALBERTA:'AB',SASKATCHEWAN:'SK',MANITOBA:'MB',ONTARIO:'ON',QUEBEC:'QC','NEW BRUNSWICK':'NB','NOVA SCOTIA':'NS','PRINCE EDWARD ISLAND':'PE','NEWFOUNDLAND AND LABRADOR':'NL',YUKON:'YT'};
 // "Bend, Oregon" (radioid.net's spelling) -> "Bend, OR", the form the board's city table and state centres read
 function locAbbr(q){ var m=/^(.*\S)\s*,\s*([A-Za-z .]+)$/.exec(q||''); if(!m)return q||''; var c=USST[m[2].trim().toUpperCase()]; return c?m[1]+', '+c:q; }
-var _pacFmt=null; try{ _pacFmt=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Los_Angeles',hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'}); }catch(e){}
-function linkRows(){ var f=window.hdLinkHeard, a=[]; if(typeof f!=='function')return a; try{ a=f()||[]; }catch(e){ return []; }
-  return _rows(a,function(h){ var n=LNET[h.net]?h.net:'', at=+h.at; if(!n||!(at>0))throw 0;
-    var sms=at-skewMs, t=''; try{ t=_pacFmt?_pacFmt.format(new Date(sms)).replace(/^24/,'00'):''; }catch(e){}   // server clock, as every age shown
-    return {t:t,startEpoch:Math.floor(sms/1000),call:tx(h.who,32).toUpperCase(),name:tx(h.name,64),loc:locAbbr(tx(h.qth,96)),
-      tg:tx(h.chan,64)||LNET[n][1],tgid:'',rep:'',site:'',src:'link',lnet:n,dmrid:'',cnt:1,now:!!h.now}; }); }
-var _boardMerged=merged; merged=function(){ var L=linkRows(); if(src==='link')return sortByAge(L,srvNow());
-  var a=_boardMerged(); return (src==='all'&&L.length)?sortByAge(a.concat(L),srvNow()):a; };
-var _boardSysOf=sysOf; sysOf=function(r){ return r.src==='link'?[LNET[r.lnet][0],'link',LNET[r.lnet][1]]:_boardSysOf(r); };
-var _boardSysColorKey=sysColorKey; sysColorKey=function(r){ return r.src==='link'?'link':_boardSysColorKey(r); };
-// a link room never shares a chip (or a merged row) with a DMR talkgroup of the same name
-var _boardTgCanon=tgCanon; tgCanon=function(r){ return r.src==='link'?'l'+r.lnet+':'+String(r.tg||'').toLowerCase():_boardTgCanon(r); };
-SYSCOL.link='#e679c0';
+function townOf(q){ return locAbbr(String(q||'').replace(/,\s*(United States|USA)\s*$/i,'')).replace(/,\s*([A-Z]{2})$/,' $1'); }
+// what the map tables read: "Boise, Idaho, United States" -> "Boise, ID", "Idaho, United States" -> "ID"
+function locOf(q){ var s=String(q||''), c=s.replace(/,\s*(United States|USA)\s*$/i,''); return (c!==s&&USST[c.trim().toUpperCase()])||locAbbr(c); }
+function chName(net,tg,raw){ try{ return tx(heardChan(net,tg,raw),80); }catch(e){ return raw||(tg?'TG '+tg:'?'); } }
+/* The hotspot writes TGIF 33611 as 5033611 and the private 33611 as 7033611; any other number on it could be more than one network.
+   Its other 7xxxxxx numbers are private talkgroups too: good enough to compare by (cid) and to name, not to go to. */
+function chanOf(k,num){ var n=/^\d{1,8}$/.test(num)?+num:0; if(!n||k==='net')return {net:'',tg:0,id:''};
+  if(k==='bm'||k==='tgif')return {net:k,tg:n,id:k+':'+n};
+  if(n>5000000&&n<6000000)return {net:'tgif',tg:n-5000000,id:'tgif:'+(n-5000000)}; if(n===7033611)return {net:'holden',tg:33611,id:'holden:33611'};
+  if(n>7000000&&n<8000000)return {net:'',tg:0,id:'holden:'+(n-7000000),priv:n-7000000}; return {net:'',tg:0,id:''}; }
+/* a channel's name to compare by: "PNW Regional (BrandMeister)" is "PNW Regional" */
+function normCh(s){ s=String(s||''); return (s.replace(/\s*\([^()]*\)\s*$/,'')||s).toUpperCase().replace(/[^A-Z0-9]+/g,''); }
+/* These three share their talkgroup numbers. The same number there is the same talkgroup when a name says so too */
+var BMF={pnw:1,bm:1,bctrbo:1}, NUMCH=/^(TG|Node|Reflector) (\d+|\?)$/;
+function sameChan(a,b){
+  if(a.cid&&b.cid)return a.cid===b.cid||!!(BMF[a.net]&&BMF[b.net]&&a.net!==b.net&&a.tg===b.tg&&(bmOf(a.raw)===a.tg||bmOf(b.raw)===a.tg||normCh(a.ch)===normCh(b.ch)));
+  if(a.num&&b.num&&a.num===b.num)return true;   // the hotspot's bare number, or a PNWDigital name that is a BrandMeister talkgroup
+  var x=normCh(a.ch); return !!x&&x===normCh(b.ch); }
+/* when a feed row was heard, ms (server clock). A bare clock time is read against when its feed was published, not against now:
+   the rows of a collector that died yesterday are yesterday's. A start more than 2 minutes in the future is no time at all. */
+function pubAt(k,now){ var t=+(feeds[k]&&feeds[k].ts), s=_feedSeen[FEEDKEY[k]]; return t>1e9&&t<1e11?Math.min(now,t*1000):s&&s.at?Math.min(now,s.at):now; }
+function rowMs(r,now,pub){ var e=r.startEpoch; if(typeof e==='number')return e*1000>now+120000?null:Math.min(e*1000,pub);
+  var a=rowAgeAt({t:r.t},pub); return a==null?null:Math.floor(pub/1000)*1000-a*1000; }
+var STUCK_MS=600000;   // no real call lasts ten minutes: one still marked "now" after that is one whose end was never reported (as on the PC)
+function ownRows(now){ var a=[]; try{ a=heardOwn()||[]; }catch(e){}
+  return _rows(a,function(h){ var hi=h.now?now:Math.min(now,h.last-skewMs), sr={}, ch=tx(h.chan,80); if(!(hi>0)||!h.who)throw 0; if(NETSRC[h.net])sr[NETSRC[h.net]]=1;
+    return {who:tx(h.who,32).toUpperCase(),dmrid:!LNET[h.net]&&/^\d{5,9}$/.test(h.who)?h.who:'',name:tx(h.name,64),loc:tx(h.qth,96),rep:'',ch:ch,raw:ch,net:h.net,tg:+h.tg||0,cid:h.net+':'+h.tg,num:BMF[h.net]&&+h.tg?String(+h.tg):'',lo:Math.min(hi,h.at-skewMs),hi:hi,now:!!h.now,cs:{},srcs:sr,own:true}; }); }
+function feedRows(k,now){ if(!feeds[k])return []; var live=feedLive(k), pub=pubAt(k,now), rows; try{ rows=NORM[k](feeds[k]); }catch(e){ badFeeds[k]=true; return []; }
+  return _rows(rows,function(r){ var who=r.call||r.dmrid, c=chanOf(k,r.tgid), s=rowMs(r,now,pub), on=r.now&&live&&!(s!=null&&now-s>STUCK_MS), sr={}, cs={}; if(!who||who==='?')throw 0; sr[k]=1; cs[k]=r.cnt;
+    var ch=chName(c.priv?'holden':c.net,c.priv||c.tg,r.tg||r.tgid), bmn=k==='net'?bmOf(r.tg):0;
+    return {who:who,dmrid:r.dmrid,name:r.name,loc:r.loc,rep:k==='bm'||/bm.*sourc/i.test(r.rep)||/^BM-/i.test(r.site||'')?'':r.rep,ch:ch,raw:r.tg,net:c.net,tg:c.tg,cid:c.id,num:bmn?String(bmn):r.tgid||'',lo:s==null?(on?now:null):s,hi:on?now:s,now:on,cs:cs,srcs:sr,own:false}; }); }
+/* the same person on the same channel within two minutes is one call, whoever reported it. A run of overs is one row, as on the PNW feed */
+var NEAR_MS=120000;
+function near(a,b){ if(a.now&&b.now)return true; if(a.hi==null||b.hi==null)return a.hi==null&&b.hi==null; return a.hi>=b.lo-NEAR_MS&&a.lo<=b.hi+NEAR_MS; }
+function join(g,r){ if(/^\d+$/.test(g.who)&&!/^\d+$/.test(r.who))g.who=r.who;
+  ['name','loc','rep','dmrid','num'].forEach(function(k){ if(!g[k])g[k]=r[k]; });
+  var ch=[g.ch,r.ch];
+  if(r.own||(!g.cid&&r.cid)){ if(!(g.own&&g.cid)){ g.net=r.net; g.tg=r.tg; g.cid=r.cid; g.ch=r.ch; } }
+  if(NUMCH.test(g.ch))g.ch=ch.filter(function(x){ return x&&!NUMCH.test(x); })[0]||g.ch;   // this app has no name for it, but a feed does
+  if(r.lo!=null){ g.lo=g.lo==null?r.lo:Math.min(g.lo,r.lo); g.hi=g.hi==null?r.hi:Math.max(g.hi,r.hi); }
+  Object.keys(r.srcs).forEach(function(k){ g.srcs[k]=1; }); Object.keys(r.cs).forEach(function(k){ g.cs[k]=(g.cs[k]||0)+r.cs[k]; });
+  g.now=g.now||r.now; g.own=g.own||r.own; }
+function allRows(){ var now=srvNow(), out=[], by={}, list=ownRows(now);
+  ['net','hs','bm','tgif'].forEach(function(k){ list=list.concat(feedRows(k,now)); });
+  list=list.map(function(r,i){ return {r:r,i:i}; }).sort(function(a,b){ return (b.r.now-a.r.now)||((b.r.hi||0)-(a.r.hi||0))||a.i-b.i; });
+  list.forEach(function(x){ var r=x.r, c='c'+r.who, d=r.dmrid?'d'+r.dmrid:'', g=(by[c]||[]).concat(d&&by[d]||[]).filter(function(q){ return sameChan(q,r)&&near(q,r); })[0];
+    if(g){ join(g,r); r=g; c='c'+g.who; d=g.dmrid?'d'+g.dmrid:''; } else out.push(r);
+    [c,d].forEach(function(k){ if(k&&(by[k]=by[k]||[]).indexOf(r)<0)by[k].push(r); }); });
+  out.sort(function(a,b){ return (b.now-a.now)||((b.hi||0)-(a.hi||0)); });
+  var real={}; out.forEach(function(r){ if(r.cid&&!real[r.cid]&&!NUMCH.test(r.ch))real[r.cid]=r.ch; }); out.forEach(function(r){ if(NUMCH.test(r.ch)&&real[r.cid])r.ch=real[r.cid]; });   // one channel, one name
+  nameRows(out); out.forEach(function(r){ r.ck=ckOf(r); if(r.ck.charAt(0)==='n')numOf[normCh(r.ch)]=r.ck; });
+  out.forEach(function(r){ var p=resolveLL(Object.assign({},r,{loc:locOf(r.loc)})), hs=Object.keys(r.srcs), n=0; if(r.ck.charAt(0)==='t')r.ck=numOf[r.ck.slice(1)]||r.ck; r.town=townOf(r.loc); r.ms=r.hi; r.pl=p; r.place=!!p; Object.keys(r.cs).forEach(function(k){ n=Math.max(n,r.cs[k]); });
+    r.more=[]; var v=repText(r); if(v)r.more.push(v); if(hs.length)r.more.push('Heard on '+names(hs)+(n>1?', '+n+' times':'')); });
+  return out; }
+/* the talkgroup a row is counted and filtered under. PNWDigital, BrandMeister and the hotspot's bare numbers are the same talkgroups.
+   A name whose number shows up later (numOf) moves to that number, and a filter on it moves along (compute) */
+var numOf={};
+function ckOf(r){ var n=BMF[r.net]?r.tg:r.cid?0:r.num; return n?'n'+n:r.cid?'c'+r.cid:'t'+normCh(r.ch); }
+/* a row keeps its id while its call goes on (its time moves with every over), so the list, the sheet and the map's box can follow it */
+var rowIds=[], rowN=0;
+function nameRows(rows){ var pairs=[], used={}; rows.forEach(function(r){ r.id='';
+    rowIds.forEach(function(o){ if(o.who===r.who&&(o.cid===r.cid||o.ch===r.ch)){ var d=Math.abs((o.hi||0)-(r.hi||0)); if(d<=600000||o.hi==null)pairs.push({r:r,o:o,d:d}); } }); });
+  pairs.sort(function(a,b){ return a.d-b.d; }).forEach(function(p){ if(!p.r.id&&!used[p.o.id]){ p.r.id=p.o.id; used[p.o.id]=1; } });
+  rows.forEach(function(r){ if(!r.id)r.id='r'+(++rowN); }); rowIds=rows.map(function(r){ return {id:r.id,who:r.who,cid:r.cid,ch:r.ch,hi:r.hi}; }); }
+/* the row that o is now: the same call, else that person's newest on that channel, else (loose) that person's newest */
+function findRow(o,loose){ var a=lastC.all; return a.filter(function(r){ return r.id===o.id; })[0]||a.filter(function(r){ return r.who===o.who&&(r.ch===o.ch||(!!r.cid&&r.cid===o.cid))&&(loose||Math.abs((r.hi||0)-(o.ms||0))<600000); })[0]||(loose&&a.filter(function(r){ return r.who===o.who; })[0])||null; }
 
 /* ---------- what's on screen ---------- */
-var SRCS=[['all','All'],['net','PNW'],['bm','BM'],['tgif','TGIF'],['hs','Hotspot'],['link','Links']];
-var SRCNAME={net:'PNW',bm:'BM',tgif:'TGIF',hs:'Hotspot',link:'Links'};
-var FEEDNAME={hs:'The hotspot feed',net:'The PNW feed',bm:'The BrandMeister feed',tgif:'The TGIF feed',link:'Links'};
+var SRCS=[['all','All'],['own','This app'],['net','PNW'],['bm','BM'],['tgif','TGIF'],['hs','Hotspot'],['link','Links']];
+var SRCNAME={net:'PNW',bm:'BM',tgif:'TGIF',hs:'the hotspot'};
+var SRCONLY={own:'this app’s calls',net:'PNW',bm:'BrandMeister',tgif:'TGIF',hs:'the hotspot',link:'YSF, EchoLink and AllStar'};
+function inSrc(r){ return src==='all'||(src==='own'?r.own:src==='link'?!!LNET[r.net]:!!r.srcs[src]); }
 function compute(){
-  var all=merged(), q=query.trim().toLowerCase(), hidden=0;
+  var all=allRows(), q=query.trim().toLowerCase(), hidden=0;
+  if(tgFilter&&tgFilter.charAt(0)==='t')tgFilter=numOf[tgFilter.slice(1)]||tgFilter;
   shownRows=all.filter(function(r){
-    if(tgFilter&&tgCanon(r)!==tgFilter){ hidden++; return false; }
-    if(q&&((r.call+' '+r.name+' '+r.loc+' '+r.tg+' '+r.rep).toLowerCase().indexOf(q)<0))return false;
-    return true; });
+    if(inSrc(r)&&(!tgFilter||r.ck===tgFilter)&&(!q||(r.who+' '+r.name+' '+r.loc+' '+r.town+' '+r.ch+' '+r.rep).toLowerCase().indexOf(q)>=0))return true;
+    hidden++; return false; });
   return (lastC={all:all,hidden:hidden});
 }
-function dur(sec){ var m=Math.max(1,Math.round(sec/60)); if(m<60)return m+' min';   // whole minutes first: no "60 min"
-  var h=Math.floor(m/60); m%=60; if(h<48)return h+' h'+(m?' '+m+' min':''); return Math.round(h/24)+' days'; }
-function ago(sec){ if(sec==null)return ''; if(sec<45)return 'just now'; return dur(sec)+' ago'; }
-function times(n){ return n>1?' · '+n+' times':''; }
-// the feed(s) behind the selected network have never published since dmrfeed last restarted (null in the snapshot)
-function noFeedData(){ if(src==='link')return false; var k=src==='all'?['hs','net','bm','tgif']:[src]; return k.every(function(x){ return !feeds[x]; }); }
-// The board's activeOnline() leaves BrandMeister and TGIF out of All, so PNW and the hotspot down would hide live BM/TGIF rows.
-// Here All is offline only when every feed that has reported says so.
-function offlineNow(){ if(src==='link')return false; if(src!=='all')return activeOnline()===false;
-  var ks=['hs','net','bm','tgif'].filter(function(k){ return feeds[k]; });
-  return ks.length>0&&ks.every(function(k){ return feeds[k].online===false; }); }
-// Named once, used by the footnote and Help's wording: the BM collector watches these talkgroups, not all of BrandMeister
-var BM_WHICH='a handful of BrandMeister talkgroups (Oregon, PNW Regional, Worldwide and a few more)';
-// the tgif collector watches the TGIF talkgroups this app can tune, and our own bridge reports HOLDEN1 as it hears it
-var TGIF_WHICH='the TGIF talkgroups in this app';
-var NOTE_SRC={all:'Everyone heard on PNWDigital, on '+BM_WHICH+', on '+TGIF_WHICH+' and on the KJ7DTS hotspot.',
-  net:'Showing PNWDigital. Tap All to see every network.', bm:'Showing '+BM_WHICH+'.',
-  tgif:'Showing '+TGIF_WHICH+', with HOLDEN 2 as our own bridge hears it.',
-  hs:'Showing the KJ7DTS hotspot. Tap All to see every network.',
-  link:'Showing who this app heard on YSF, EchoLink and AllStar since you opened it. Those networks have no shared feed, so only the room or node you were linked to shows up. Pins are home towns from radioid.net.'};
-function pacTime(t){ var m=String(t||'').match(/^(\d{1,2}):(\d{2})/); if(!m)return ''; var h=+m[1]%24;
-  return ((h%12)||12)+':'+m[2]+(h<12?' AM':' PM')+' PT'; }   // every feed's `t` is Pacific; say so, for Dad on Central time
-// Listen only where it is exactly right: the station was heard on BrandMeister, and the app's BM bridge tunes that TG.
-// Not offered once the app knows (from hello) that this account has no BrandMeister; before hello it can't know, and the
-// Talk tab's own Listen card explains "BrandMeister needed" in that case.
-function noBm(){ try{ return !!(typeof myCall!=='undefined'&&myCall&&typeof myNets!=='undefined'&&myNets.indexOf('bm')<0); }catch(e){ return false; } }
-function listenId(r){ var onBm=r.src==='bm'||(r.srcs&&r.srcs.indexOf('bm')>=0); if(!onBm||noBm())return 0;
-  var n=/^\d+$/.test(String(r.tgid||''))?+r.tgid:bmOf(r.tg); return n>0?n:0; }
-function listen(r){ var n=listenId(r); if(!n)return;
-  var h='#answer=bm:'+n+':'+encU(r.tg||('TG '+n));   // the app's own deep-link: Talk tab, Listen card, one tap
-  // the same link still pending on Talk is still in the URL, and setting an identical hash fires no hashchange
-  if(location.hash===h){ try{ history.replaceState(null,'',location.pathname+location.search); }catch(e){} }
-  location.hash=h; }
-// BrandMeister's own rep field only says "Repeater" or "Network", and a PNW row from BM says "BM 3102 Sourced-..": skip both
-function repText(r){ if(!r.rep||/bm.*sourc/i.test(r.rep)||r.src==='bm'||/^BM-/i.test(r.site||''))return '';
-  if(isHotspotRep(r.rep)){ var hn=hsName(r.rep); return 'via a hotspot'+(hn?' ('+hn+')':''); }
-  var s=r.rep.split(/\s+[-–—]\s+/); return 'via '+s.slice(0,Math.max(1,s.length-1)).join(' – ')+(s.length>1?' ('+(s[s.length-1]||'').trim().split(/\s+/)[0]+')':''); }
-function sysTags(r){ if(r.srcs&&r.srcs.length>1)return r.srcs.map(function(s){ return [SRCNAME[s]||s, s==='net'?'pnw':s]; });
-  var s=sysOf(r); return [[s[0]==='HS'?'Hotspot':s[0],sysColorKey(r)]]; }
-function tagEl(t){ var b=el('span','lhsys',t[0]); b.style.setProperty('--sc',SYSCOL[t[1]]||SYSCOL.oth); return b; }
-function ageCls(r){ if(isNow(r))return ' now'; var a=rowAgeSec(r); if(a!=null&&a<300)return ' recent'; if(a!=null&&a>=1800)return ' old'; return ''; }
+function rowAgeSec(r){ return r.hi==null?null:Math.max(0,(srvNow()-r.hi)/1000); }
+function repText(r){ if(!r.rep)return '';
+  if(isHotspotRep(r.rep)){ var hn=hsName(r.rep); return 'Through a hotspot'+(hn?' ('+hn+')':''); }
+  var s=r.rep.split(/\s+[-–—]\s+/); return 'Through '+s.slice(0,Math.max(1,s.length-1)).join(' – ')+(s.length>1?' ('+(s[s.length-1]||'').trim().split(/\s+/)[0]+')':''); }
 
 function render(fromPoll){
   if(!view)return; lastRenderAt=Date.now();
-  renderSrc(); renderStat(); renderStale();   // first, so data that trips compute() can't freeze the status line
-  var c=compute();
-  renderFilter(c);
-  if(view==='lh')renderList(c);
-  else{ if(sizeMap()&&mapObj)mapObj.invalidateSize(); plotPins(fromPoll===true); }   // a banner above the map that came or went moves its top
+  var c=compute(); renderStat(); renderFilter(c);
+  if(view==='list')renderList(c);
+  else{ renderPan(); if(sizeMap()&&mapObj)mapObj.invalidateSize(); plotPins(fromPoll===true); }   // a line above the map that came or went moves its top
+  try{ heardDrawn(function(o){ return findRow(o); }); }catch(e){}
 }
-// The talkgroup filter and the search are never invisible, in either view: say what they hide, with the way out right
-// there (the map has no search box of its own, so without this a filter set on the list would silently thin the map).
-function renderFilter(c){
-  ['lhfilt','lhmfilt'].forEach(function(id){ var x=$id(id); if(x)x.textContent=''; });
-  var f=$id(view==='map'?'lhmfilt':'lhfilt'), q=query.trim(); if(!f||(!tgFilter&&!q))return;
-  var g=tgFilter?c.all.filter(function(r){ return tgCanon(r)===tgFilter; })[0]:null, what=[], n=c.all.length-shownRows.length;
-  if(tgFilter)what.push(g?g.tg:(tgName||'one talkgroup'));
-  if(q)what.push('matches for “'+q+'”');
-  var b=el('div','ban lhfilt');
-  b.appendChild(el('span',null,'Showing only '+what.join(' and ')+(n?(' · '+n+' other '+(n===1?'entry':'entries')+' hidden'):'')+'. '));
-  var x=el('button','lhlink','Show all'); x.type='button'; x.dataset.act='clear'; b.appendChild(x); f.appendChild(b); }
-function renderSrc(){ var b=$id('lhsrc'); if(!b)return;
-  [].forEach.call(b.children,function(x){ x.setAttribute('aria-pressed',String(x.dataset.src===src)); }); }
-// "Checked", not "Updated": this line is about the phone asking, and must not read as the opposite of a red
-// "Feed not updating" (the collector) right under it
-// the last snapshot is older than a few polls with no error to explain it: the screen was just reopened (or woken) and
-// the fetch is on its way. Neither "Checked 2 h ago" nor a red "not updating" banner is true of that moment.
-function catchingUp(){ return !!lastOk&&!lastErr&&Date.now()-lastOk>45000; }
-function renderStat(){ var s=$id('lhstat'); if(!s)return; s.className='lhstat';
-  if(!waking)s.style.minHeight='';   // the box a wake tap was answered in keeps its height until the fresh data is drawn
-  if(denied){ s.className='ban warn'; s.textContent='Last Heard and Map aren’t available for your account right now. If this doesn’t clear up in a few minutes, ask Christian to add you.'; return; }
-  if(lastErr==='signin'){ s.textContent='Sign in to see Last Heard.'; return; }
-  if(paused){ s.className='ban'; s.textContent='Updates paused to save data (no taps or clicks for 10 minutes). What you see is from when they paused. Tap or click anywhere to update.'; return; }
-  if(waking){ s.className='ban'; s.textContent='Updating…'; return; }
-  if(!lastOk){ s.textContent=lastErr?'Can’t reach the Last Heard feed. Trying again…':'Loading…'; return; }
-  var a=Math.round((Date.now()-lastOk)/1000);
-  // an outage first: it is what is happening now, and the bad-data line would hide it for as long as it lasts
-  if(lastErr){ s.textContent='Can’t reach the feed right now. Trying again. What you see is from '+(a<60?'less than a minute ago':ago(a))+'.'; return; }
-  if(catchingUp()){ s.textContent='Updating…'; return; }
-  if(renderErr||(src==='all'?Object.keys(badFeeds).length>0:badFeeds[src])){ s.className='ban warn'; s.textContent='Some of the latest data couldn’t be shown, so part of what you see may be old. It tries again with every update.'; return; }
-  s.textContent='Checked '+(a<10?'just now':ago(a))+' · every 15 seconds'; }   // one line at 320 px: every line above the map is taken from it
-// board logic (updateStaleBanner), drawn as an app banner: red = nothing published in 15 min, amber = no change in 3 h,
-// grey = no change in 30 min. Nothing at all until a feed has been seen.
-function renderStale(){ var e=$id('lhstale'); if(!e)return;
-  var names=src==='link'?[]:src==='hs'?['dmr']:src==='net'?['pnw']:src==='bm'?['bm']:src==='tgif'?['tgif']:['dmr','pnw','bm','tgif'];
-  var now=srvNow(), arrival=null, change=null, anySeen=false;
-  names.forEach(function(n){ var s=_feedSeen[n]; if(!s)return;
-    if(s.at){ anySeen=true; var a=now-s.at; if(arrival===null||a<arrival)arrival=a; }
-    if(s.changedAt){ var c=now-s.changedAt; if(change===null||c<change)change=c; } });
-  e.hidden=true; if(!anySeen||denied||catchingUp())return;
-  var many=src==='all';   // All: the freshest of the three decides, so these speak of the feeds together
-  if(arrival>STALL_MS){ e.className='ban warn lhred'; e.textContent=(many?'Feeds not updating: nothing new from them in ':'Feed not updating: nothing new from it in ')+dur(arrival/1000)+'. What you see is old, not current.'; }
-  else if(change>FROZEN_MS){ e.className='ban warn'; e.textContent='No new activity in '+dur(change/1000)+'. Either nobody is talking or '+(many?'the feeds are':'the feed is')+' stuck. Treat what you see as old.'; }
-  else if(change>QUIET_MS){ e.className='lhstat'; e.textContent='No new activity in '+dur(change/1000)+'. '+(many?'At least one feed is':'The feed is')+' connected and updating.'; }
-  else return;
-  e.hidden=false; }
-
-/* Last Heard list */
-function emptyText(c){
-  if(offlineNow())return (FEEDNAME[src]||'The feeds')+(src==='all'?' are':' is')+' offline right now.';
-  if(src==='link'&&!c.all.length)return 'Nobody heard on YSF, EchoLink or AllStar since you opened the app. Link a room or node on Talk, and whoever talks there shows up here and on the map.';
-  if(!lastOk)return '';
-  if(noFeedData())return src==='all'?'Nothing from the feeds yet. People show up here as soon as they report.':'Nothing from this feed yet. People show up here as soon as it reports.';
-  if(!shownRows.length)return c.all.length?'Nothing matches. Tap Show all.':(src==='all'?'Nobody heard yet.':'Nobody heard yet on this network.');
-  return ''; }
-function renderList(c){
-  var list=$id('lhlist'); if(!list)return;
-  renderLive(c);   // whoever is keyed now sorts to the top of the list itself (age 0), marked red, so there is no separate card
-  list.textContent='';
-  // the footnote says what this list is, and explains Listen only when a Listen button is actually on screen
-  var msg=emptyText(c), nt=$id('lhnote'), lis=!msg&&shownRows.slice(0,MAX_ROWS).some(function(r){ return listenId(r)>0; });
-  if(nt)nt.textContent=NOTE_SRC[src]+' Times are Pacific.'+(lis?' Listen moves this app to the BrandMeister talkgroup that person was heard on, and your talk button then talks there too. To go back, tap HOLDEN or TGIF at the top of Talk, then your channel.':'');
-  if(msg||!shownRows.length){ if(msg)list.appendChild(el('div','empty',msg)); return; }
-  // All with one network down still has rows from the others, so without this the outage would read as a quiet network
-  if(src==='all'){ var off=['net','hs','bm','tgif'].filter(function(k){ return feeds[k]&&feeds[k].online===false; });
-    if(off.length)list.appendChild(el('div','ban',off.map(function(k,i){ return i?FEEDNAME[k].replace(/^The/,'the'):FEEDNAME[k]; }).join(' and ')+(off.length>1?' are':' is')+' offline right now. Showing the others.')); }
-  shownRows.slice(0,MAX_ROWS).forEach(function(r,i){
-    var d=el('div','hl lhr'+ageCls(r));
-    var top=el('div','lhtop'); top.appendChild(el('span','w',r.call+(r.name?' · '+r.name:''))); top.appendChild(el('span','lhage',isNow(r)?'talking now':ago(rowAgeSec(r)))); d.appendChild(top);
-    if(r.loc)d.appendChild(el('div','q',r.loc));
-    var t=el('div','t'); sysTags(r).forEach(function(x){ t.appendChild(tagEl(x)); });
-    t.appendChild(el('bdi',null,r.tg||'?')); t.appendChild(document.createTextNode(times(r.cnt)+(pacTime(r.t)?' · '+pacTime(r.t):''))); d.appendChild(t);
-    var rp=repText(r); if(rp)d.appendChild(el('div','q lhrep',rp));
-    d.dataset.i=i; actions(d,r); list.appendChild(d); });
-  if(shownRows.length>MAX_ROWS)list.appendChild(el('p','note','Showing the newest '+MAX_ROWS+' of '+shownRows.length+'. Search to find someone older.'));
-}
-function actions(d,r){ var lid=listenId(r), p=resolveLL(r); if(!lid&&!p)return;
-  var a=el('div','lhact'), i=shownRows.indexOf(r);
-  if(lid){ var b=el('button','lhbtn','Listen'); b.type='button'; b.dataset.act='listen'; b.dataset.i=i; b.setAttribute('aria-label','Listen to '+(r.tg||'this talkgroup')+' on BrandMeister'); a.appendChild(b); }
-  if(p){ var m=el('button','lhbtn','Show on map'); m.type='button'; m.dataset.act='map'; m.dataset.i=i; m.setAttribute('aria-label','Show '+r.call+' on the map'); a.appendChild(m); }
-  d.appendChild(a); }
-// board buildLiveNow, but over the network picked above (the board's chips read every feed; here a chip for a talkgroup
-// the list isn't showing would filter it down to nothing). Last 60 min, grouped by talkgroup, newest 12. Tap = only that TG.
-function renderLive(c){
-  var box=$id('lhlive'); if(!box)return;
-  var byTg={};
-  c.all.forEach(function(r){ var age=rowAgeSec(r); if(age==null||age>3600)return;
-    var key=tgCanon(r), g=byTg[key]; if(!g)g=byTg[key]={tg:r.tg,canon:key,age:age,live:false,calls:{},tally:{}};
-    if(r.src==='tgif'&&!g.tgif){ g.tg=r.tg; g.tgif=true; }   // HOLDEN1 on the hotspot and on TGIF is one chip (tgCanon g33611), named by its TGIF row
-    if(age<g.age)g.age=age; if(isNow(r))g.live=true; g.calls[r.call||'?']=1;
-    var ck=sysColorKey(r); g.tally[ck]=(g.tally[ck]||0)+1; });
-  var groups=Object.keys(byTg).map(function(k){ return byTg[k]; }).sort(function(a,b){ return a.age-b.age; }).slice(0,12);
-  // a redraw keeps the strip where the finger left it; another network's strip starts at its newest chip
-  var strip=$id('lhchips'), sl=(stripSrc===src)?strip.scrollLeft:0; stripSrc=src; strip.textContent=''; box.hidden=!groups.length;
-  groups.forEach(function(g){ var n=Object.keys(g.calls).length, ck=Object.keys(g.tally).sort(function(a,b){ return g.tally[b]-g.tally[a]; })[0]||'oth';
-    var b=el('button','lhchip'); b.type='button'; b.dataset.act='tg'; b.dataset.tg=g.canon; b.dataset.tgn=g.tg||''; b.setAttribute('aria-pressed',String(tgFilter===g.canon));
-    if(!g.live)b.style.opacity=Math.max(.8,ageOpacity(g.age)).toFixed(2);   // not below .8: dimmer fails contrast
-    var dot=el('i','lhdot'+(g.live?' live':'')); dot.style.background=SYSCOL[ck]||SYSCOL.oth; b.appendChild(dot);
-    var w=el('span','lhcw'); w.appendChild(el('span','lhct',g.tg||'?')); w.appendChild(el('span','lhcm',(g.live?'talking now':ago(g.age))+(n>1?' · '+n+' people':''))); b.appendChild(w);
-    strip.appendChild(b); });
-  strip.scrollLeft=sl;
-}
+/* one short line about what is missing, or nothing at all. It holds no ages: a line that changed at every poll would be read out at every poll */
+function dur(sec){ var m=Math.max(1,Math.round(sec/60)); return m<60?m+' min':Math.round(m/60)+' h'; }
+function statText(){ var off=''; try{ off=heardMon(); }catch(e){}
+  var now=srvNow();
+  function w(t){ return off?off+' '+t:t; }
+  if(src==='own'||src==='link')return off;
+  if(denied)return w('No network calls for your account right now. If that lasts, ask for them to be turned on.');
+  if(lastErr==='signin')return w('Sign in to see the network calls.');
+  if(paused)return w('Paused to save data. Tap anywhere to go on.');
+  if(waking)return w('Updating…');
+  if(!lastOk)return w(lastErr?'Can’t reach the network calls. Trying again.':'Getting the network calls…');
+  if(lastErr)return w('Can’t reach the network calls. Trying again. The ones you see may be old.');
+  var ks=src==='all'?['net','bm','tgif','hs']:[src], none=ks.filter(function(k){ return !feeds[k]; }), bad=ks.filter(function(k){ return badFeeds[k]; });
+  if(bad.length)return w('Some of the newest calls on '+names(bad)+' can’t be read, so some may be missing.');
+  if(none.length===ks.length)return w('The networks have not sent anything yet.');
+  var down=ks.filter(function(k){ var s=_feedSeen[FEEDKEY[k]]; return !feeds[k]||feeds[k].online===false||!s||now-s.at>STALL_MS; });   // nothing at all since the server started counts too
+  if(down.length)return w('Nothing new is coming from '+names(down)+' right now.');
+  var ch=ks.map(function(k){ return feeds[k]&&_feedSeen[FEEDKEY[k]]; }).filter(Boolean).map(function(s){ return now-s.changedAt; });
+  if(Math.min.apply(null,ch)>FROZEN_MS)return w('No new network calls for hours. It may be quiet, or the list may be stuck.');
+  return off; }
+function names(ks){ var n=ks.map(function(k){ return SRCNAME[k]; }); return n.length>1?n.slice(0,-1).join(', ')+' and '+n[n.length-1]:n[0]; }
+function renderStat(){ put($id('lhstat'),statText()); }
+// The filter and the search are never invisible, in either view: say what is shown, with the way out right there
+function renderFilter(c){ var f=$id('lhfilt'), q=query.trim(), on=src!=='all'||!!tgFilter||!!q, what=[], b=$id('hvfilt'), s=$id('lhsrc');
+  [].forEach.call(s.children,function(x){ x.setAttribute('aria-pressed',String(x.dataset.src===src)); });
+  $id('lhfp').hidden=!fpOpen; if(b){ b.setAttribute('aria-expanded',String(fpOpen)); b.classList.toggle('on',on); }
+  if(src!=='all')what.push(SRCONLY[src]); if(tgFilter)what.push(tgName||'one talkgroup'); if(q)what.push('“'+q+'”');
+  f.hidden=!on; if(on)put(f.firstChild,'Showing only '+what.join(', ')+'.');
+  $id('lhqf').hidden=$id('lhlive').hidden=view!=='list'; if(fpOpen&&view==='list')renderLive(c); }
+/* the list */
+function emptyText(c){ if(shownRows.length)return ''; if(c.all.length)return 'Nothing matches. Tap Show all.';
+  return !lastOk&&!lastErr&&src!=='own'&&src!=='link'?'':'No call reported yet.'; }
+function renderList(c){ var msg=emptyText(c), e=$id('lhempty'), more=$id('lhmore'), n=shownRows.length;
+  heardList($id('lhlist'),shownRows.slice(0,lim)); e.hidden=!msg; put(e,msg);
+  more.hidden=n<=lim; put(more,'Show '+Math.min(PAGE_ROWS,n-lim)+' more'); put($id('lhnote'),n?'Times are 24-hour, Pacific.':''); }
+// the talkgroups of the last 60 min, newest 12 and newest first (the keys start with a letter: bare numbers would be put in number order), over the network picked above. Tap = only that one, tap again = all
+function renderLive(c){ var g={}, strip=$id('lhchips'), sl=strip.scrollLeft, ae=document.activeElement, fk=strip.contains(ae)?ae.dataset.tg:null;
+  c.all.forEach(function(r){ var a=rowAgeSec(r); if(a==null||a>3600||!inSrc(r)||/^(n|ctgif:|cholden:)4000$/.test(r.ck))return;   // 4000 is the disconnect command
+      var x=g[r.ck]=g[r.ck]||{ck:r.ck,ch:r.ch,now:false,who:{}}; if(r.now)x.now=true; x.who[r.who]=1; });
+  var ks=Object.keys(g).slice(0,12), sig=ks.map(function(k){ return k+g[k].now+Object.keys(g[k].who).length; }).join()+tgFilter; $id('lhlive').hidden=!ks.length; if(sig===strip.dataset.sig)return; strip.dataset.sig=sig; strip.textContent='';
+  ks.forEach(function(k){ var x=g[k], n=Object.keys(x.who).length, b=btn('lhchip',null,'tg'); b.dataset.tg=k; b.dataset.tgn=x.ch; b.setAttribute('aria-pressed',String(tgFilter===k));
+    b.appendChild(el('b',null,x.ch)); b.appendChild(el('span',x.now?'on':null,x.now?'Talking now':n===1?'1 person':n+' people')); strip.appendChild(b); if(k===fk)b.focus({preventScroll:true}); });
+  strip.scrollLeft=sl; }
 
 /* ---------- map ---------- */
 var BASE_KEY='hd2_mapbase', BASE_LBL={voyager:'Streets',positron:'Light',dark:'Dark'};
-var baseIdx=(function(){ var s='dark'; try{ s=localStorage.getItem(BASE_KEY)||'dark'; }catch(e){} for(var i=0;i<BASEMAPS.length;i++)if(BASEMAPS[i].k===s)return i; return 2; })();
+var baseIdx=(function(){ var s='positron'; try{ s=localStorage.getItem(BASE_KEY)||s; }catch(e){} for(var i=0;i<BASEMAPS.length;i++)if(BASEMAPS[i].k===s)return i; return 1; })();   // the light one, as on the drawing, until he picks another
 // One stylesheet link at a time. One that failed removes itself and is asked for again 10 s later while the map is on
 // screen: kept in <head>, it would block every retry, and a map built without leaflet.css is a jumble of tiles.
 // One retry timer each for the stylesheet and the script: every failure starting its own would multiply them for as long
@@ -625,74 +544,70 @@ function ensureLeaflet(cb){
   s.onerror=fail;
   document.head.appendChild(s); }
 function applyBase(){ if(!mapObj)return; if(tileLyr){ mapObj.removeLayer(tileLyr); tileLyr=null; }
-  var bm=BASEMAPS[baseIdx]||BASEMAPS[2], ls=[L.tileLayer(bm.url,{maxZoom:18,maxNativeZoom:bm.nz,zIndex:1,attribution:BASE_ATTR})];
+  var bm=BASEMAPS[baseIdx]||BASEMAPS[1]; $id('lhmap').classList.toggle('lhdark',bm.k==='dark'); var ls=[L.tileLayer(bm.url,{maxZoom:18,maxNativeZoom:bm.nz,zIndex:1,attribution:BASE_ATTR})];
   if(bm.ref)ls.push(L.tileLayer(bm.ref,{maxZoom:18,maxNativeZoom:bm.nz,zIndex:2}));
   tileLyr=L.layerGroup(ls).addTo(mapObj);
   var b=$id('lhbase'); if(b){ b.textContent=BASE_LBL[bm.k]||'Style'; b.setAttribute('aria-label','Map style: '+(BASE_LBL[bm.k]||bm.k)+'. Tap to change.'); } }
 function cycleBase(){ baseIdx=(baseIdx+1)%BASEMAPS.length; try{ localStorage.setItem(BASE_KEY,BASEMAPS[baseIdx].k); }catch(e){} applyBase(); }
-function fitReset(){ userMoved=false; if(mapObj)mapObj._fitted=false; plotPins(); }
-// The map fills the space between its top edge and the tab bar, so the page never has to scroll: Leaflet takes every
-// swipe that lands on the map, so a map taller than the screen would trap the finger.
-// Measured from the map's place on the page, not on the screen, so a page that has scrolled doesn't grow it. It is never
-// under 180 px: when that runs past the tab bar (a small phone with banners above the map) the tab bar paints over it
-// (#lhmap is its own stacking layer) and .lhshort moves Style, Fit and the key to the map's top edge, still in reach.
-// While a popup is open those buttons are hidden (.lhpopopen), so on a short map they never sit over its close button.
+function fitReset(){ userMoved=false; fitAll=true; if(mapObj)mapObj._fitted=false; plotPins(); }
+// The map fills the space between its top edge and the box under it, which ends at the tab bar, so the page never has to
+// scroll: Leaflet takes every swipe that lands on the map, so a map taller than the screen would trap the finger.
+// Measured from the map's place on the page, not on the screen, so a page that has scrolled doesn't grow it. Never under
+// 180 px: on a very low screen the page scrolls instead. On a wide screen the tabs are at the top, so the window's edge counts.
 // True when the height changed.
-function sizeMap(){ var m=$id('lhmap'); if(!m||m.offsetParent===null)return false;
-  var tb=$id('tabbar'), tr=(tb&&!tb.hidden)?tb.getBoundingClientRect():null, bottom=(tr&&tr.height)?tr.top:window.innerHeight;
-  var top=m.getBoundingClientRect().top+(window.pageYOffset||0), room=Math.round(bottom-top-12), h=Math.max(180,room);
-  shortMap=h-room-12>4; m.classList.toggle('lhshort',shortMap);   // px of map under the tab bar: past ~4, the bottom row (10 px up) gets covered
+// A phone held sideways has the box beside the map (CSS below), so it takes nothing off the height.
+function roomEnd(){ var tb=$id('tabbar'), tr=(tb&&!tb.hidden)?tb.getBoundingClientRect():null; return (tr&&tr.height&&tr.top>window.innerHeight/2)?tr.top:window.innerHeight; }
+function sizeMap(){ var m=$id('lhmap'), pn=$id('lhpan'); if(!m||m.offsetParent===null)return false;
+  var beside=getComputedStyle($id('hv-map')).display==='grid';
+  var top=m.getBoundingClientRect().top+(window.pageYOffset||0), h=Math.max(180,Math.round(roomEnd()-top-(beside?-10:pn.offsetHeight)-20));
   m.style.setProperty('--lhh',h+'px');   // the open key's panel stays inside the map
   if(m.style.height===h+'px')return false; m.style.height=h+'px'; return true; }
-// Fit (board fitReset, patched in build_lh.js) keeps pins out from under the row of map buttons (44 px + 10 px margin),
-// which is at the bottom edge, or at the top on a short map
-var shortMap=false;
 // what Fit frames (board fitPins, patched): the places of the precisely-placed stations, or of everyone when nobody is
 // precise, as plotPins last saw them before merging into dots. Merging depends on the zoom; these don't.
-var fitLL=[];
-function fitPts(){ return fitLL; }
-function fitPad(){ return shortMap?{paddingTopLeft:[30,64],paddingBottomRight:[30,30]}:{paddingTopLeft:[30,30],paddingBottomRight:[30,64]}; }
+// The first look is at the Northwest when anyone is there (BrandMeister reaches the whole world); the Fit button frames everyone.
+var fitLL=[], fitAll=false;
+function fitPts(){ var n=fitAll?[]:fitLL.filter(function(p){ return p[0]>40&&p[0]<52&&p[1]>-127&&p[1]<-110; }); return n.length?n:fitLL; }
+function fitPad(){ return {paddingTopLeft:[30,30],paddingBottomRight:[70,64]}; }   // room for the names on the right and the buttons below
 function mapCtl(pos,build){ var C=L.Control.extend({options:{position:pos},onAdd:function(){ var d=L.DomUtil.create('div','lhctl'); build(d); L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d); return d; }}); return new C(); }
 function initMap(){
   if(mapObj)return;
-  // zoom buttons only with a mouse: a phone pinches, and on a 343 px map the buttons sit on top of every popup
+  // zoom buttons only with a mouse: a phone pinches
   var coarse=false, still=false; try{ coarse=matchMedia('(pointer: coarse)').matches; still=matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(e){}
   // trackResize off: Leaflet's own resize handler also runs while the map is hidden and then remembers a 0×0 map;
   // the app's resize handler (in build) and showMap re-measure it only while it is on screen
   mapObj=L.map('lhmap',{zoomControl:!coarse,zoomAnimation:!still,fadeAnimation:!still,markerZoomAnimation:!still,trackResize:false}).setView([44.0,-120.5],6);
   mapObj.attributionControl.setPrefix('');
-  mapCtl('bottomright',function(d){   // bottom row, next to the key: the top stays clear for popups
+  mapCtl('bottomright',function(d){   // bottom row, next to the key: the top stays clear
     var b=L.DomUtil.create('button','lhmbtn',d); b.type='button'; b.id='lhbase'; b.onclick=cycleBase;
     var f=L.DomUtil.create('button','lhmbtn',d); f.type='button'; f.textContent='Fit'; f.setAttribute('aria-label','Fit the map to everyone heard'); f.onclick=fitReset; }).addTo(mapObj);
   mapCtl('bottomleft',function(d){ d.id='lhkey'; }).addTo(mapObj);
+  var np=mapObj.createPane('lhnames'); np.style.zIndex=610; np.style.pointerEvents='none'; np.setAttribute('aria-hidden','true');   // above the dots; a tap goes through to them
   applyBase();
   mapObj.on('dragstart',function(){ userMoved=true; });
-  mapObj.on('zoomstart',function(){ if(!mapObj._prog)userMoved=true; });
+  mapObj.on('zoomstart',function(){ np.textContent=''; if(!mapObj._prog)userMoved=true; });
   mapObj.on('zoomend',function(){ plotPins(); });
-  mapObj.on('popupopen',function(){ popOpen=true; $id('lhmap').classList.add('lhpopopen'); });
+  mapObj.on('moveend',placeNames);
+  mapObj.on('popupopen',function(){ popOpen=true; $id('lhmap').classList.add('lhpopopen'); });   // family pins only: a station's details are in the box under the map
   mapObj.on('popupclose',function(){ popOpen=false; $id('lhmap').classList.remove('lhpopopen'); setTimeout(function(){ plotPins(true); },0); });
   renderKey();
 }
 var keyOpen=false; try{ keyOpen=localStorage.getItem('hd2_mapkey')==='1'; }catch(e){}
 var lastCount=null;
-// counts people, as every dot, title and popup does (a station heard on two talkgroups is one station, not two)
+// counts people, as every dot does (a station heard on two talkgroups is one station, not two)
 function renderKey(){ var k=$id('lhkey'); if(!k)return;
   var ae=document.activeElement, hadF=!!(ae&&k.contains&&k.contains(ae)); k.textContent='';   // rebuilt on every redraw: keep its focus
-  var mp=$id('lhmap'); if(mp)mp.classList.toggle('lhkeyopen',keyOpen);
   // the count is hidden on a narrow map (.lhkn), where it would run under Style; it stays in the button's name
-  var cnt=lastCount?(lastCount.people+(lastCount.people===1?' station':' stations')):'';
-  var t=el('button','lhkeyb','Key'); if(cnt)t.appendChild(el('span','lhkn',' · '+cnt)); t.appendChild(document.createTextNode(keyOpen?' ▾':' ▸'));
-  t.type='button'; t.setAttribute('aria-label',cnt?'Key, '+cnt:'Key'); t.setAttribute('aria-expanded',String(keyOpen));
-  t.onclick=function(){ keyOpen=!keyOpen; try{ localStorage.setItem('hd2_mapkey',keyOpen?'1':'0'); }catch(e){} renderKey(); }; k.appendChild(t);
+  var cnt=lastCount==null?'':(lastCount+(lastCount===1?' station':' stations'));
+  var t=btn('lhkeyb','Key'); if(cnt)t.appendChild(el('span','lhkn',' · '+cnt)); t.appendChild(document.createTextNode(keyOpen?' ▾':' ▸'));
+  t.setAttribute('aria-label',cnt?'Key, '+cnt:'Key'); t.setAttribute('aria-expanded',String(keyOpen));
+  t.onclick=function(){ keyOpen=!keyOpen; try{ localStorage.setItem('hd2_mapkey',keyOpen?'1':'0'); }catch(e){} renderKey(); placeNames(); }; k.appendChild(t);
   if(hadF){ try{ t.focus({preventScroll:true}); }catch(e){} }
   if(!keyOpen)return;
-  // one panel beside the button (above it, or below it on a short map), no taller than the map: it scrolls if it must
+  // one panel above the button, no taller than the map: it scrolls if it must
   var p=el('div','lhkrows'); k.appendChild(p);
-  [['#ff5b52','Talking now'],[SYSCOL.pnw,'PNW'],[SYSCOL.pnwe,'PNW-E'],[SYSCOL.bm,'BrandMeister'],[SYSCOL.tgif,'TGIF'],[SYSCOL.hs,'Hotspot'],[SYSCOL.link,'YSF / EchoLink / AllStar']].forEach(function(x){
-    var r=el('div','lhki'); var i=el('i'); i.style.background=x[0]; r.appendChild(i); r.appendChild(document.createTextNode(x[1])); p.appendChild(r); });
-  if(famShown().length){ var fr=el('div','lhki'); fr.appendChild(el('i','fam')); fr.appendChild(document.createTextNode('Family, shared from the app')); p.appendChild(fr); }   // gps-beacon
-  var ap=el('div','lhki'); ap.appendChild(el('i','ap')); ap.appendChild(document.createTextNode('Dashed = only the state or country is known')); p.appendChild(ap);
-  p.appendChild(el('div','lhki','Bigger = more people · brighter = more recent')); }
+  [['now','Red with a ring: talking now'],['','Blue: heard'],['ap','Dashed: only the state or country is known']].concat(famShown().length?[['fam','Family, shared from the app']]:[]).forEach(function(x){
+    var r=el('div','lhki'); r.appendChild(el('i',x[0])); r.appendChild(document.createTextNode(x[1])); p.appendChild(r); });
+  p.appendChild(el('div','lhki','A number is how many people. Paler is longer ago.')); }
 function showMap(){
   var msg=$id('lhmapmsg'); if(msg)msg.hidden=true;
   // re-measure now, not in 90 ms: show() draws (and may Fit) the pins straight after this, and a Fit against the size
@@ -703,231 +618,223 @@ function showMap(){
     if(msg&&!mapObj)msg.hidden=true;
     initMap(); mapOpen=true;
     setTimeout(function(){ if(!mapObj||view!=='map')return; sizeMap(); mapObj.invalidateSize(); plotPins(); },90); });
-  // a slow first download would otherwise be an empty box under "Checked just now"
   if(msg&&!mapObj&&leafletState===1){ msg.hidden=false; msg.textContent='Loading the map…'; sizeMap(); } }
-// board plotPins, with the popup built as DOM (no feed text ever parsed as HTML) and Listen as an in-app button.
-// A 15 s poll leaves the pins alone when nothing changed, or while a popup is open (a redraw would blink it shut and
-// open again under the reader's finger); closing the popup catches up. Every other caller (zoom, fit, focus, and the
-// user's own Show all, network and talkgroup taps) redraws, popup or not: the popup reopens on its place.
+
+/* who is picked. The box under the map follows that person through every update, and stays when they drop off the list.
+   here = the places of a dot with several people: the box then lists them, and a tap on a name picks that one. */
+var sel=null, selGo=false, here=null;
+function gk(p){ return p.ll[0].toFixed(3)+','+p.ll[1].toFixed(3); }
+function people(rows){ var s={}; return rows.filter(function(r){ if(s[r.who])return false; s[r.who]=1; return true; }); }   // newest row of each; whoever talks now is first
+function peopleAt(ks){ return people(shownRows.filter(function(r){ return r.pl&&ks[gk(r.pl)]; })); }
+function pick(o,say){ here=null; sel=o; if(say)put($id('lhsay'),heardWho(o)+', '+panWhere(o)); panDraw(); }
+function listHere(ks){ sel=null; here=ks; panDraw(); put($id('lhsay'),$id('lhpan').firstChild.textContent); }
+function panDraw(){ if(view!=='map')return; renderPan(); goAt=pgAt=Date.now()-PAN_MS+350;   // his own tap changed the box: only what is left of that tap is held back
+  if(sizeMap()&&mapObj)mapObj.invalidateSize(); plotPins(); showPan(); }
+/* his tap was answered in the box, so the box has to be on the screen: above the tab bar, below the header */
+function showPan(){ var p=$id('lhpan'), h=document.querySelector('.hdr'), hr=h&&h.getBoundingClientRect(); if(p.offsetParent===null)return;
+  p.style.scrollMarginBottom=Math.round(window.innerHeight-roomEnd()+8)+'px'; p.style.scrollMarginTop=Math.round(hr&&hr.top<=0?Math.max(0,hr.bottom)+8:8)+'px';
+  try{ p.scrollIntoView({block:'nearest',inline:'nearest'}); }catch(e){} }
+function panWhere(o){ var t=o.now?'':heardWhen(o.ms); return (o.town?o.town+', on ':'On ')+o.ch+(o.now?' now':t?(/^\d/.test(t)?' at ':', ')+t:''); }
+/* With nobody picked the box follows whoever talks. A button that has just come to mean another channel or another person does
+   nothing for a moment: the tap was meant for the one before (goAt, pgAt; panTap) */
+var PAN_MS=1200, goKey='', pgKey='', goAt=0, pgAt=0;
+function panTap(o,at,f){ if(Date.now()-at>=PAN_MS)f(o); else toast('The box just changed. Check the name, then tap again.',3000); }
+function renderPan(){ var p=$id('lhpan'), k=p.children, b=k[4].children, o=null, hr=[], q='', a, n=0, ae, x;
+  if(here&&!(hr=peopleAt(here)).length)here=null;
+  if(here); else if(sel){ o=findRow(sel,true); if(o)sel=o; else o=sel=Object.assign({},sel,{now:false}); } else o=shownRows[0]&&shownRows[0].now?shownRows[0]:null;
+  p._o=o; p.classList.toggle('now',!!(o&&o.now)); p.classList.toggle('none',!o&&!here&&!mapMk.length); k[0].hidden=!o&&!here; k[3].hidden=!sel&&!here;
+  x=o?o.net+':'+o.tg:''; if(x!==goKey){ goKey=x; goAt=Date.now(); } x=o?o.who:''; if(x!==pgKey){ pgKey=x; pgAt=Date.now(); }
+  put(k[0],o?heardWho(o):here?hr.length+(hr.length===1?' person':' people')+(Object.keys(here).length===1?', '+townOf(hr[0].pl.place):' here'):'');
+  put(k[1],o?panWhere(o):here?'Tap a name.':mapMk.length?'Tap a dot to see who it is.':'');   // no dots: the line above the map says why
+  if(o)q=!o.pl?'No known place, so not on the map.':o.pl.via==='rep'?'The dot is the repeater they used: '+o.pl.place+'.':!o.pl.exact?'Only the '+(o.pl.via==='state'?'state':'country')+' is known, so the dot is not exact.':''; k[2].hidden=!q; put(k[2],q);
+  a=o?heardActs(o):{}; if(sel&&sel.pl){ x={}; x[gk(sel.pl)]=1; n=peopleAt(x).length; }
+  ae=document.activeElement; b[0].hidden=!a.go; b[1].hidden=!a.page; b[2].hidden=n<2; put(b[2],'All '+n+' here'); k[4].hidden=b[0].hidden&&b[1].hidden&&b[2].hidden;
+  k[5].hidden=!here; heardList(k[5],hr);
+  if(ae&&ae!==p&&p.contains(ae)&&ae.offsetParent===null)try{ p.focus({preventScroll:true}); }catch(e){} }
+/* a tapped dot. One person: picked. People in several towns: closer, until the dot falls apart. Several people in one place: their names */
+var ZOOM_MAX=13;
+function openDot(m){ var ks={}, lls=[], pp=people(m._rows); m._rows.forEach(function(r){ var k=gk(r.pl); if(!ks[k]){ ks[k]=1; lls.push(r.pl.ll); } });
+  if(pp.length<2){ pick(pp[0],true); return; }
+  if(lls.length<2||mapObj.getZoom()>=ZOOM_MAX){ listHere(ks); return; }
+  var z=mapObj.getZoom(), b=L.latLngBounds(lls); userMoved=true; mapObj._fitted=true;
+  mapObj.fitBounds(b,Object.assign(fitPad(),{maxZoom:ZOOM_MAX,animate:false})); if(mapObj.getZoom()<=z)mapObj.setView(b.getCenter(),Math.min(ZOOM_MAX,z+2),{animate:false});
+  plotPins(); put($id('lhsay'),'Zoomed in. Pick a dot.'); }
+
+// board plotPins, drawn as on the 12-26 drawing: one blue for everyone, red with a ring for the talker, a ring on the picked
+// one, names beside the dots. No feed text is ever parsed as HTML. A 15 s poll leaves the pins alone when nothing changed.
 var plotSig='', popOpen=false;
-function focusPopup(mk){ var pe=mk.getPopup()&&mk.getPopup().getElement(); if(!pe)return;
-  pe.setAttribute('tabindex','-1'); try{ pe.focus({preventScroll:true}); }catch(e){} }
 function plotPins(fromPoll){
   if(!mapObj||!window.L||view!=='map')return;
-  // the 2-minute clock in the signature lets pins fade with age on a quiet network, where nothing else changes; the map
-  // message is in it so a feed going offline (same rows) says so at the next poll, not at the next 2-minute bucket; the
-  // map's width is in it because each popup's width is set from it (a phone turned sideways and back)
-  var sig=src+'|'+tgFilter+'|'+query+'|'+mapObj.getZoom()+'|'+mapObj.getSize().x+'|'+Math.floor(srvNow()/120000)+'|'+(liveOk()?'':'s')+'|'+emptyText(lastC)+'|'+shownRows.map(function(r){ return r.call+r.t+r.tg+(r.now?1:0); }).join(',');
-  if(fromPoll===true&&!mapFocusPlace&&(sig===plotSig||popOpen))return;
+  // the 2-minute clock in the signature lets pins fade with age on a quiet network, where nothing else changes
+  var sig=mapObj.getZoom()+'|'+mapObj.getSize().x+'|'+Math.floor(srvNow()/120000)+'|'+(here?Object.keys(here).join():sel?sel.who+(sel.pl?gk(sel.pl):''):'')+'|'+emptyText(lastC)+'|'+shownRows.map(function(r){ return r.who+(r.pl?gk(r.pl):'')+(r.now?1:0); }).join(',');
+  if(fromPoll===true&&!selGo&&(sig===plotSig||popOpen))return;
   plotSig=sig;
   // placed and grouped before the old pins come off: a row that trips placement leaves the last good map, not a blank one
-  var base={}, mapped=0, who={};
-  shownRows.forEach(function(r){ var p=resolveLL(r); if(!p)return; mapped++; who[r.call||'?']=1; r._pl=p.place;
-    var gk=p.ll[0].toFixed(3)+','+p.ll[1].toFixed(3);
-    if(!base[gk])base[gk]={ll:p.ll,place:p.place,exact:p.exact,rows:[]};
-    base[gk].rows.push(r); });
+  var base={}, who={};
+  shownRows.forEach(function(r){ var p=r.pl; if(!p)return; who[r.who]=1;
+    var k=gk(p); if(!base[k])base[k]={ll:p.ll,place:p.place,exact:p.exact,rows:[]};
+    base[k].rows.push(r); });
   var ex=[], all=[]; Object.keys(base).forEach(function(k){ all.push(base[k].ll); if(base[k].exact)ex.push(base[k].ll); });
   fitLL=(ex.length?ex:all).concat(famFitLL());   // gps-beacon: Fit also frames family shared in the last 2 h
+  if(selGo&&sel&&sel.pl){ selGo=false; mapObj._prog=true; userMoved=true; mapObj._fitted=true; mapObj.setView(sel.pl.ll,Math.max(mapObj.getZoom(),8),{animate:false}); mapObj._prog=false; plotPins(); return; }
   var groups=clusterGroups(Object.keys(base).map(function(k){ return base[k]; }));
-  // above the map (below it would sit behind the tab bar); its coming and going moves the map's top, so re-measure, and
-  // before the pins and the Fit: a Fit made first would be framed for the taller map and slide under the map buttons.
-  // lastC is the compute() that made these shownRows, so the message and the pins always agree.
-  var msg=$id('lhmapmsg');
-  if(msg&&lastOk){ var et=emptyText(lastC); msg.hidden=!!mapped&&!et; if(!msg.hidden)msg.textContent=et||'Nobody shown here has a known location.';
-    if(sizeMap())mapObj.invalidateSize(); }
-  // Removing a marker drops keyboard focus on the page: note where it was (a pin, or inside its open popup) so the
-  // rebuilt pin holding the same place gets it back. Otherwise a keyboard user loses their place every 2 minutes.
-  var openPlace=null, ae=document.activeElement, focusPop=false, focusPl=null;
-  mapMk.forEach(function(m){
-    if(m._pl&&m.isPopupOpen&&m.isPopupOpen()){ openPlace=m._pl; var pe=m.getPopup().getElement(); if(pe&&ae&&pe.contains(ae))focusPop=true; }
-    if(ae&&m._icon===ae)focusPl=m._pl;
-    mapObj.removeLayer(m); });
+  // above the map; its coming and going moves the map's top, so re-measure before the pins and the Fit
+  var msg=$id('lhmapmsg'), n=Object.keys(who).length, et=emptyText(lastC)||(n?'':'Nobody on the list has a known place.');
+  msg.hidden=!et||(!lastOk&&!lastErr); if(!msg.hidden)put(msg,et); if(sizeMap())mapObj.invalidateSize();
+  // Removing a marker drops keyboard focus on the page: note where it was, so the rebuilt pin of the same place gets it back
+  var ae=document.activeElement, focusPl=null;
+  mapMk.forEach(function(m){ if(ae&&m._e===ae)focusPl=m._pl; mapObj.removeLayer(m); });
   mapMk=[];
   groups.forEach(function(grp){
-    var _ca={}; grp.rows.forEach(function(r){ _ca[r.call||'?']=1; }); var n=Object.keys(_ca).length, tally={};
-    grp.rows.forEach(function(r){ var k=sysColorKey(r); tally[k]=(tally[k]||0)+1; });
-    var key=Object.keys(tally).sort(function(a,b){ return tally[b]-tally[a]; })[0]||'oth';
-    var ages=grp.rows.map(rowAgeSec).filter(function(a){ return a!=null; });
-    grp.fresh=ages.length?Math.min.apply(null,ages):null;
-    var live=grp.rows.some(isNow);
-    var col=live?'#ff5b52':(SYSCOL[key]||SYSCOL.oth), op=live?1:ageOpacity(grp.fresh);
-    var d=Math.round(24+Math.min(28,Math.sqrt(Math.max(0,n-1))*10));   // board 20 + ...: a little bigger for a finger
-    // For a finger, what takes the tap is a 44 px circle centred on the dot; clusterGroups keeps separate pins 44 px
-    // apart there (THRESH), so a tap on a dot opens that dot. Only a dot of 5 or more people is wider than 44 px, and its
-    // edge can reach a few px into a neighbour's circle. A mouse taps the dot.
-    var D=COARSE?Math.max(44,d):d;
-    var icon=L.divIcon({className:'lhhit',iconSize:[D,D],iconAnchor:[D/2,D/2],html:'<div class="mpin'+(live?' live':'')+(grp.exact?'':' approx')+'" style="--pc:'+col+';width:'+d+'px;height:'+d+'px;line-height:'+(d-4)+'px;font-size:'+(n>9?12:13)+'px;opacity:'+op.toFixed(2)+'">'+n+'</div>'});
-    var mk=L.marker([grp.ll[0],grp.ll[1]],{icon:icon,zIndexOffset:live?1000:0,keyboard:true,title:grp.place+', '+n+(n===1?' station':' stations')});
-    // fits a 180 px map (content + its frame and tip) and a 320 px phone (its frame adds 32 px; 10 px pan room each side);
-    // the map's buttons hide while it is open (.lhpopopen)
-    mk.bindPopup(function(){ return pinPopup(grp); },{maxWidth:Math.max(160,Math.min(280,mapObj.getSize().x-52)),maxHeight:Math.max(120,mapObj.getSize().y-80),className:'lhpop',autoPanPaddingTopLeft:[10,10],autoPanPaddingBottomRight:[10,10]});
-    mk._pl=grp.place; mk._places=grp.places; mk._exact=grp.exact;
-    if(n===1&&mapObj.getZoom()>=7){   // name labels only once zoomed in: at state level on a phone they pile on top of each other
-      var soleCall=Object.keys(_ca)[0], soleTg=(grp.rows[0]&&grp.rows[0].tg)||'';
-      mk.bindTooltip(fx(soleCall)+(soleTg?' <span class="lbltg">· '+fx(soleTg)+'</span>':''),{permanent:true,direction:'top',offset:[0,-(d/2)-2],className:'mpin-label'}); }
-    mk.addTo(mapObj); mapMk.push(mk);
-    // by any town the pin holds: new rows can move a merged pin's anchor from Gresham to Portland
-    var holds=function(pl){ return !!pl&&(grp.place===pl||!!(grp.places&&grp.places[pl])); };
-    if(holds(openPlace)){ mk.openPopup(); if(focusPop)focusPopup(mk); }
-    if(holds(focusPl)&&mk._icon){ try{ mk._icon.focus({preventScroll:true}); }catch(e){} } });
-  if(mapFocusPlace){
-    var fmk=mapMk.filter(function(m){ return m._places&&m._places[mapFocusPlace]; })[0];
-    if(fmk){ mapObj._prog=true; mapObj.setView(fmk.getLatLng(),Math.max(mapObj.getZoom(),8),{animate:false}); fmk.openPopup(); userMoved=true; mapObj._fitted=true; setTimeout(function(){ mapObj._prog=false; },60);
-      focusPopup(fmk); }   // the "Show on map" button that had focus is gone with the list: hand focus to the popup that answers it
-    mapFocusPlace=null; }
+    grp.rows.sort(function(a,b){ return (b.now-a.now)||((b.hi||0)-(a.hi||0)); });
+    var pp=people(grp.rows), n=pp.length, live=pp[0].now, mine=here?null:grp.rows.filter(function(r){ return sel&&sel.pl&&r.who===sel.who&&gk(r.pl)===gk(sel.pl); })[0];
+    var on=!!mine||!!here&&grp.rows.some(function(r){ return here[gk(r.pl)]; });
+    if(mine)pp=[mine].concat(pp.filter(function(r){ return r.who!==mine.who; }));   // the picked one names the dot, as in the box
+    var d=n>1?Math.round(26+Math.min(16,Math.sqrt(n-1)*6)):22, D=COARSE?Math.max(44,d):Math.max(28,d);
+    // For a finger, what takes the tap is a 44 px circle centred on the dot; clusterGroups keeps separate pins 44 px apart (THRESH)
+    var dot='<div class="mpin'+(live?' live':'')+(on?' on':'')+(grp.exact?'':' approx')+'" style="width:'+d+'px;height:'+d+'px;line-height:'+(d-6)+'px;opacity:'+(live||on?1:Math.max(.6,ageOpacity(rowAgeSec(pp[0])))).toFixed(2)+'">'+(n>1?n:'')+'</div>';
+    var mk=L.marker([grp.ll[0],grp.ll[1]],{icon:L.divIcon({className:'lhhit',iconSize:[D,D],iconAnchor:[D/2,D/2],html:dot}),zIndexOffset:live?1000:on?900:0,keyboard:true});
+    mk._pl=grp.place; mk._places=grp.places; mk._exact=grp.exact; mk._rows=grp.rows; mk._ll=grp.ll; mk._r=(live||on?d+14:d)/2; mk._sel=on; mk._live=live;
+    mk._name=pp[0].who+(pp[0].now?', now':'')+(n>1?' +'+(n-1):'');
+    var go=function(){ openDot(mk); };
+    mk.on('click',go); mk.addTo(mapObj); mapMk.push(mk);
+    var e=mk._e=mk.getElement(); if(!e)return;
+    e.setAttribute('role','button'); e.setAttribute('aria-pressed',String(on)); e.setAttribute('aria-label',pp.slice(0,3).map(function(r){ return heardWho(r)+(r.now?', talking now':''); }).join(', ')+(n>3?' and '+(n-3)+' more':'')+', '+grp.place);
+    e.addEventListener('keydown',function(ev){ if(ev.key==='Enter'||ev.key===' '){ ev.preventDefault(); ev.stopPropagation(); go(); } });
+    if(focusPl&&(grp.place===focusPl||(grp.places||{})[focusPl])){ focusPl=null; try{ e.focus({preventScroll:true}); }catch(x){} } });
   if(mapMk.length&&!userMoved&&!mapObj._fitted)fitPins();
-  // plain "Key" until there is data to count: "0 stations" under Loading… or a refusal reads as "nobody on the air"
-  lastCount=(lastOk&&!denied)?{places:groups.length,people:Object.keys(who).length}:null; renderKey();
+  lastCount=lastOk||n?n:null; renderKey();   // plain "Key" until there is data to count
+  renderPan(); if(sizeMap())mapObj.invalidateSize();   // the dots know now who else is at the picked place
   plotFam();   // gps-beacon: the family's own layer, drawn after (and above) the stations
+  placeNames();
 }
-function pinPopup(g){
-  // per station: its newest row, and how often it talked on each talkgroup here. PNW and BM give one row per run of keyups
-  // (or per session), so a QSO on one talkgroup is many rows: rows are not talkgroups.
-  var seen={}, uniq=[];
-  g.rows.forEach(function(r){ var k=(r.call||'?'), a=rowAgeSec(r), tk=tgCanon(r), s=seen[k];
-    if(!s){ s=seen[k]={r:r,age:a,tgs:{}}; uniq.push(s); }
-    else if(a!=null&&(s.age==null||a<s.age)){ s.r=r; s.age=a; }
-    s.tgs[tk]=(s.tgs[tk]||0)+(r.cnt||1); });
-  var box=el('div','lhpc');
-  var np=(g.nplaces||1)-1, h=el('div','lhph',g.place+(np?' and '+np+' nearby '+(np===1?'place':'places'):'')); box.appendChild(h);
-  box.appendChild(el('div','lhpm',uniq.length+(uniq.length===1?' station':' stations')+(g.fresh!=null?' · '+ago(g.fresh):'')+(g.exact?'':' · only the state or country is known')));
-  uniq.slice(0,10).forEach(function(u){ var r=u.r, d=el('div','lhpr'), ntg=Object.keys(u.tgs).length;
-    d.appendChild(el('div','lhpn',r.call+(r.name?' · '+r.name:'')+(ntg>1?' · on '+ntg+' talkgroups':'')+(isNow(r)?' · talking now':'')));
-    var pt=el('div','lhpt'); pt.appendChild(el('bdi',null,r.tg||'?')); pt.appendChild(document.createTextNode(times(u.tgs[tgCanon(r)])+(pacTime(r.t)?' · '+pacTime(r.t):''))); d.appendChild(pt);
-    var rp=repText(r); if(rp)d.appendChild(el('div','lhpt',rp));
-    if(r.loc&&g.nplaces>1&&r._pl!==r.loc)d.appendChild(el('div','lhpt','Home: '+r.loc));
-    var lid=listenId(r); if(lid){ var b=el('button','lhbtn','Listen'); b.type='button'; b.setAttribute('aria-label','Listen to '+(r.tg||'this talkgroup')+' on BrandMeister'); b.onclick=function(){ listen(r); }; d.appendChild(b); }
-    box.appendChild(d); });
-  if(uniq.length>10)box.appendChild(el('div','lhpt','+'+(uniq.length-10)+' more'));
-  return box; }
+/* Names beside the dots, as many as fit: the picked one, the talker, then the newest. A name never covers another name, a dot, a family pin
+   or its name, or a button of the map; the picked one and the talker always get theirs. */
+function placeNames(){ var pane=mapObj&&mapObj.getPane('lhnames'); if(!pane||view!=='map')return; pane.textContent='';
+  var box=$id('lhmap').getBoundingClientRect(), W=box.width, H=box.height, full=[], n=0; function add(r){ if(r.width)full.push([r.left-box.left,r.top-box.top,r.right-box.left,r.bottom-box.top]); }
+  [].forEach.call(document.querySelectorAll('#lhmap .leaflet-control'),function(c){ var r=c.getBoundingClientRect(); add(r); });
+  famMk.forEach(function(m){ var t=m.getTooltip&&m.getTooltip(); [m.getElement(),t&&t.getElement&&t.getElement()].forEach(function(e){ if(e)add((e.querySelector('.fpin')||e).getBoundingClientRect()); }); });
+  var pins=mapMk.map(function(m){ var p=mapObj.latLngToContainerPoint(L.latLng(m._ll[0],m._ll[1])); return {m:m,x:p.x,y:p.y,r:m._r,q:[p.x-m._r,p.y-m._r,p.x+m._r,p.y+m._r]}; }).filter(function(p){ return p.x>0&&p.y>0&&p.x<W&&p.y<H; });
+  function hit(a,b){ return a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1]; }
+  pins.sort(function(a,b){ return (b.m._sel-a.m._sel)||(b.m._live-a.m._live)||((b.m._rows[0].hi||0)-(a.m._rows[0].hi||0)); }).forEach(function(p){ var must=p.m._sel||p.m._live; if(n>=14&&!must)return;
+    var e=el('span','lhlb'+(must?' must':''),p.m._name); pane.appendChild(e); var w=e.offsetWidth, h=e.offsetHeight, g=p.r+4, d=Math.round(p.r*.75)+2;
+    var at=[[p.x+g,p.y-h/2],[p.x-g-w,p.y-h/2],[p.x-w/2,p.y-g-h],[p.x-w/2,p.y+g],[p.x+d,p.y-d-h],[p.x+d,p.y+d],[p.x-d-w,p.y-d-h],[p.x-d-w,p.y+d]].map(function(c){ return [c[0],c[1],c[0]+w,c[1]+h]; }).filter(function(b){ return b[0]>=2&&b[1]>=2&&b[2]<=W-2&&b[3]<=H-2; });
+    at.forEach(function(b){ b.n=0; full.concat(pins.filter(function(o){ return o!==p; }).map(function(o){ return o.q; })).forEach(function(f){ if(hit(b,f))b.n+=(Math.min(b[2],f[2])-Math.max(b[0],f[0]))*(Math.min(b[3],f[3])-Math.max(b[1],f[1])); }); });
+    at.sort(function(a,b){ return a.n-b.n; });   // the first free place; for a name that must show, else the one that covers least
+    var b=at[0]&&(must||!at[0].n)?at[0]:null;
+    if(!b){ e.remove(); return; } full.push(b); n++;
+    var z=mapObj.containerPointToLayerPoint([b[0],b[1]]); e.style.left=Math.round(z.x)+'px'; e.style.top=Math.round(z.y)+'px'; }); }
 
 /* ---------- skeleton, events, lifecycle ---------- */
 var CSS=[
-/* wraps: "Hotspot" gets the room it needs at 320 px, and at page zoom the row goes to two lines instead of off the edge */
-'.lhsrc{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}',
-'.lhsrc>button{flex:1 1 auto;min-height:48px;padding:0 8px;border:1px solid var(--bd);border-radius:12px;background:var(--panel);color:var(--mut);font-weight:700;font-size:16px;line-height:1.15}',
-'.lhsrc>button[aria-pressed="true"]{border-color:var(--sky);color:var(--sky);background:rgba(133,183,235,.12)}',
-// five buttons since TGIF (2026-11-10): on a 320 px phone they wrapped, leaving Hotspot alone on a second row. Less side
-// padding keeps them on one row there (they still wrap if a wider font needs it); never under 44 px wide, for a finger
-'@media (max-width:359px){.lhsrc{gap:6px}.lhsrc>button{padding:0 4px;min-width:44px}}',
-'.lhstat{font-size:15px;color:var(--mut);margin:0 0 10px}.lhstat:empty{display:none}',
-'.ban.lhred{border-color:var(--red);color:#ffb3b5;background:rgba(229,72,77,.12)}',
-'#lhlive{margin:0 0 12px}.lhlh{font-size:14px;font-weight:700;letter-spacing:.4px;color:var(--mut);margin:0 0 6px}',
-'#lhchips{display:flex;gap:8px;overflow-x:auto;padding:0 0 4px;-webkit-overflow-scrolling:touch}',
+'#lhfp{padding:12px;margin:0 0 10px;border:1px solid var(--bd);border-radius:14px}',
+'.lhlh{font-size:15px;font-weight:700;color:var(--mut);margin:0 0 6px}',
+'.lhsrc{display:flex;flex-wrap:wrap;gap:8px}',
+'.lhsrc>button{flex:1 1 auto;min-width:44px;min-height:44px;padding:0 8px;border:1px solid var(--bd);border-radius:12px;background:var(--panel);color:var(--tx);font-weight:700;font-size:16px;line-height:1.15}',
+'.lhsrc>button[aria-pressed="true"],.lhchip[aria-pressed="true"]{border-color:#2e6fb5;background:#2e6fb5;color:#fff}',
+'#lhlive{margin:12px 0 0}#lhchips{display:flex;gap:8px;overflow-x:auto;padding:0 0 4px;-webkit-overflow-scrolling:touch}',
 /* a finger swipes the strip; a mouse needs its scrollbar to reach the chips past the edge */
 '@media (pointer:coarse){#lhchips{scrollbar-width:none}#lhchips::-webkit-scrollbar{display:none}}',
-'.lhchip{flex:none;display:flex;align-items:center;gap:8px;min-height:52px;max-width:220px;padding:6px 12px;border:1px solid var(--bd);border-radius:12px;background:var(--panel);text-align:left}',
-'.lhchip[aria-pressed="true"]{border-color:var(--sky);background:rgba(133,183,235,.12)}',
-'.lhcw{display:flex;flex-direction:column;min-width:0}.lhct{font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lhcm{font-size:13px;color:var(--mut);white-space:nowrap}',
-'.lhdot{flex:none;width:10px;height:10px;border-radius:50%}.lhdot.live{box-shadow:0 0 0 0 rgba(255,91,82,.7);animation:lhp 1.4s ease-out infinite}',
-'@keyframes lhp{70%{box-shadow:0 0 0 8px rgba(255,91,82,0)}100%{box-shadow:0 0 0 0 rgba(255,91,82,0)}}',
-'#lhqf{margin:0 0 12px}#lhq{width:100%;min-height:52px;padding:0 14px;border:1px solid var(--bd);border-radius:12px;background:var(--panel);color:var(--tx);font-size:17px;margin:0}',
-'#lhmfilt .lhfilt{margin:0 0 10px}',
-'.lhfilt{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:0 0 12px}',
+'.lhchip{flex:none;display:flex;flex-direction:column;justify-content:center;min-height:52px;max-width:220px;padding:6px 12px;border:1px solid var(--bd);border-radius:12px;background:var(--panel);text-align:left}',
+'.lhchip b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.lhchip span{font-size:14px;color:var(--mut);white-space:nowrap}.lhchip .on{color:var(--green)}.lhchip[aria-pressed="true"] span{color:#fff}',
+'#lhqf{margin:12px 0 0}#lhq{width:100%;min-height:48px;padding:0 14px;border:1px solid var(--bd);border-radius:12px;background:var(--panel);color:var(--tx);font-size:17px;margin:0}',
+'.lhfilt{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;margin:0 0 8px;font-size:16px;overflow-wrap:anywhere}',
 '.lhlink{min-height:44px;padding:0 6px;border:none;background:none;color:var(--sky);font-weight:700;text-decoration:underline}',
-/* old rows: the name goes grey; the row keeps full opacity so the 12 px network tags stay readable (4.5:1) */
-'.lhr.now{border-color:var(--red);box-shadow:inset 4px 0 0 var(--red)}.lhr.recent{border-color:var(--sky)}.lhr.old .w{color:var(--mut)}',
-'.lhtop{display:flex;align-items:baseline;gap:10px}.lhtop .w{flex:1;min-width:0}.lhage{flex:none;font-size:14px;color:var(--mut);white-space:nowrap}.lhr.now .lhage{color:#ff9a9d;font-weight:700}',
-'.lhsys{display:inline-block;font-size:12px;font-weight:800;letter-spacing:.4px;padding:1px 6px;margin-right:6px;border:1px solid var(--sc);color:var(--sc);border-radius:6px;vertical-align:1px}',
-'.lhrep{font-size:14px}',
-/* hd2.4.2: one long word from a feed wraps inside its row, filter line or popup instead of widening the page */
-'.lhr,.lhfilt>span,.lhpc{overflow-wrap:anywhere}',
-'.lhact{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}',
-'.lhbtn{min-height:44px;padding:0 14px;border:1px solid var(--bd2);border-radius:10px;background:var(--panel2);color:var(--tx);font-weight:700;font-size:15px}',
+'#lhmore{width:100%;min-height:48px;margin:0 0 10px}#lhnote{margin:0 0 10px}',
 /* its own stacking layer: Leaflet's panes (z-index 400-1000) then stay under the fixed tab bar (30) and the tour (60) */
-'#lhmap{position:relative;z-index:0;isolation:isolate;height:360px;border:1px solid var(--bd);border-radius:14px;overflow:hidden;background:var(--panel)}',
-'#lhmapmsg{margin:0 0 10px}',
-/* a map at its 180 px floor runs under the tab bar: its bottom row of buttons moves to the top edge */
-'#lhmap.lhshort .leaflet-bottom{top:0;bottom:auto}#lhmap.lhshort .leaflet-bottom .leaflet-control{margin-top:10px;margin-bottom:0}',
-/* short map on a PC: the key now sits where the zoom buttons are, so they step down below it */
-'#lhmap.lhshort .leaflet-top.leaflet-left{top:54px}',
-/* a popup has the map to itself: Style, Fit, the key and the tile credit sit above popups (Leaflet's control layer), so
-   on a small map they would cover its text, its close button or its Listen button. They come back when it closes. */
+'#lhmap{position:relative;z-index:0;isolation:isolate;height:300px;border:1px solid var(--bd);border-radius:14px;overflow:hidden;background:var(--panel)}',
+'#lhmapmsg{margin:0 0 10px;padding:10px 14px}',
+/* the box under the map: always there, so the map keeps its size while people come and go */
+'#lhpan{position:relative;margin:10px 0 0;min-height:112px;padding:10px 14px;border:2px solid transparent;border-radius:14px;background:var(--panel);overflow-wrap:anywhere}#lhpan.now{border-color:var(--green)}#lhpan:focus{outline:none}',
+'#lhpan.none{visibility:hidden}#lhhl{margin:8px 0 0;max-height:158px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}#lhhl .hr{margin:0 0 6px}#lhhl .hrb{min-height:48px;padding:4px 10px;background:var(--panel2)}#lhhl .w{font-size:17px}',
+/* a phone held sideways: the box beside the map */
+'@media (orientation:landscape) and (max-height:500px) and (min-width:560px){body:not(.desk) #hv-map:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,44%);gap:0 10px;align-items:start}#hv-map #lhmapmsg{grid-column:1/-1}body:not(.desk) #lhpan{margin:0;max-height:var(--lhh,180px);overflow-y:auto}body:not(.desk) #lhhl{max-height:none}body:not(.desk) #lhmap .lhkn{display:none}}',
+'#lhpan h3{margin:0;padding-right:44px;font-size:18px;line-height:1.25}#lhpan p{margin:0;font-size:16px;line-height:1.3;color:var(--mut)}#lhpan p+p{font-size:15px}',
+'#lhpan .lhx{position:absolute;right:2px;top:2px;width:44px;height:44px;border:0;background:none;color:var(--mut);font-size:24px;line-height:1}',
+'#lhpan .lhact{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}#lhpan .lhact button{flex:1 1 auto;min-height:44px;padding:0 12px;border:1px solid var(--bd2);border-radius:12px;background:var(--panel2);color:var(--tx);font-weight:700;font-size:16px}#lhpan .lhact .go{border-color:#2e6fb5;background:#2e6fb5;color:#fff}',
+/* a family popup has the map to itself: Style, Fit, the key and the tile credit sit above popups (Leaflet's control layer) */
 '#lhmap.lhpopopen .lhctl,#lhmap.lhpopopen .leaflet-control-attribution{visibility:hidden}',
 /* leaflet.css is added to <head> after this block, so anything that must beat it is prefixed with #lhmap */
-'#lhmap.leaflet-container{background:#1b1f24;font:15px/1.4 var(--sans)}',
+'#lhmap.leaflet-container{background:#d9dfe3;font:15px/1.4 var(--sans)}#lhmap.lhdark{background:#1b1f24}',
 '#lhmap .leaflet-control-zoom a{width:44px;height:44px;line-height:44px;font-size:22px;background:var(--panel2);color:var(--tx);border-color:var(--bd)}',
 '#lhmap .leaflet-bar{border:1px solid var(--bd)}',
 '#lhmap .leaflet-control-attribution{background:rgba(11,22,34,.8);color:var(--mut);font-size:11px}#lhmap .leaflet-control-attribution a{color:var(--sky)}',
 '#lhmap .lhctl{display:flex;gap:6px}',
-'#lhmap .lhmbtn{min-width:64px;min-height:44px;padding:0 10px;border:1px solid var(--bd);border-radius:10px;background:rgba(19,36,58,.94);color:var(--tx);font:700 15px var(--sans)}',
-'#lhmap .lhkeyb{min-height:44px;padding:0 10px;border:1px solid var(--bd);border-radius:10px;background:rgba(19,36,58,.94);color:var(--tx);font:700 14px var(--sans)}',
-/* the open key: a column (a row would run off the map's edge), the button staying on the map's edge and the panel on
-   the map side of it; --lhh is the map's height (sizeMap), less the button, its margins and the gaps */
-'#lhmap #lhkey{flex-direction:column-reverse;align-items:flex-start}#lhmap.lhshort #lhkey{flex-direction:column}',
-/* Style and Fit sit a line higher than the key (the tile credit is under them): the panel starts above their top */
-'#lhmap:not(.lhshort) #lhkey .lhkrows{margin-bottom:20px}',
-/* on a short map the tile credit moves up under Style and Fit, where the open key's panel would cover it; the key stays
-   open from one visit to the next, so the credit goes back down to the map's bottom edge rather than out of sight
-   (the tile licences want it shown). The panel ends 30 px above that edge (max-height above). */
-'#lhmap.lhshort.lhkeyopen .leaflet-control-attribution{position:absolute;top:calc(var(--lhh,180px) - 18px);right:0;margin:0;white-space:nowrap}',
-'#lhmap #lhkey .lhkrows{max-width:min(240px,calc(100vw - 72px));max-height:calc(var(--lhh,360px) - 90px);overflow-y:auto;background:rgba(11,22,34,.94);border:1px solid var(--bd);border-radius:10px;padding:6px 0}',
-'#lhmap #lhkey .lhki{color:var(--tx);font-size:13px;padding:2px 10px}#lhmap #lhkey .lhki:last-child{color:var(--mut)}',
-'@media (max-width:359px){#lhmap .lhkn{display:none}}',
-'#lhmap .lhki i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}#lhmap .lhki i.ap{border:1.5px dashed var(--mut)}',
+'#lhmap .lhmbtn{min-width:52px;min-height:44px;padding:0 10px;border:1px solid var(--bd);border-radius:10px;background:rgba(19,36,58,.94);color:var(--tx);font:700 15px var(--sans)}',
+'#lhmap .lhkeyb{min-height:44px;padding:0 10px;border:1px solid var(--bd);border-radius:10px;background:rgba(19,36,58,.94);color:var(--tx);font:700 15px var(--sans)}',
+/* the open key: a column, the button staying on the map's edge; --lhh is the map's height (sizeMap), less the button, its margins and the gaps */
+'#lhmap #lhkey{flex-direction:column-reverse;align-items:flex-start}#lhmap #lhkey .lhkrows{margin-bottom:20px;max-width:min(260px,calc(100vw - 72px));max-height:calc(var(--lhh,360px) - 90px);overflow-y:auto;background:rgba(11,22,34,.94);border:1px solid var(--bd);border-radius:10px;padding:6px 0}',
+'#lhmap #lhkey .lhki{color:var(--tx);font-size:14px;padding:3px 10px}#lhmap #lhkey .lhki:last-child{color:var(--mut)}',
+'@media (max-width:379px){#lhmap .lhkn{display:none}}',
+'#lhmap .lhki i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px;background:#2a6fbe}#lhmap .lhki i.now{background:#c92a2e;box-shadow:0 0 0 2px #fff,0 0 0 4px #c92a2e}#lhmap .lhki i.ap{background:none;border:2px dashed #fff}',
 /* round: the tap area is the 44 px circle, which is what clusterGroups keeps apart (a square's corners would overlap) */
-'#lhmap .lhhit{display:flex;align-items:center;justify-content:center;border-radius:50%}#lhmap .lhhit:focus-visible{outline:3px solid var(--sky);outline-offset:-2px}',
-'#lhmap .mpin{flex:none;border-radius:50%;text-align:center;font-weight:800;color:#08131f;background:var(--pc);border:2px solid rgba(255,255,255,.9);box-shadow:0 0 0 2px rgba(0,0,0,.35),0 0 12px var(--pc);box-sizing:border-box}',
-'#lhmap .mpin.approx{background:rgba(11,22,34,.55);color:var(--pc);border-style:dashed;border-color:var(--pc)}',
-'#lhmap .mpin.live{animation:lhmp 1.4s ease-out infinite}',
-'@keyframes lhmp{0%{box-shadow:0 0 0 2px rgba(0,0,0,.3),0 0 0 0 rgba(240,80,80,.65)}70%{box-shadow:0 0 0 2px rgba(0,0,0,.3),0 0 0 15px rgba(240,80,80,0)}100%{box-shadow:0 0 0 2px rgba(0,0,0,.3),0 0 0 0 rgba(240,80,80,0)}}',
-'#lhmap .leaflet-tooltip.mpin-label{background:rgba(11,22,34,.9);border:1px solid var(--bd);color:var(--tx);font:700 12px var(--sans);padding:2px 6px;border-radius:6px;box-shadow:none}',
-'#lhmap .leaflet-tooltip.mpin-label::before{display:none}#lhmap .mpin-label .lbltg{color:var(--mut);font-weight:400}',
+'#lhmap .lhhit{display:flex;align-items:center;justify-content:center;border-radius:50%;cursor:pointer}#lhmap .lhhit:focus-visible{outline:3px solid #0b1622;outline-offset:-2px}#lhmap.lhdark .lhhit:focus-visible{outline-color:#fff}',
+'#lhmap .mpin{flex:none;border-radius:50%;text-align:center;font:800 14px var(--sans);color:#fff;background:#2a6fbe;border:3px solid #0b1622;box-sizing:border-box}#lhmap.lhdark .mpin{border-color:#fff}',
+'#lhmap .mpin.approx{border-style:dashed}#lhmap .mpin.on{box-shadow:0 0 0 4px #fff,0 0 0 7px #0b1622}#lhmap.lhdark .mpin.on{box-shadow:0 0 0 4px #0b1622,0 0 0 7px #fff}',
+'#lhmap .mpin.live{background:#c92a2e;box-shadow:0 0 0 4px #fff,0 0 0 7px #c92a2e}#lhmap .mpin.live.on{box-shadow:0 0 0 3px #fff,0 0 0 6px #c92a2e,0 0 0 9px #0b1622}#lhmap.lhdark .mpin.live{box-shadow:0 0 0 4px #0b1622,0 0 0 7px #ff6b70}#lhmap.lhdark .mpin.live.on{box-shadow:0 0 0 3px #0b1622,0 0 0 6px #ff6b70,0 0 0 9px #fff}',
+'#lhmap .lhlb{position:absolute;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 3px;font:800 15px/20px var(--sans);color:#000;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff,0 0 4px #fff,1px 1px 1px #fff,-1px -1px 1px #fff,1px -1px 1px #fff,-1px 1px 1px #fff}#lhmap .lhlb.must{z-index:1}',
+'#lhmap.lhdark .lhlb{color:#fff;text-shadow:0 0 2px #000,0 0 2px #000,0 0 3px #000,0 0 4px #000,1px 1px 1px #000,-1px -1px 1px #000,1px -1px 1px #000,-1px 1px 1px #000}',
+'#lhmap .leaflet-tooltip.mpin-label{background:rgba(11,22,34,.9);border:1px solid var(--bd);color:var(--tx);font:700 14px var(--sans);padding:2px 6px;border-radius:6px;box-shadow:none}#lhmap .leaflet-tooltip.mpin-label::before{display:none}',
 '#lhmap .lhpop .leaflet-popup-content-wrapper,#lhmap .lhpop .leaflet-popup-tip{background:var(--panel);color:var(--tx);border:1px solid var(--bd2)}',
 '#lhmap .lhpop .leaflet-popup-content{margin:12px 14px;font:15px/1.4 var(--sans)}',
 '#lhmap .lhpop a.leaflet-popup-close-button{width:44px;height:44px;font:26px/44px var(--sans);color:var(--mut)}',
 '#lhmap .lhph{font-weight:800;font-size:16px;padding-right:30px}#lhmap .lhpm{color:var(--mut);font-size:14px;margin-bottom:4px}',
-'#lhmap .lhpr{border-top:1px solid var(--bd);padding:8px 0 6px}#lhmap .lhpn{font-weight:700}#lhmap .lhpt{color:var(--mut);font-size:14px}#lhmap .lhpr .lhbtn{margin-top:6px}',
+'#lhmap .lhpr{border-top:1px solid var(--bd);padding:8px 0 6px}#lhmap .lhpn{font-weight:700}#lhmap .lhpt{color:var(--mut);font-size:14px}',
 /* gps-beacon 2026-11-14: family pins (the app's shared GPS) are a rounded square with an initial, so they never read as a
    station dot; a heading arrow shows only while moving */
 '#lhmap .fpin{position:relative;flex:none;width:30px;height:30px;line-height:26px;border-radius:9px;text-align:center;font:800 14px var(--sans);color:#08131f;background:#38bdf8;border:2px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,.4),0 0 10px #38bdf8;box-sizing:border-box}',
 '#lhmap .fpin.old{background:rgba(56,189,248,.35);color:var(--tx);box-shadow:none}',
 '#lhmap .fpin .fhd{position:absolute;left:50%;top:-11px;width:0;height:0;margin-left:-6px;border:6px solid transparent;border-bottom:9px solid #fff;border-top:0;transform-origin:6px 26px}',
-'#lhmap .lhki i.fam{border-radius:3px;background:#38bdf8}',
-'@media (prefers-reduced-motion:reduce){.lhdot.live,#lhmap .mpin.live{animation:none}}'
+'#lhmap .lhki i.fam{border-radius:3px;background:#38bdf8}'
 ].join('\n');
 function build(){
   var host=$id('hv-net'); if(!host||$id('lhsrc'))return;
   var st=document.createElement('style'); st.id='lhcss'; st.textContent=CSS; document.head.appendChild(st);
   host.textContent='';
-  // captioned on screen: the same short labels as Talk's network switch, but these only pick what to show
-  var sh=el('div','lhlh','SHOW WHO WAS HEARD ON'); sh.id='lhsrch'; host.appendChild(sh);
-  var s=el('div','lhsrc'); s.id='lhsrc'; s.setAttribute('role','group'); s.setAttribute('aria-labelledby','lhsrch');
-  SRCS.forEach(function(x){ var b=el('button',null,x[1]); b.type='button'; b.dataset.src=x[0]; if(x[0]==='bm')b.setAttribute('aria-label','BM (BrandMeister)'); s.appendChild(b); });
-  host.appendChild(s);
-  var stat=el('div','lhstat'); stat.id='lhstat'; host.appendChild(stat);
-  var stale=el('div','lhstat'); stale.id='lhstale'; stale.hidden=true; host.appendChild(stale);
-  var lh=el('div'); lh.id='hv-lh'; lh.hidden=true;
-  var live=el('div'); live.id='lhlive'; live.hidden=true; live.appendChild(el('div','lhlh','TALKGROUPS · LAST 60 MIN'));
-  var ch=el('div'); ch.id='lhchips'; ch.setAttribute('role','group'); ch.setAttribute('aria-label','Talkgroups heard in the last 60 minutes'); live.appendChild(ch); lh.appendChild(live);
+  function add(p,e,id){ if(id)e.id=id; p.appendChild(e); return e; }
+  // the filter, opened by the button beside the heading
+  var fp=add(host,el('div'),'lhfp'); fp.hidden=true;
+  add(fp,el('div','lhlh','Show who was heard on'),'lhsrch');
+  var s=add(fp,el('div','lhsrc'),'lhsrc'); s.setAttribute('role','group'); s.setAttribute('aria-labelledby','lhsrch');
+  SRCS.forEach(function(x){ var b=btn(null,x[1]); b.dataset.src=x[0]; if(x[0]==='bm')b.setAttribute('aria-label','BM (BrandMeister)'); if(x[0]==='link')b.setAttribute('aria-label','Links (YSF, EchoLink and AllStar)'); s.appendChild(b); });
+  var live=add(fp,el('div'),'lhlive'); live.appendChild(el('div','lhlh','Talkgroups, last 60 minutes'));
+  var ch=add(live,el('div'),'lhchips'); ch.setAttribute('role','group'); ch.setAttribute('aria-label','Talkgroups heard in the last 60 minutes');
   // in a form, so the keyboard's Search key closes the keyboard (and brings the tab bar back) on iOS
-  var qf=el('form'); qf.id='lhqf'; qf.setAttribute('role','search'); qf.action='#';
-  var q=el('input'); q.id='lhq'; q.type='search'; q.placeholder='Search calls, names, places'; q.setAttribute('aria-label','Search Last Heard');
-  q.autocomplete='off'; q.setAttribute('autocapitalize','off'); q.setAttribute('enterkeyhint','search'); q.spellcheck=false; qf.appendChild(q); lh.appendChild(qf);
+  var qf=add(fp,el('form'),'lhqf'); qf.setAttribute('role','search'); qf.action='#';
+  var q=add(qf,el('input'),'lhq'); q.type='search'; q.placeholder='Search calls, names, places'; q.setAttribute('aria-label','Search the calls');
+  q.autocomplete='off'; q.setAttribute('autocapitalize','off'); q.setAttribute('enterkeyhint','search'); q.spellcheck=false;
   qf.addEventListener('submit',function(e){ e.preventDefault(); q.blur(); });
-  var f=el('div'); f.id='lhfilt'; lh.appendChild(f);
-  var list=el('div'); list.id='lhlist'; lh.appendChild(list);
-  var nt=el('p','note'); nt.id='lhnote'; lh.appendChild(nt);   // filled by renderList: it depends on the network picked
-  host.appendChild(lh);
-  var mp=el('div'); mp.id='hv-map'; mp.hidden=true;
-  var mf=el('div'); mf.id='lhmfilt'; mp.appendChild(mf);
-  var mm=el('div','empty'); mm.id='lhmapmsg'; mm.hidden=true; mp.appendChild(mm);   // above the map: below, the tab bar covers it
-  var mapd=el('div'); mapd.id='lhmap'; mapd.setAttribute('role','region'); mapd.setAttribute('aria-label','Map of stations heard'); mp.appendChild(mapd);
-  host.appendChild(mp);
+  add(host,el('p','hnote'),'lhstat').setAttribute('role','status');
+  var f=add(host,el('div','lhfilt'),'lhfilt'); f.hidden=true; f.appendChild(el('span')); f.appendChild(btn('lhlink','Show all','clear'));
+  var lh=add(host,el('div'),'hv-lh'); lh.hidden=true;
+  var list=add(lh,el('ul','hrl'),'lhlist'); list.setAttribute('role','list'); list.setAttribute('aria-label','Calls heard, newest first');
+  add(lh,el('div','empty'),'lhempty').hidden=true; add(lh,btn('b',null,'more'),'lhmore').hidden=true; add(lh,el('p','note'),'lhnote');
+  var mp=add(host,el('div'),'hv-map'); mp.hidden=true;
+  add(mp,el('div','empty'),'lhmapmsg').hidden=true;   // above the map
+  var mapd=add(mp,el('div'),'lhmap'); mapd.setAttribute('role','region'); mapd.setAttribute('aria-label','Map of stations heard');
+  var pn=add(mp,el('div'),'lhpan'); pn.tabIndex=-1; pn.setAttribute('role','group'); pn.setAttribute('aria-label','Picked on the map');
+  pn.appendChild(el('h3')); pn.appendChild(el('p')); pn.appendChild(el('p')); var x=btn('lhx','×','unpick'); x.setAttribute('aria-label','Close'); pn.appendChild(x);
+  var act=el('div','lhact'); act.appendChild(btn('go','Go to channel','go')); act.appendChild(btn('go','Page','page')); act.appendChild(btn(null,'','here')); pn.appendChild(act);
+  var hl=el('ul','hrl'); hl.id='lhhl'; hl.hidden=true; hl.setAttribute('role','list'); hl.setAttribute('aria-label','People at this dot'); pn.appendChild(hl);
+  // the rows are the list's own (heardList); here a tap picks that person instead of opening the sheet
+  hl.addEventListener('click',function(e){ var b=e.target.closest('.hrb'); e.stopPropagation(); if(b&&b._o){ pick(b._o,true); pn.focus({preventScroll:true}); } },true);
+  add(mp,el('div','sr'),'lhsay').setAttribute('role','status');   // says who was just picked, and nothing on a poll
   s.addEventListener('click',function(e){ var b=e.target.closest('button'); if(!b||!b.dataset.src)return;
-    src=b.dataset.src; try{ localStorage.setItem('hd2_lhsrc',src); }catch(e2){}
+    src=b.dataset.src; lim=PAGE_ROWS; try{ localStorage.setItem('hd2_hsrc',src); }catch(e2){}
     // a talkgroup picked on one network that the next one hasn't heard would leave an empty list with nothing pressed
-    try{ if(tgFilter&&!merged().some(function(r){ return tgCanon(r)===tgFilter; })){ tgFilter=null; tgName=''; } }catch(e3){}
+    if(tgFilter&&!lastC.all.some(function(r){ return r.ck===tgFilter&&inSrc(r); })){ tgFilter=null; tgName=''; }
     if(mapObj){ mapObj._fitted=false; userMoved=false; } safeRender(); });
-  q.addEventListener('input',function(){ query=q.value||''; if(view)safeRender(); });
+  q.addEventListener('input',function(){ query=q.value||''; lim=PAGE_ROWS; if(view)safeRender(); });
   host.addEventListener('click',function(e){ var b=e.target.closest('button[data-act]'); if(!b||!host.contains(b))return;
-    var act=b.dataset.act, r=shownRows[+b.dataset.i];
-    if(act==='tg'){ var off=(tgFilter===b.dataset.tg); tgFilter=off?null:b.dataset.tg; tgName=off?'':(b.dataset.tgn||''); safeRender(); }
-    else if(act==='clear'){ tgFilter=null; tgName=''; query=''; q.value=''; safeRender(); }
-    else if(act==='listen'&&r)listen(r);
-    else if(act==='map'&&r){ var p=resolveLL(r); if(p){ mapFocusPlace=p.place; if(typeof setHeardView==='function')setHeardView('map'); } } });
-  // re-plot only when the width changed (popup width); iOS resizes the height whenever its toolbar slides away
-  window.addEventListener('resize',function(){ if(view==='map'&&mapObj){ var w=mapObj.getSize().x; sizeMap(); mapObj.invalidateSize(); if(mapObj.getSize().x!==w)plotPins(); } });
+    var a=b.dataset.act, o=$id('lhpan')._o;
+    if(a==='tg'){ var off=(tgFilter===b.dataset.tg); tgFilter=off?null:b.dataset.tg; tgName=off?'':(b.dataset.tgn||''); lim=PAGE_ROWS; safeRender(); }
+    else if(a==='clear'){ tgFilter=null; tgName=''; query=''; q.value=''; src='all'; try{ localStorage.removeItem('hd2_hsrc'); }catch(e2){} safeRender(); var h=$id('h-heard'); if(h)h.focus({preventScroll:true}); }
+    else if(a==='more'){ var n=lim; lim+=PAGE_ROWS; safeRender(); var li=$id('lhlist').children[n]; if(li)li.firstChild.focus({preventScroll:true}); }
+    else if(a==='unpick'){ sel=here=null; put($id('lhsay'),''); safeRender(); pn.focus({preventScroll:true}); }
+    else if(a==='here'){ if(sel&&sel.pl){ var ks={}; ks[gk(sel.pl)]=1; listHere(ks); pn.focus({preventScroll:true}); } }
+    else if(o&&a==='go')panTap(o,goAt,heardGo); else if(o&&a==='page')panTap(o,pgAt,heardPage); });
+  // re-plot only when the width changed; iOS resizes the height whenever its toolbar slides away
+  window.addEventListener('resize',function(){ if(view==='map'&&mapObj){ var w=mapObj.getSize().x; sizeMap(); mapObj.invalidateSize(); if(mapObj.getSize().x!==w){ plotPins(); if(sel||here)showPan(); } } });
   // any touch, key or scroll counts as someone looking (the idle pause) and holds a poll redraw for HOLD_MS. Scroll is
   // caught on the way down, so a swipe along the talkgroup strip (an element, not the page) counts too.
   // pointercancel: a press-and-hold or a pan that scrolled nothing ends there, never in pointerup, and should still wake
@@ -989,30 +896,40 @@ function renderKeyFam(){ var has=famShown().length>0; if(has!==famKeyHad){ famKe
 function setFamily(people,nameOf){
   if(typeof nameOf==='function')famName=nameOf;
   famPeople=(Array.isArray(people)?people:[]).slice(0,24).map(famClean).filter(Boolean);
-  try{ plotFam(); }catch(e){ try{ console.error('lastheard family',e); }catch(e2){} } }
+  try{ plotFam(); placeNames(); }catch(e){ try{ console.error('lastheard family',e); }catch(e2){} } }
+/* index.html calls show() on every chrome repaint. false = the drawing failed, and index.html lists its own calls instead */
 function show(v){
   build();
   var changed=(view!==v); view=v;
-  $id('hv-lh').hidden=(v!=='lh'); $id('hv-map').hidden=(v!=='map');
+  $id('hv-lh').hidden=(v!=='list'); $id('hv-map').hidden=(v!=='map');
   // opening a view is someone looking at it; the tap that opened it doesn't hold the first redraw (holdAt)
   if(changed){ lastTouch=Date.now(); holdAt=0; paused=false; waking=wakeDraw=false; if(wakeT){ clearTimeout(wakeT); wakeT=null; } }
   if(denied&&changed){ denied=false; fails=0; n401=0; lastErr=null; }        // they may have been added since: ask again
-  // index.html calls show() on every chrome repaint, so the map is only (re)opened when this view just came on screen,
-  // or when Leaflet failed to load and a few seconds have passed (it is retried rather than left blank). A repaint can
-  // also have shown or hidden a banner above the map ("Reconnecting…"), so the map is re-measured every time.
+  if(lastErr==='signin'){ lastErr=null; schedule(0); }                       // signed in since
+  // the map is only (re)opened when this view just came on screen, or when Leaflet failed to load and a few seconds have
+  // passed (it is retried rather than left blank). A repaint can also have shown or hidden a banner above the map
+  // ("Reconnecting…"), so the map is re-measured every time.
   if(v!=='map')mapOpen=false;
   else if(changed||(!mapObj&&leafletState===0&&!leafT&&Date.now()-leafletFailAt>10000))showMap();
   else if(mapObj&&sizeMap())mapObj.invalidateSize();
-  // hello just told us this account has no BrandMeister (or now has it): Listen buttons go or come without waiting for a poll
-  var nb=noBm(), nbChanged=(lastNoBm!==null&&nb!==lastNoBm); lastNoBm=nb;
-  if(paused){ if(nbChanged)renderSoon(); return; }
-  if(changed)safeRender(); else if(nbChanged||!pollT)renderSoon();   // a repaint is held like a poll redraw
+  if(paused)return true;
+  if(changed||renderErr)safeRender(); else renderSoon();   // a repaint is held like a poll redraw
   // schedule, never poll() here: a timer already pending is replaced, not left running beside a new chain
   if((changed||!pollT)&&!inFlight)schedule(lastOk?Math.max(0,POLL_MS-(Date.now()-lastOk)):0);
+  return !renderErr;
 }
 function hide(){ view=null; mapOpen=false; waking=wakeDraw=false; if(pollT){ clearTimeout(pollT); pollT=null; } if(renderT){ clearTimeout(renderT); renderT=null; } if(wakeT){ clearTimeout(wakeT); wakeT=null; } }
-// hd2.16: index.html calls this when a link talker comes or goes, so Links doesn't wait for the next 15 s poll
-function refresh(){ if(view&&!paused)renderSoon(); }
-window.LH={show:show,hide:hide,refresh:refresh,setFamily:setFamily};
+// index.html calls this when a talker comes or goes, so the list doesn't wait for the next 15 s poll
+function refresh(){ if(view)renderSoon(); }
+function filter(){ if(!view)return; fpOpen=!fpOpen; safeRender(); }
+// "Show on map" from the list: that person, picked and in the middle
+function pickOn(o){ selGo=true; fpOpen=false; renderFilter(lastC); pick(findRow(o)||o,true); $id('lhpan').focus({preventScroll:true}); }
+// another account, or nobody, is signed in now: nothing of the one before stays, on the screen or in memory
+function reset(){ gen++; feeds={hs:null,net:null,bm:null,tgif:null}; badFeeds={}; lastC={all:[],hidden:0}; shownRows=[]; rowIds=[]; numOf={}; sel=here=null; selGo=false; tgFilter=null; tgName=''; query=''; famPeople=[];
+  inFlight=waking=wakeDraw=denied=false; lastOk=fails=n401=0; lastErr=null; plotSig=''; fitLL=[]; lastCount=null; if(!$id('lhlist'))return;
+  $id('lhq').value=''; put($id('lhsay'),''); $id('lhchips').textContent=''; $id('lhchips').dataset.sig=''; heardList($id('lhlist'),[]);
+  if(mapObj){ mapObj.closePopup&&mapObj.closePopup(); mapMk.concat(famMk).forEach(function(m){ mapObj.removeLayer(m); }); mapObj.getPane('lhnames').textContent=''; } mapMk=[]; famMk=[]; renderPan();
+  if(view){ safeRender(); schedule(0); } }
+window.LH={reset:reset,show:show,hide:hide,refresh:refresh,filter:filter,pick:pickOn,setFamily:setFamily};
 if(typeof module!=='undefined'&&module.exports)module.exports={famClean:famClean,famAgeTxt:famAgeTxt,famMoveTxt:famMoveTxt,FAM_FADE_S:FAM_FADE_S,FAM_HIDE_S:FAM_HIDE_S};   // gps-beacon: node tests only
 })();
