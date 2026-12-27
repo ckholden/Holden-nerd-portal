@@ -1,7 +1,7 @@
 // "Active now" in a real browser: the real dmrptt/index.html in headless Chrome at 320 and 390 px, with a fake list page.
 // Run from the repo root:  node dmrptt/test/aslactive-browser.test.mjs [folder for the pictures] [320|390]
 // Offline: Chrome can look up no name at all; every request that is not for the local folder server is answered here or refused. (The way it drives Chrome is grizlink-browser.test.mjs's.)
-import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http'; import { spawn } from 'node:child_process';
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http'; import { spawn } from 'node:child_process'; import { freshProfile } from './profile.mjs';
 import assert from 'node:assert/strict';
 const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', OUT = process.argv[2] || '', WIDTHS = process.argv[3] ? [+process.argv[3]] : [320, 390];
 const sleep = ms => new Promise(r => setTimeout(r, ms)), TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.txt': 'text/plain', '.png': 'image/png', '.svg': 'image/svg+xml' };
@@ -14,7 +14,7 @@ const LIST = [[41001, 'W4AAA', '146.610 -', 'London/Ky/USA'], [27074, 'KC7TIG', 
   [41003, 'K9EVIL', '<img src=x onerror=window.__evil=1>', '&lt;img src=x onerror=window.__evil=1&gt; Supercalifragilisticexpialidocious-Longtown'], [697846, 'KJ7DTS', '', 'Bend, OR'], ...Array.from({ length: 40 }, (_, i) => [42000 + i, 'N0T' + i, '444.' + (100 + i), 'Denton, TX'])];
 
 async function browser() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'act-chrome-'));
+  const dir = freshProfile('act-chrome-');
   const p = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + dir, '--no-first-run', '--disable-extensions', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--mute-audio', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   const url = await new Promise((ok, no) => { let s = ''; p.stderr.on('data', d => { s += d; const m = /DevTools listening on (ws:\S+)/.exec(s); if (m) ok(m[1]); }); p.on('exit', () => no(new Error('Chrome stopped: ' + s))); });
   const ws = new WebSocket(url); await new Promise(r => { ws.onopen = r; }); let id = 0; const wait = {}, on = [];
