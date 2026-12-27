@@ -82,6 +82,7 @@ assert.ok(WEB.includes("netAnswer(m.net); applyNet(m.net,m.tg,m.net_up); runPend
 assert.ok(WEB.includes("if(m.ev==='hello'){ netAnswer();") && WEB.includes("setBridge(m.net_up!==false); chanGoCut();") && WEB.includes("m.ev==='neterror'){ netAnswer(m.net);") && WEB.includes('netOpened(); requestWake();'));
 function world(o) { o = Object.assign({ net: 'holden', tg: 33611, nets: ALL, last: {}, arm: -1 }, o);
   return new Function('o', 'HoldenFind', `
+    var ownBack = null, ownAt = 0, ownStop = function () {}, ownCh = { has: function () { return false; }, marked: function () { return false; }, hidden: function () { return false; }, show: function (n, l) { return l; } };   // hd2.38: no own channels here (ownch-browser.test.mjs has them)
     var sent=[], log=function(){}, toasts=[], toast=function(t){toasts.push(t)}, store=o.last, localStorage={getItem:k=>k in store?store[k]:null,setItem:(k,v)=>{store[k]=v},removeItem:k=>{delete store[k]}};
     var addChat=(a,t)=>toasts.push(t), CATALOGS={}, ptt=false, micWait=false, curNet=o.net, curTG=o.tg, myNets=o.nets, netUp=true, linkStale=false, linkFor='', linkAuto='', aslOn=0, lostAt=0, LINKNET={el:1,ysf:1,asl:1}, pcMode=false, picker=0, assigned=null;
     var netPend=null, tuneAsk={tg:-1,t:0}, startTuneAt=0, pendingListen=null, kaGo=null, redrawn=0, findPaint=()=>{}, findSheet=()=>{redrawn++}, tgName=(n,t)=>n+' '+t, window={};
@@ -142,5 +143,5 @@ const iosShort = new Function(fn('iosShort') + '\nreturn iosShort;')();
 assert.ok(iosShort(874, 402, 812, 62)); assert.ok(iosShort(852, 393, 793, 59)); assert.ok(!iosShort(874, 402, 874, 62), 'full height'); assert.ok(!iosShort(874, 402, 812, 0), 'an opaque status bar is not the fault');
 assert.ok(!iosShort(874, 874, 402, 62), 'sideways'); assert.ok(!iosShort(667, 375, 647, 0));
 assert.equal(WEB.split('env(safe-area-inset-bottom').length - 1, 1, 'the bottom inset is read in one place (--sab)');
-assert.ok(WEB.includes('find.js?v=hd2.37') && WEB.includes('asldir.js?v=hd2.37'));
+assert.ok(WEB.includes('find.js?v=hd2.39') && WEB.includes('asldir.js?v=hd2.39'));
 console.log('find: all checks passed (' + L.length + ' rows from ' + want.length + ' channels)');
