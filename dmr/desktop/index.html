@@ -2414,10 +2414,10 @@ $('setPttKeyBtn').onclick = () => {
 };
 
 /* PTT-KEYS-BEGIN (tests/test_client.mjs runs these two handlers) */
-/* 12-26: with Settings, Recordings or a box's menu open, only the pedal keys (F24, any other F key, Ctrl) talk. Space presses, Right Shift types.
+/* 12-26: with Settings or a box's menu open, only the pedal keys (F24, any other F key, Ctrl) talk. Space presses, Right Shift types.
    On an ON/OFF switch reached with the keyboard (Corbett link) Space presses it too. */
 function keysOff(code) { const el = document.activeElement; if (code === 'Space' && el && el.getAttribute && el.getAttribute('role') === 'switch') return true;
-  return !/^(F\d+|Control(Left|Right))$/.test(code) && ($('audioScrim').classList.contains('on') || !!(document.querySelector && document.querySelector('.tilemenu,#recWin'))); }
+  return !/^(F\d+|Control(Left|Right))$/.test(code) && ($('audioScrim').classList.contains('on') || !!(document.querySelector && document.querySelector('.tilemenu'))); }
 document.addEventListener('keydown', (e) => {
   if (capturingPttKey) {
     e.preventDefault();
@@ -2439,7 +2439,7 @@ document.addEventListener('keydown', (e) => {
   if (!isPttKey || e.repeat) return;
   /* 2026-11-03 (Christian): Space doesn't key while Settings is open -- it presses the button there, as
      anywhere. The foot pedal and the PTT button still key. */
-  if (keysOff(e.code)) return;
+  if (keysOff(e.code) || (typeof recKeys === 'function' && recKeys(e.code))) return;          // recKeys: recordings.js
   /* 2026-10-17 (Christian): while typing in a text field only the F24 foot pedal keys up. Space, Right-Shift,
      Right-Ctrl and a remapped key type normally there; F24 types nothing, so hold-pedal-and-type keeps working. */
   if (typingInField() && e.code !== 'F24') return;
@@ -2459,7 +2459,7 @@ document.addEventListener('keyup', (e) => {
      mid-over (the old key must still end the over it started). Review catches 2026-08-18. */
   const armed = keyed && pttSource === 'key:' + e.code;
   if (e.code === 'Space' && !armed && cfg.spacePtt === false) return;   // Space isn't a PTT key on this PC
-  if (!armed && !capturingPttKey && keysOff(e.code)) return;   // Settings or a box's menu open: the key does its own job
+  if (!armed && !capturingPttKey && (keysOff(e.code) || (typeof recKeys === 'function' && recKeys(e.code)))) return;   // Settings or a box's menu open: the key does its own job
   const isPttKey = armed || (e.code === targetCode || e.code === 'F24' || e.code === 'ControlRight' || e.code === 'ShiftRight');
   if (!isPttKey) return;
   /* The ARMED key always releases (stuck-TX rule). Any other PTT-key release while typing is just typing:
@@ -2476,9 +2476,10 @@ function updatePttHint() {
   if (me.listen_only) { $('ptthint').textContent = 'Listen-only account - receive and chat, no transmit'; return; }
   const key = cfg.pttKey || 'Space';
   let label = key === 'Space' ? 'SPACEBAR' : keyName(key);
-  if (key === 'Space' && cfg.spacePtt === false) label = 'your foot pedal (F24)';
+  if ((key === 'Space' && cfg.spacePtt === false) || (typeof recKeys === 'function' && recKeys(key))) label = 'your foot pedal (F24)';
   $('ptthint').innerHTML = '<b>Hold ' + label + ' to talk</b> &mdash; or hold the button. Release to stop.';
 }
+addEventListener('recwin', updatePttHint);          // Recordings opened or closed
 
 /* ⚠ NONE of these used to check whether you were typing, and #chatin deliberately
    lets F-keys bubble up to this listener (see its own keydown handler). So F1 and

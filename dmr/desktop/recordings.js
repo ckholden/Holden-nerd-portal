@@ -5,7 +5,7 @@
      reaches the microphone path. Nothing is kept: no call, no word and no sound goes to the browser's storage.
    - The channels come from the calls themselves, so a new one on the server shows up here without a change.
    - What the server sends is shown as text, never as HTML: anybody can put words into a transcript.
-   While it is open Space does not talk (keysOff in index.html looks for #recWin); the pedal and the talk button do. */
+   While it is open Space does not talk (index.html asks recKeys below); the pedal and the talk button do. */
 (function () {
   'use strict';
   var OWNER = 'KJ7DTS', TZ = 'America/Los_Angeles', SERVER_NETS = 'ABCHL';          // the server's days are Pacific days; SERVER_NETS = the letters its search can filter by
@@ -25,26 +25,34 @@
     return out.sort(function (a, b) { return b.t - a.t; });
   }
   var keyF = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }), wdF = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }),
-    hmF = new Intl.DateTimeFormat('en-US', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }), mdF = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+    HM = { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }, pcF = new Intl.DateTimeFormat('en-US', HM), hmF = new Intl.DateTimeFormat('en-US', Object.assign({ timeZone: TZ }, HM)), mdF = new Intl.DateTimeFormat('en-US', { timeZone: TZ, month: 'short', day: 'numeric' });
   function dayOf(ms) { return keyF.format(ms); }
   function noon(day) { return Date.parse(day + 'T12:00:00Z'); }
   function dayName(day, today) { return day === today ? 'Today' : noon(today) - noon(day) === 864e5 ? 'Yesterday' : wdF.format(noon(day)) + (day.slice(0, 4) === today.slice(0, 4) ? '' : ', ' + day.slice(0, 4)); }
   /* the days to pick from: today always, then the days the server has, newest first */
   function dayList(j, today) { var o = {}; o[today] = 1; ((j && Array.isArray(j.days) && j.days) || []).forEach(function (d) { d = d && d.day; if (/^\d{4}-\d\d-\d\d$/.test(d) && noon(d) > 0) o[d] = 1; }); return Object.keys(o).sort().reverse(); }
   function mmss(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); }
-  function clock(t, far) { var d = new Date(t); return (far ? mdF.format(d) + (d.getFullYear() === new Date().getFullYear() ? '' : ', ' + d.getFullYear()) + ' ' : '') + hmF.format(d); }
+  /* Pacific, as the days are. Away from home the window says so */
+  function clock(t, far) { var y = dayOf(t).slice(0, 4); return (far ? mdF.format(t) + (y === dayOf(Date.now()).slice(0, 4) ? '' : ', ' + y) + ' ' : '') + hmF.format(t); }
+  function away() { var t = Date.now(); return pcF.format(t) === hmF.format(t) ? '' : 'Pacific time'; }
   /* the server's search. Linked repeaters are only found when asked for by their letter; a channel it cannot filter by is picked out here */
   function searches(q, ch) {
     var u = '/search?q=' + encodeURIComponent(q); if (!ch) return [u + '&limit=200', u + '&limit=200&net=L'];
-    return [SERVER_NETS.indexOf(ch) >= 0 && ch.length === 1 ? u + '&limit=200&net=' + ch : u + '&limit=500'];
+    return [filters(ch) ? u + '&limit=200&net=' + ch : u + '&limit=500'];
+  }
+  function filters(ch) { return ch.length === 1 && SERVER_NETS.indexOf(ch) >= 0; }
+  /* the answers as one list. A full one stops somewhere: what the other has from before that is left out, or there would be a hole nobody sees */
+  function join(got, what) {
+    var full = false, from = 0, l = got.map(function (j, i) { var o = (j && Array.isArray(j.overs) && j.overs) || [], n = +(/limit=(\d+)/.exec(what[i]) || [0, 1e9])[1]; if (o.length >= n) { full = true; from = Math.max(from, o.reduce(function (m, x) { return x && +x.ts > 0 ? Math.min(m, +x.ts) : m; }, 1e11)); } return o; });
+    return { full: full, overs: [].concat.apply([], l).filter(function (x) { return !(x && +x.ts < from); }) };
   }
   /* the call said after this one: the list is newest first */
   function after(list, id) { for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i - 1] || null; return null; }
-  var pure = { clean: clean, dayOf: dayOf, dayName: dayName, dayList: dayList, mmss: mmss, clock: clock, searches: searches, after: after };
+  var pure = { clean: clean, dayOf: dayOf, dayName: dayName, dayList: dayList, mmss: mmss, clock: clock, away: away, searches: searches, join: join, after: after };
   if (typeof module === 'object' && module && module.exports) { module.exports = pure; return; }
 
   var C = window.DmrCalls, root = document.documentElement; if (!C || !C.read) return;
-  var ORDER = ['B', 'A', 'H', 'C', 'L'], DRAW = 100, FRESH = 60e3, LATER = 120e3, DAYS_FRESH = 6e5, GIVE_UP = 30e3;
+  var ORDER = ['B', 'A', 'H', 'C', 'L'], DRAW = 100, FRESH = 240e3, STALE = 60e3, LATER = 120e3, DAYS_FRESH = 6e5, GIVE_UP = 30e3;
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
   function set(e, t) { if (e.textContent !== t) e.textContent = t; }
 
@@ -68,7 +76,7 @@
   function look() { mi.style.display = mine() ? '' : 'none'; if (win && !mine()) close(); if (win) paintPlay(); }
 
   /* ---- the window. Everything it knows goes with it when it closes ---- */
-  var win = null, U, day, today, ch, q, days, chans, rows, shown, room, state, okAt, full, seq = 0, ctl = null, dctl = null, daysAt = 0, timer = null, typeT = null, drawn, cur = null, on = false, barT = null;
+  var win = null, U, day, today, ch, q, days, chans, rows, shown, room, state, okAt, full, seq = 0, ctl = null, dctl = null, daysAt = 0, timer = null, typeT = null, drawn, cur = null, on = false, barT = null, last = null, see = null;
   function button(text, name, f, cls) { var b = el('button', cls || '', text); b.type = 'button'; if (name) { b.setAttribute('aria-label', name); b.title = name; } b.onclick = f; return b; }
   function open() {
     if (!mine()) return; if (win) { win.focus(); return; }
@@ -86,23 +94,32 @@
     U.more = button('Show more', '', function () { var n = shown[room]; room += DRAW; draw(); if (n && drawn[n.id]) focusRow(drawn[n.id]); }, 'more'); [m, U.ul, U.more].forEach(function (e) { U.list.appendChild(e); });
     var f = U.foot = el('div', 'rf'), p = el('div', 'rp'), l = el('label'), k = el('input'); U.stop = button('Stop', '', function () { var x = cur; C.stop(); if (x && drawn[x.r.id]) focusRow(drawn[x.r.id]); else win.focus(); }, 'stop'); U.what = el('div'); U.note = el('div'); U.note.setAttribute('role', 'status'); U.bar = el('div', 'rb'); U.fill = el('i'); U.bar.appendChild(U.fill); U.bar.setAttribute('aria-hidden', 'true'); U.time = el('span', 'tm'); U.time.setAttribute('aria-hidden', 'true');
     [U.what, U.note, U.bar].forEach(function (e) { p.appendChild(e); }); k.type = 'checkbox'; k.checked = on; k.onchange = function () { on = k.checked; }; l.appendChild(k); l.appendChild(document.createTextNode('Play the next ones too')); [U.stop, p, U.time, l].forEach(function (e) { f.appendChild(e); });
-    [bar, t, U.list, f].forEach(function (e) { win.appendChild(e); }); var body = document.querySelector('.window .body'); body.classList.add('rec'); body.appendChild(win); place(); win.focus(); load();
+    [bar, t, U.list, f].forEach(function (e) { win.appendChild(e); }); var body = document.querySelector('.window .body'); body.classList.add('rec'); body.appendChild(win); place(); if (covered() && window.DmrPanel && DmrPanel.isOpen()) DmrPanel.toggle(); if (covered()) { close(); return; }
+    see = new MutationObserver(clash); see.observe(body, { attributes: true, attributeFilter: ['class'] }); win.focus(); dispatchEvent(new Event('recwin')); load();
   }
   function close() {
-    if (!win) return; var w = win; if (cur) C.stop(); cur = null; halt(); if (dctl) dctl.abort(); dctl = null; clearTimeout(typeT); clearInterval(barT); barT = null; win = null; w.remove(); document.querySelector('.window .body').classList.remove('rec'); U = null; rows = shown = days = []; drawn = chans = {}; q = '';
+    if (!win) return; var w = win; if (cur) C.stop(); cur = null; halt(); if (dctl) dctl.abort(); dctl = null; clearTimeout(typeT); clearInterval(barT); barT = null; win = null; w.remove(); document.querySelector('.window .body').classList.remove('rec'); U = last = null; if (see) see.disconnect(); see = null; rows = shown = days = []; drawn = chans = {}; q = ''; dispatchEvent(new Event('recwin'));
   }
   /* the classic console: over all of it except the box with the talk button */
   function place() {
     if (!win) return; var z = parseFloat(root.style.getPropertyValue('--z')) || 1; win.classList.toggle('low', innerHeight / z < 560); if (root.classList.contains('con2')) return;
     win.style.bottom = Math.max(6, (win.parentNode.getBoundingClientRect().bottom - document.getElementById('ptt').closest('fieldset').getBoundingClientRect().top) / z + 6) + 'px';
   }
-  addEventListener('resize', place);
+  addEventListener('resize', function () { place(); setTimeout(clash, 0); });          // after the others have found their place too
+  /* the phone inside this window (phonepanel.js) lies over it in a small window. The one he opened last stays: a phone that opens closes this, this one puts the phone away (a call goes on), but never a phone that rings */
+  function covered() { var p = document.getElementById('phonePanel'); if (!win || !p || !win.parentNode.classList.contains('phone')) return false; var a = win.getBoundingClientRect(), b = p.getBoundingClientRect(); return a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1; }
+  function clash() { if (covered()) close(); }
+  /* the keys that must not talk now: all but the pedal's (F24, any F key, Ctrl), and Ctrl too while words in here are marked (Ctrl + C) */
+  window.recKeys = function (code) { if (!win) return false; if (/^F\d+$/.test(code)) return false; if (!/^Control/.test(code)) return true; var s = getSelection(); return !!String(s).trim() && win.contains(s.anchorNode); };
   document.addEventListener('keydown', function (e) {
     if (!win || e.key !== 'Escape' || e.isComposing) return; var g = document.getElementById('griz');
     if ((g && !g.hidden) || document.querySelector('#gzask,.scrim.on,.menubar .m.open,.tilemenu,#corbPop')) return;          // Escape is for what lies on top of this window
     close(); }, true);
   /* Find and the messages lie behind this window: whoever goes there wants to see them */
-  document.addEventListener('focusin', function (e) { if (win && /^(chatin|tgsearch)$/.test(e.target.id)) close(); });
+  document.addEventListener('focusin', function (e) {
+    if (!win) return; if (win.contains(e.target)) { last = e.target; return; } if (!/^(chatin|tgsearch)$/.test(e.target.id)) return;
+    if (e.relatedTarget && e.relatedTarget.closest('#askScrim')) (last && last.isConnected ? last : win).focus({ preventScroll: true });          // not he: a question that closes always goes to the messages
+    else close(); });
 
   /* ---- asking ---- */
   function halt() { seq++; if (ctl) ctl.abort(); ctl = null; clearTimeout(timer); timer = null; }
@@ -118,7 +135,7 @@
     function done(err, got) {
       if (over) return; over = true; clearTimeout(t); if (my !== seq || !win) return; ctl = null; if (err) c.abort();
       if (err && refused(err)) return;
-      if (err) state = 'down'; else { rows = clean([].concat.apply([], got.map(function (j) { return (j && j.overs) || []; }))); full = got.some(function (j, i) { return j && j.overs && j.overs.length >= +(/limit=(\d+)/.exec(what[i]) || [0, 1e9])[1]; }); state = 'ok'; okAt = Date.now();
+      if (err) state = 'down'; else { var all = join(got, what); rows = clean(all.overs); full = all.full; state = 'ok'; okAt = Date.now();
         rows.forEach(function (r) { if (!chans[r.ch] || (r.net && !chans[r.ch].net)) chans[r.ch] = { net: r.net, name: C.chan(r.ch) || r.net || 'Channel ' + r.ch }; }); }
       draw(); if (cur && cur.v === view()) cur.list = shown; again(err ? LATER : FRESH);
     }
@@ -130,16 +147,16 @@
     C.read('/days', c.signal).then(function (j) { if (dctl !== c) return; daysAt = Date.now(); days = dayList(j, today); if (days.indexOf(day) < 0) days = dayList({ days: days.concat(day).map(function (d) { return { day: d }; }) }, today); draw(); }, function (e) { if (dctl === c) refused(e); }).then(function () { clearTimeout(t); if (dctl === c) dctl = null; });
   }
   function refused(e) { if (!win || !e || (e.code !== 401 && e.code !== 403)) return false; if (cur) C.stop(); halt(); if (dctl) dctl.abort(); dctl = null; rows = []; chans = Object.create(null); days = [today]; q = U.q.value = ''; state = 'no'; draw(); win.focus(); return true; }
-  document.addEventListener('visibilitychange', function () { if (!win) return; if (document.hidden) { clearTimeout(timer); timer = null; return; } if (ctl) return; if (state === 'load' || state === 'down' || (state === 'ok' && !q && day === today && Date.now() - okAt >= FRESH)) load(state === 'ok'); else again(FRESH); });
+  document.addEventListener('visibilitychange', function () { if (!win) return; if (document.hidden) { clearTimeout(timer); timer = null; return; } if (ctl) return; if (state === 'load' || state === 'down' || (state === 'ok' && !q && day === today && Date.now() - okAt >= STALE)) load(state === 'ok'); else again(FRESH); });
 
   /* ---- drawing. A row is kept and only changed where it differs: a button under the mouse or with the focus must not be replaced ---- */
   function options(s, list, v) { var k = JSON.stringify(list); if (s.dataset.k !== k) { s.dataset.k = k; s.textContent = ''; list.forEach(function (o) { var e = el('option', '', o[1]); e.value = o[0]; s.appendChild(e); }); } if (s.value !== v) s.value = v; }
   function chanName(k) { return chans[k] ? chans[k].name : C.chan(k) || 'Channel ' + k; }
   function words() {
-    var n = shown.length, here = ch ? ' on ' + chanName(ch) : '';
+    var n = shown.length, here = ch ? ' on ' + chanName(ch) : '', pt = away(), part = full && ch && !filters(ch) ? ' Only the newest 500 matches were searched.' : ''; if (pt && n) here += ', ' + pt;
     if (state === 'no') return 'This account may not hear the recordings.'; if (state === 'load') return q ? 'Searching\u2026' : 'Loading\u2026'; if (state === 'short') return 'Type at least 2 letters.';
-    if (state === 'down') return rows.length ? 'The recordings cannot be reached. This list is from ' + clock(okAt) + '.' : 'The recordings cannot be reached.';
-    if (q) return n ? (full ? 'The newest ' + n + ' found' : n + ' found') + here : 'Nothing found for \u201C' + q + '\u201D' + here + '.';
+    if (state === 'down') return rows.length ? 'The recordings cannot be reached. This list is from ' + clock(okAt) + (pt && ' ' + pt) + '.' : 'The recordings cannot be reached.';
+    if (q) return n ? (full && !part ? 'The newest ' + n + ' found' : n + ' found') + here + (part && '.' + part) : 'Nothing found for \u201C' + q + '\u201D' + here + '.' + part;
     return n ? n + (n === 1 ? ' call' : ' calls') + here : day === today ? 'No calls yet today' + here + '.' : 'No calls on this day' + here + '.';
   }
   function draw() {
@@ -163,7 +180,7 @@
     while (li.children.length > 5) li.lastChild.remove(); if (r.text) li.appendChild(el('p', '', r.text)); if (r.ans) li.appendChild(el('p', 'a', 'Radio: ' + r.ans)); li.name = [clock(r.t, !!q), chanName(r.ch), r.who + (nm ? ' ' + nm : ''), mmss(Math.max(1, r.s))].join(', '); li.on = null;
   }
   function focusRow(li) { var b = li.firstChild, o = U.ul.querySelector('.pl[tabindex="0"]'); if (o) o.tabIndex = -1; b.tabIndex = 0; b.focus({ preventScroll: true }); li.scrollIntoView({ block: 'nearest' }); }
-  function arrows(e) { var li = e.target.closest('li'), l = U.ul.children, i = [].indexOf.call(l, li), n = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: l.length - 1 }[e.key]; if (i < 0 || n === undefined || e.ctrlKey || e.altKey || e.metaKey) return; e.preventDefault(); if (l[n]) focusRow(l[n]); }
+  function arrows(e) { if (!win) return; var li = e.target.closest('li'), l = U.ul.children, i = [].indexOf.call(l, li), n = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: l.length - 1 }[e.key]; if (i < 0 || n === undefined || e.ctrlKey || e.altKey || e.metaKey) return; e.preventDefault(); if (l[n]) focusRow(l[n]); }
 
   /* ---- playing. calls.js does it; cur = the one that plays from here, with the list it came from (he may look at another day meanwhile) ---- */
   function play(r, list, v) {

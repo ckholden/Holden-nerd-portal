@@ -191,11 +191,13 @@
       function next(i) { if (my !== plSeq) return; if (i >= parts.length) { pl = null; changed(); told(p, 'end'); return; } p.wait = true;
         return parts[i]().then(function (b) { if (my !== plSeq) return; var why = env.block(); if (why) { stop('block', why); env.toast(why); return; }
           var s = p.src = ctx.createBufferSource(); s.buffer = b; s.connect(env.out()); p.t0 = ctx.currentTime; p.ctx = ctx; p.wait = false; if (parts.length === 1) p.len = b.duration;
-          s.onended = function () { if (my !== plSeq) return; p.done += b.duration; s.disconnect(); p.src = null; Promise.resolve(next(i + 1)).catch(bad); }; s.start(); if (env.loud()) r.sn = 1; changed(); }); }
+          s.onended = function () { if (my !== plSeq) return; p.done += b.duration; s.disconnect(); p.src = null; Promise.resolve(next(i + 1)).catch(bad); }; s.start(); if (env.loud()) heard(r); changed(); }); }
       if (my === plSeq) return next(0);
     }).catch(bad);
     return true;
   }
+  /* heard: also the row of the same call when the Recordings window plays it (its own recording, or the same caller at the same moment: HOLDEN 1 and 2 patched together) */
+  function heard(r) { r.sn = 1; r.rec.forEach(function (a) { rows.forEach(function (x) { if (x.rec.some(function (b) { return b[0] === a[0] || (a[4] && b[4] === a[4] && a[2] < b[2] + b[1] * 1000 && b[2] < a[2] + a[1] * 1000); })) x.sn = 1; }); }); }
   function playing() { return pl ? { id: pl.row.id, row: pl.row, wait: pl.wait, len: Math.max(1, pl.len || 1), at: Math.min(Math.max(1, pl.len || 1), pl.src && pl.ctx ? pl.done + pl.ctx.currentTime - pl.t0 : pl.done) } : null; }
   /* the Replay button: the newest call by somebody else that still has sound. A linked-repeater recording with no caller could be his own voice */
   function last() { return rows.find(function (r) { return !r.tx && canReplay(r) && (r.n || (r.call && !r.me)); }) || null; }
