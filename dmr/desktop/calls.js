@@ -88,13 +88,15 @@
 
   /* ---- the recordings ---- */
   var dayF = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' });
-  function ask(path, g, force) { return Promise.resolve(env.token(!!force)).then(function (tok) { if (!tok || g !== gen) throw new Error('not signed in');
-    var c = new AbortController(), t = setTimeout(function () { c.abort(); }, 20000);
+  function ask(path, g, force, sig) { return Promise.resolve(env.token(!!force)).then(function (tok) { if (!tok || g !== gen || (sig && sig.aborted)) throw new Error('not signed in');
+    var c = new AbortController(), off = function () { c.abort(); }, t = setTimeout(off, 20000); if (sig) sig.addEventListener('abort', off);
     return fetch(ARCH + path, { headers: { Authorization: 'Bearer ' + tok }, cache: 'no-store', signal: c.signal }).then(function (r) {
       if (g !== gen) throw new Error('signed off');
-      if (r.status === 401 && !force) return ask(path, g, true);
+      if (r.status === 401 && !force) return ask(path, g, true, sig);
       if (r.status === 401) { archOff = true; clearTimeout(archT); changed(); }
-      if (!r.ok) throw new Error('HTTP ' + r.status); return /^\/audio/.test(path) ? r.arrayBuffer() : r.json(); }).finally(function () { clearTimeout(t); }); }); }
+      if (!r.ok) { var e = new Error('HTTP ' + r.status); e.code = r.status; throw e; } return /^\/audio/.test(path) ? r.arrayBuffer() : r.json(); }).finally(function () { clearTimeout(t); if (sig) sig.removeEventListener('abort', off); }); }); }
+  /* for the Recordings window (recordings.js): the same address, sign-in and time limit. Nothing is asked for anybody who is not signed on */
+  function read(path, sig) { return who ? ask(path, gen, false, sig) : Promise.reject(new Error('not signed in')); }
   function pull() {
     if (!who || archOff || archBusy) return; archBusy = true; clearTimeout(archT); var now = tryAt = Date.now(), g = gen, days = [], ok = false;
     for (var t = Math.max(okAt - 9e5, now - DAY); t < now; t += 6 * 36e5) if (days.indexOf(dayF.format(t)) < 0) days.push(dayF.format(t));       // every day since it last worked
@@ -174,18 +176,20 @@
 
   /* ---- replay ---- */
   var pl = null, plSeq = 0;
-  function stop(why) { if (!pl) return; var p = pl; pl = null; plSeq++; if (p.src) { p.src.onended = null; try { p.src.stop(); } catch (e) {} try { p.src.disconnect(); } catch (e) {} } if (why === 'live') env.toast('Replay stopped: a live call'); changed(); }
-  function play(id) {
-    var r = rows.find(function (x) { return x.id === id; }), no = env.block(); stop();
-    if (!r || !canReplay(r)) { env.toast('No sound is kept for that call'); return false; }
+  function told(p, why, x) { if (p.fin) try { p.fin(why, x); } catch (e) {} }          // fin: the Recordings window wants to know how its own call ended
+  function stop(why, x) { if (!pl) return; var p = pl; pl = null; plSeq++; p.ctl.abort(); if (p.src) { p.src.onended = null; try { p.src.stop(); } catch (e) {} try { p.src.disconnect(); } catch (e) {} } if (why === 'live') env.toast('Replay stopped: a live call'); changed(); told(p, why || 'stop', x); }
+  /* id = a row of the call record, or a recording of any day as the Recordings window gives it: { id, t, s, ch, call, name, me, n: 0, rec } */
+  function play(id, fin) {
+    var ext = id && typeof id === 'object' ? id : null, r = ext || rows.find(function (x) { return x.id === id; }), no = env.block(); stop();
+    if (!r || !(ext || canReplay(r))) { env.toast('No sound is kept for that call'); return false; }
     if (no) { env.toast(no); return false; }
-    var my = ++plSeq, g = gen, p = pl = { row: r, src: null, t0: 0, len: r.n ? r.n / 8000 : r.rec.reduce(function (s, x) { return s + (+x[1] || 0); }, 0), done: 0, wait: true }; changed();
-    function bad() { if (my === plSeq) { stop(); env.toast('Could not play that call. Try again in a minute.'); } }
+    var my = ++plSeq, g = gen, p = pl = { row: r, src: null, t0: 0, len: r.n ? r.n / 8000 : r.rec.reduce(function (s, x) { return s + (+x[1] || 0); }, 0), done: 0, wait: true, ctl: new AbortController(), fin: fin }; changed();
+    function bad(e) { if (my === plSeq) { stop('bad', e && e.code); env.toast('Could not play that call. Try again in a minute.'); } }
     Promise.resolve(env.ctx()).then(function (ctx) {
       var parts = r.n ? [function () { var b = ctx.createBuffer(1, r.n, 8000), d = b.getChannelData(0), k = 0; r.snd.forEach(function (c) { for (var i = 0; i < c.length; i++) d[k++] = c[i] / 32768; }); return Promise.resolve(b); }]
-        : r.rec.map(function (x) { return function () { return ask('/audio/' + encodeURIComponent(x[0]), g).then(function (a) { return ctx.decodeAudioData(a); }); }; });
-      function next(i) { if (my !== plSeq) return; if (i >= parts.length) { pl = null; changed(); return; } p.wait = true;
-        return parts[i]().then(function (b) { if (my !== plSeq) return; var why = env.block(); if (why) { stop(); env.toast(why); return; }
+        : r.rec.map(function (x) { return function () { return ask('/audio/' + encodeURIComponent(x[0]), g, false, p.ctl.signal).then(function (a) { return ctx.decodeAudioData(a); }); }; });
+      function next(i) { if (my !== plSeq) return; if (i >= parts.length) { pl = null; changed(); told(p, 'end'); return; } p.wait = true;
+        return parts[i]().then(function (b) { if (my !== plSeq) return; var why = env.block(); if (why) { stop('block', why); env.toast(why); return; }
           var s = p.src = ctx.createBufferSource(); s.buffer = b; s.connect(env.out()); p.t0 = ctx.currentTime; p.ctx = ctx; p.wait = false; if (parts.length === 1) p.len = b.duration;
           s.onended = function () { if (my !== plSeq) return; p.done += b.duration; s.disconnect(); p.src = null; Promise.resolve(next(i + 1)).catch(bad); }; s.start(); if (env.loud()) r.sn = 1; changed(); }); }
       if (my === plSeq) return next(0);
@@ -217,5 +221,6 @@
   }
   function guard(f, d) { return function () { try { var v = f.apply(null, arguments); return v === undefined ? d : v; } catch (e) { try { console.warn('calls:', e && e.message); } catch (x) {} return d; } }; }
   window.DmrCalls = { init: guard(init), hello: guard(hello), bye: guard(bye), talker: guard(talker), pcm: guard(pcm), idle: guard(idle), tx: guard(tx), phone: guard(phone), stop: guard(stop), play: guard(play, false), playing: guard(playing, null), last: guard(last, null), canReplay: guard(canReplay, false),
-    missed: guard(missed, []), mine: guard(mine, false), missedCount: guard(missedCount, 0), seen: guard(seen), known: guard(known, 'wait'), pull: guard(pull), rows: function () { return rows; }, shown: guard(shown, true), wipe: guard(wipe), unwipe: guard(unwipe), wiped: guard(wiped, 0), live: function () { return cur; }, on: function (f) { subs.push(f); } };
+    missed: guard(missed, []), mine: guard(mine, false), missedCount: guard(missedCount, 0), seen: guard(seen), known: guard(known, 'wait'), pull: guard(pull), rows: function () { return rows; }, shown: guard(shown, true), wipe: guard(wipe), unwipe: guard(unwipe), wiped: guard(wiped, 0), live: function () { return cur; }, on: function (f) { subs.push(f); },
+    who: function () { return who; }, read: guard(read), block: guard(function () { return env.block(); }, ''), name: guard(function (c) { return Object.prototype.hasOwnProperty.call(names, c) ? names[c].name : ''; }, ''), chan: guard(function (l) { var c = CHAN[l]; return c && c[1] ? str(env.chan(c[0], c[1]), 24) : ''; }, '') };
 })();
