@@ -756,7 +756,7 @@ try{(function(){var z=window.dmrZoomFor(localStorage.getItem('dmr_textsize')||'a
 </div>
 
 <script src="/dmrptt/asldir.js?v=hd2.36"></script>   <!-- hd2.21: AllStar node search + "linked to" (shared with the phone app) -->
-<script src="/dmrptt/grizlink.js?v=hd2.36"></script>   <!-- 12-25: Link repeaters, the phone app's own card (KJ7DTS and KK7ION only) -->
+<script src="/dmrptt/grizlink.js?v=hd2.38"></script>   <!-- 12-25: Link repeaters, the phone app's own card (KJ7DTS and KK7ION only) -->
 <script src="/dmrptt/faceid.js?v=fid1"></script>   <!-- faceid 12-14: Face ID lock on KJ7DTS (shared with the phone app) -->
 <script src="/dmr/desktop/calls.js?v=c7"></script>   <!-- 12-26: the call record, missed calls and replay. Before console.js, which draws it -->
 <script>/* the radio must work without the call log: if calls.js did not load, every call to it does nothing */
@@ -764,6 +764,7 @@ if (!window.DmrCalls) { window.DmrCalls = {}; 'init hello bye talker pcm idle tx
 <script src="/dmr/desktop/console.js?v=c8"></script>   <!-- 12-25: the upgraded console look (View > Classic console goes back). Must stay before the module -->
 <script src="/dmrptt/corbett.js?v=hd2.36"></script>   <!-- 12-26: the Corbett link switch, words and rules (shared with the phone app) -->
 <script src="/dmr/desktop/corbett.js?v=b1"></script>   <!-- 12-26: its box in this window. Must stay after console.js and before the module -->
+<script src="/dmr/desktop/quicklink.js?v=q1"></script>   <!-- 12-26: Grizzly + Corbett in one click, and .link .unlink .links. After corbett.js, before the module -->
 <script type="module">
 /* ============================================================================
    Holden DMR desktop renderer.
@@ -1646,6 +1647,7 @@ function paintGriz() {                              // KJ7DTS always; KK7ION as 
   $('grizBtn').style.display = $('miGriz').style.display = m ? '' : 'none';
   if (wait && !grizLook) { grizLook = document.createElement('div'); grizLook.hidden = true; document.body.appendChild(grizLook); HoldenGriz.button(grizLook, me.call, HoldenGriz.page.token); }
   if (!wait && grizLook) { grizLook.remove(); grizLook = null; }
+  if (window.dmrQuick) dmrQuick.look();
 }
 if (window.HoldenGriz) HoldenGriz.page = {
   call: function () { return me.approved ? me.call : ''; },
@@ -1671,6 +1673,7 @@ if (window.HoldenGriz) HoldenGriz.page = {
   where: function () { return 'click Link repeaters'; },
   list: function () { return '/dmrptt/asldir.txt?v=20261223'; }
 };
+if (window.dmrQuick) dmrQuick.use({ may: grizMine, call: () => me.call, talking: () => keyed || !!pttSource, say: t => addChat('', t, 0, true), card: openGriz });
 /* Keys while the card or the question is open: only the pedal (F24) gets to push-to-talk. Right Shift and Right Ctrl don't: Right Shift+Tab steps back
    through the card. Escape and Tab are the module's own. While the question is up a pedal press gets the answer why not. Runs before every other key handler here (window, capture). */
 function grizBox() { const g = document.getElementById('griz'); return document.getElementById('gzask') ? 'ask' : g && !g.hidden ? 'card' : ''; }
@@ -3160,6 +3163,7 @@ async function doSignOff() {
   try { if (ws) ws.close(); } catch (e) {}
   if (window.HoldenGriz) HoldenGriz.close();
   if (window.dmrCorbett) dmrCorbett.off();
+  if (window.dmrQuick) dmrQuick.off();
   try { await signOut(auth); } catch (e) {}
   setStatus('Signed off', 'off');
   $('presence').innerHTML = '';
@@ -3627,6 +3631,7 @@ function helpAll() {
     ['other', me.listen_only ? null : '/cls texts (or cls texts) - clear just your radio texts (room chat stays)'],
     ['tune', 'c p3141 / c t33611 / c b3100 / c h9990 - tune that TG, switching network (p/t/b/h). c 3141 = this network'],
     ['tune', 'dc / .dc / disconnect - disconnect from what you are on: TG 4000 on DMR, unlink on EchoLink / AllStar / YSF (same as Ctrl+D; not on HOLDEN, which has no quiet TG)'],
+    ['tune', window.dmrQuick && dmrQuick.may() ? '.link - link Grizzly and Corbett for 4 hours    .unlink - unlink them    .links - what is linked now (.link <node> <node> = another pair)' : null],
     ['other', '!CALLSIGN  or  CALLSIGN! - look up a station (name / city, state)'],
     ['other', 'net report  (or nr, .net) - current weather net report, same as holdenportal.com/weather'],
     ['text', me.listen_only ? null : 'sms <callsign | DMR ID | holden> <message> - send a DMR radio text from your callsign (keys their hotspot ~1 s); texts to you appear here'],
@@ -3671,7 +3676,8 @@ function helpText(topic) {
     me.can_page ? ' page   pg/<who> <msg> · pg/ <msg> = everyone' : null,
     me.listen_only ? null : ' text   sms <call> <msg> · @aprs · @sms',
     ' tune   c p3141 · c t33611 · c b3100 · c h9990 · dc · patch' +
-      (!me.listen_only && ['KJ7DTS', 'KK7ION'].indexOf(String(me.call || '').toUpperCase()) >= 0 ? ' · pnw · patch preston / kane' : ''),
+      (!me.listen_only && ['KJ7DTS', 'KK7ION'].indexOf(String(me.call || '').toUpperCase()) >= 0 ? ' · pnw · patch preston / kane' : '') +
+      (window.dmrQuick && dmrQuick.may() ? ' · .link · .unlink · .links' : ''),
     ' map    map <call> · track/CALL · radar/on · aprs/30',
     ' other  st · nr (net report) · ptt (tones on/off) · !CALL lookup · /cls · lo',
     ' keys   F1 help · F3 chat · F10 settings · F12 last heard',
@@ -4953,6 +4959,7 @@ function updateChatHint() {
   el.textContent = t;
 }
 function handleChatCommand(raw) {
+  if (window.dmrQuick && dmrQuick.cmd(raw)) return true;      // .link .unlink .links, for the two who may link; for anybody else they are what they always were
   const p = parseChatLine(raw, chatCtx());
   if (!p) return false;
   const say = function (t) { addChat('', t, 0, true); };
