@@ -19,6 +19,8 @@ it('the words', () => {
     [ON({ st: 'linking' }), ['Connecting', 'Connecting, wait', 'wait']],
     [ON({ st: 'on', left_s: 900 }), ['Wait', 'Connected, wait', 'wait']],
     [ON({ st: 'on', open: true, left_s: 900 }), ['Connected', 'Connected, go ahead, 15 min left', 'ok']],
+    [ON({ st: 'on', open: true, left_s: 14400 }), ['Connected', 'Connected, go ahead, 4 h left', 'ok']],
+    [ON({ st: 'on', open: true, left_s: 0 }), ['Connected', 'Connected, go ahead', 'ok']],                 // no time limit: no time
     [ON({ locked: 'two links' }), ['Locked', 'Locked, needs a look', 'warn']],
     [C({ locked: 'two links' }), ['Locked', 'Locked, needs a look', 'warn']],
     [ON({ flag: false }), ['Not allowed yet', 'On, but the server does not allow connecting yet', 'warn']],

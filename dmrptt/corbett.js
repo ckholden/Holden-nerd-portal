@@ -28,7 +28,7 @@
     if (c.st === 'linking') return say('Connecting', 'wait', 'Connecting, wait');
     if (c.st === 'on') {
       if (!c.open) return say('Wait', 'wait', 'Connected, wait');
-      r.left = ', ' + left((c.left_s || 0) - (secs || 0)); return say('Connected', 'ok', 'Connected, go ahead');
+      if (c.left_s > 0) r.left = ', ' + left(c.left_s - (secs || 0)); return say('Connected', 'ok', 'Connected, go ahead');
     }
     if (c.seen === false) return say('Starting', 'wait', 'On, not ready yet');
     return say('Ready', 'rdy', 'Ready. Key up on CORBETT to connect');
