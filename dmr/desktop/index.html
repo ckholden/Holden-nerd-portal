@@ -890,7 +890,7 @@ const LS = {
    error, while the settings checkbox (which checks `!== false`) displayed as checked
    regardless. Merging fixes the value at the source instead of patching that one field. */
 let cfg = Object.assign({
-  mic: '', spk: '', headset: false, perDevice: true, hotkey: false,
+  mic: '', spk: '', micLabel: '', spkLabel: '', headset: false, perDevice: true, hotkey: false,
   spk2: '', spk2Label: '', out1On: true, out2On: false, vol2: 100,   // 12-20: optional second speaker + on/off per speaker
   tone: true, levels: {}, micGain: 100, vol: 130,
   /* ⚠ myTgs / tgHidden are keyed PER NETWORK, never flat. TG numbers collide across
@@ -1149,8 +1149,34 @@ async function preferredDeviceId(kind, want) {
   return '';
 }
 
+/* ⚠ HIS PICK IS NEVER OVERWRITTEN (12-26, Christian: "keeps reverting to default comms mic"). A headset that was gone for a
+   moment, or whose id had changed, used to replace the saved choice with 'default' for good. Now the pick stays (id + name):
+   while the device is away the Windows default is used, and when it is back it is used again. Only the menu changes the pick. */
+const isPick = id => !!id && id !== 'default' && id !== 'communications';
+const devName = l => String(l || '').replace(/ \([0-9a-f]{4}:[0-9a-f]{4}\)$/i, '').replace(/\((\d+)- /, '(');      // Windows renumbers a device on another USB port: "(3- Logi ...)"
+function findPick(devs, k) {
+  if (!isPick(cfg[k])) return null;
+  const real = devs.filter(d => isPick(d.deviceId)), d = real.find(x => x.deviceId === cfg[k]);
+  if (d) { if (d.label && d.label !== cfg[k + 'Label']) { cfg[k + 'Label'] = d.label; saveCfg(); } return d; }
+  const same = cfg[k + 'Label'] ? real.filter(x => x.label && devName(x.label) === devName(cfg[k + 'Label'])) : [];
+  if (same.length !== 1) return null;
+  const kind = k === 'mic' ? 'mic:' : 'spk:', lv = cfg.levels[kind + cfg[k]]; if (lv !== undefined) cfg.levels[kind + same[0].deviceId] = lv;
+  cfg[k] = same[0].deviceId; saveCfg(); return same[0];
+}
+/* what to open now: '' = the Windows default */
+async function deviceFor(k) {
+  const kind = k === 'mic' ? 'audioinput' : 'audiooutput';
+  if (cfg[k] === 'default') return '';
+  if (!isPick(cfg[k])) return preferredDeviceId(kind, cfg[k]);
+  try {
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === kind);
+    if (!devs.some(d => isPick(d.deviceId))) return cfg[k];        // the list is not readable yet: ask for the pick itself
+    const d = findPick(devs, k); return d ? d.deviceId : '';
+  } catch (e) { return cfg[k]; }
+}
+
 async function applySink() {
-  const want = cfg.spk === 'default' ? '' : (cfg.spk || (await preferredDeviceId('audiooutput', '')));
+  const want = await deviceFor('spk');
   if (!ctx) return;
   if (!ctx.setSinkId) {
     setSpkStatus('This browser build cannot switch speakers - using Windows default.', true);
@@ -1163,7 +1189,7 @@ async function applySink() {
     if (want && ctx.sinkId !== want) {
       setSpkStatus('Speaker did not switch (device may be unavailable) - still on the previous output.', true);
     } else {
-      setSpkStatus(want ? 'Playing on the selected speaker.' : 'Following the Windows default speaker.', false);
+      setSpkStatus(want ? 'Playing on the selected speaker.' : isPick(cfg.spk) ? (cfg.spkLabel || 'Your speaker') + ' is not plugged in. Using the Windows default until it is back.' : 'Following the Windows default speaker.', false);
     }
   } catch (e) {
     setSpkStatus('Could not switch speaker (' + (e.name || e.message) + ') - still on the previous output.', true);
@@ -1320,8 +1346,8 @@ async function listDevices() {
   if (!devs.length) return;
   const mics = devs.filter(d => d.kind === 'audioinput');
   const spks = devs.filter(d => d.kind === 'audiooutput');
-  fill($('micsel'), mics, cfg.mic, 'Default microphone');
-  fill($('spksel'), spks, cfg.spk, 'System default (follow Windows)');
+  fill($('micsel'), mics, 'mic', 'Windows default');
+  fill($('spksel'), spks, 'spk', 'Windows default');
   fill2($('spk2sel'), spks);
   const note = $('devcount');
   if (note) note.textContent = mics.length + ' microphone(s), ' + spks.length + ' speaker(s) found.';
@@ -1341,21 +1367,25 @@ function fill2(sel, devs) {
   }
   sel.value = cur;
 }
-function fill(sel, devs, cur, defLabel) {
+/* Chromium lists the Windows default a second time ("Default - Headset ..."): picking that looked like the choice did not stick */
+function fill(sel, devs, k, defLabel) {
   sel.innerHTML = '';
-  const o0 = document.createElement('option');
-  o0.value = 'default'; o0.textContent = defLabel;
-  sel.appendChild(o0);
-  devs.forEach(d => {
-    const o = document.createElement('option');
-    o.value = d.deviceId;
-    o.textContent = d.label || (d.kind + ' ' + d.deviceId.slice(0, 6));
-    sel.appendChild(o);
-  });
-  sel.value = cur && [...sel.options].some(o => o.value === cur) ? cur : 'default';
+  const add = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); };
+  const def = devs.find(d => d.deviceId === 'default'), com = devs.find(d => d.deviceId === 'communications');
+  const bare = d => d && d.label ? ': ' + d.label.replace(/^[^-]{3,20} - /, '') : '';
+  add('default', defLabel + bare(def));
+  devs.forEach(d => { if (isPick(d.deviceId)) add(d.deviceId, d.label || (d.kind + ' ' + d.deviceId.slice(0, 6))); });
+  if (com) add('communications', 'Windows device for calls' + bare(com));
+  const here = findPick(devs, k);
+  if (isPick(cfg[k]) && !here) add(cfg[k], (cfg[k + 'Label'] || 'Your choice') + ' (not plugged in)');
+  sel.value = cfg[k] || (com ? 'communications' : 'default');
+  if (sel.selectedIndex < 0) sel.value = 'default';
 }
 
-async function openMic() {
+/* one at a time: two openings at once would leave the first microphone open and mixed in */
+let micTurn = null;
+function openMic() { const p = (micTurn || Promise.resolve()).catch(() => {}).then(openMicNow); micTurn = p; const done = () => { if (micTurn === p) micTurn = null; }; p.then(done, done); return p; }
+async function openMicNow() {
   await ensureCtx();
   /* Disconnect the OLD source from the shared processor before dropping it.
      Stopping a MediaStream's tracks does NOT disconnect the AudioNode graph -
@@ -1365,7 +1395,7 @@ async function openMic() {
   if (micSrc) { try { micSrc.disconnect(); } catch (e) {} micSrc = null; }
   if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
   const c = { echoCancellation: !cfg.headset, noiseSuppression: !cfg.headset, autoGainControl: !cfg.headset };
-  const wantMic = cfg.mic === 'default' ? '' : (cfg.mic || (await preferredDeviceId('audioinput', '')));
+  const wantMic = await deviceFor('mic');
   if (wantMic) c.deviceId = { exact: wantMic };
   try {
     micStream = await navigator.mediaDevices.getUserMedia({ audio: c });
@@ -1373,17 +1403,14 @@ async function openMic() {
     /* A saved deviceId can silently stop matching the live enumeration after a relaunch
        or a mic re-plug (Chromium rotates the salted id) - and { exact } then THROWS
        (OverconstrainedError/NotFoundError) instead of falling back, which stranded TX
-       while RX kept working. Retry on the default device; self-heal the stale selection
-       so it does not recur. NotReadable/TrackStart (device momentarily busy) also retries
-       on default but keeps the saved preference for when it frees up. */
+       while RX kept working. Retry on the default device. The saved choice stays (12-26). */
     const stale = (e.name === 'OverconstrainedError' || e.name === 'NotFoundError');
     const busy  = (e.name === 'NotReadableError' || e.name === 'TrackStartError');
     if (!wantMic || (!stale && !busy)) throw e;
     log('mic ' + e.name + ' on saved device -> retrying on default');
     delete c.deviceId;
     micStream = await navigator.mediaDevices.getUserMedia({ audio: c });
-    if (stale) { cfg.mic = 'default'; try { saveCfg(); } catch (_e) {} }
-    try { toast('Saved mic unavailable (' + e.name + ') - switched to default'); } catch (_e) {}
+    try { toast((cfg.micLabel || 'Your microphone') + (busy ? ' is busy' : ' did not open') + ' - using the Windows default for now'); } catch (_e) {}
   }
 
   /* ⚠ CONFIRM WHAT'S ACTUALLY LIVE, don't trust the request. getUserMedia can
@@ -1397,10 +1424,9 @@ async function openMic() {
   const gotId = track && track.getSettings ? track.getSettings().deviceId : null;
   const micStatus = $('micStatus');
   if (micStatus) {
-    if (cfg.mic && cfg.mic !== 'default' && gotId && gotId !== cfg.mic) {
-      micStatus.textContent = 'Using a different microphone than selected (requested device unavailable): ' + (track.label || 'unknown');
+    if (isPick(cfg.mic) && gotId && gotId !== cfg.mic) {
+      micStatus.textContent = (cfg.micLabel || 'Your microphone') + ' is not available. Using for now: ' + (track.label || 'the Windows default');
       micStatus.style.color = 'var(--rxon-fg)';
-      toast('Requested microphone unavailable - using ' + (track.label || 'a fallback device'));
     } else {
       micStatus.textContent = 'Using: ' + (track && track.label ? track.label : 'default microphone');
       micStatus.style.color = 'var(--okfg)';
@@ -1474,21 +1500,24 @@ function startMainWindowVu() {
 /* ⚠ Device monitoring. A headset unplugged mid-session otherwise leaves the app
    transmitting into a device that is gone, with no visible signal that anything
    is wrong. Re-enumerate, warn, and fall back to default. */
+let micAway = false, spkAway = false;
+/* an open microphone that is not the picked one (his headset came back): change over, but never in the middle of a word */
+async function micRight() {
+  if (!micStream || !isPick(cfg.mic)) return;
+  if (keyed || pttSource) { setTimeout(micRight, 1000); return; }
+  const t = micStream.getAudioTracks()[0], id = t && t.getSettings ? t.getSettings().deviceId : null;
+  if (id !== cfg.mic && await deviceFor('mic') === cfg.mic && !keyed && !pttSource) await openMic().catch(() => {});
+}
 navigator.mediaDevices.addEventListener('devicechange', async () => {
-  const before = { mic: cfg.mic, spk: cfg.spk };
   const d = await listDevices();
-  if (!d) return;
-  const micGone = before.mic && before.mic !== 'default' && !d.mics.some(m => m.deviceId === before.mic);
-  const spkGone = before.spk && before.spk !== 'default' && !d.spks.some(s => s.deviceId === before.spk);
-  if (micGone || spkGone) {
-    const what = [micGone ? 'microphone' : null, spkGone ? 'speaker' : null].filter(Boolean).join(' and ');
-    $('devwarn').style.display = '';
-    $('devwarn').textContent = 'The selected ' + what + ' was disconnected. Switched to the system default.';
-    if (micGone) { cfg.mic = 'default'; if (keyed) txOff('mic-lost'); await openMic().catch(() => {}); }
-    if (spkGone) { cfg.spk = 'default'; await applySink(); }
-    saveCfg();
-    toast('Audio device disconnected - switched to default');
-  }
+  if (!d || !d.mics.some(m => isPick(m.deviceId))) return;          // a list without names or ids says nothing about what is plugged in
+  const away = (devs, k) => isPick(cfg[k]) && !findPick(devs, k), gone = [];
+  if (away(d.mics, 'mic')) { gone.push(cfg.micLabel || 'Your microphone'); if (!micAway) { micAway = true; if (keyed || pttSource) txOff('mic-lost'); if (micStream) await openMic().catch(() => {}); toast(gone[0] + ' was disconnected - using the Windows default until it is back'); } }
+  else { const back = micAway; micAway = false; if (back) toast((cfg.micLabel || 'Your microphone') + ' is back'); await micRight(); }
+  const spkGone = away(d.spks, 'spk'); if (spkGone) gone.push(cfg.spkLabel || 'Your speaker');
+  if (spkGone !== spkAway) { spkAway = spkGone; await applySink(); if (spkGone && gone.length === 1) toast(gone[0] + ' was disconnected - using the Windows default until it is back'); }
+  $('devwarn').style.display = gone.length ? '' : 'none';
+  $('devwarn').textContent = gone.length ? gone.join(' and ') + (gone.length > 1 ? ' are' : ' is') + ' not plugged in. The Windows default is used until then.' : '';
   if (spk2Chosen()) {
     const was = spk2Ok;
     if (ctx) await applySink2(); else paintSpkBtns();
@@ -2271,7 +2300,7 @@ async function txOn(src) {
      await would make txOff() reject that release as source-mismatched and resurrect the
      2026-08-14 stuck-TX. */
   pttSource = src || 'ui';
-  try { if (!micStream) await openMic(); } catch (e) { pttSource = null; toast('Microphone unavailable'); return; }
+  try { if (micTurn) await micTurn.catch(() => {}); if (!micStream) await openMic(); } catch (e) { pttSource = null; toast('Microphone unavailable'); return; }
   if (mySeq !== txSeq) return;          // released (or superseded) while awaiting the mic
   if (holdMsg() || !netUp) { pttSource = null; busyTone(); toast(holdMsg() || netBlockedMsg()); return; }   // the channel began to change meanwhile
   keyed = true;
@@ -2936,8 +2965,8 @@ function renderNetStatus() {
 }
 $('audioX').onclick = closeAudio;
 $('audioDone').onclick = closeAudio;
-$('micsel').onchange = async (e) => { cfg.mic = e.target.value; const l = loadLevels(); $('micgain').value = l.micGain; saveCfg(); await openMic().catch(() => toast('Could not open that microphone')); };
-$('spksel').onchange = async (e) => { cfg.spk = e.target.value; const l = loadLevels(); $('volume').value = l.vol; applyVolume(); saveCfg(); await applySink(); if (ctx) await applySink2(); };
+$('micsel').onchange = async (e) => { const o = e.target.selectedOptions[0]; cfg.mic = e.target.value; cfg.micLabel = isPick(cfg.mic) && o ? o.textContent.replace(/ \(not plugged in\)$/, '') : ''; micAway = false; const l = loadLevels(); $('micgain').value = l.micGain; saveCfg(); await openMic().catch(() => toast('Could not open that microphone')); };
+$('spksel').onchange = async (e) => { const o = e.target.selectedOptions[0]; cfg.spk = e.target.value; cfg.spkLabel = isPick(cfg.spk) && o ? o.textContent.replace(/ \(not plugged in\)$/, '') : ''; spkAway = false; const l = loadLevels(); $('volume').value = l.vol; applyVolume(); saveCfg(); await applySink(); if (ctx) await applySink2(); };
 $('spk2sel').onchange = async (e) => {
   const v = e.target.value; const o = e.target.selectedOptions[0];
   cfg.spk2 = v; cfg.spk2Label = v ? (o ? o.textContent.replace(/ \(not plugged in\)$/, '') : '') : '';
