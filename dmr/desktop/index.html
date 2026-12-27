@@ -3669,7 +3669,7 @@ function helpAll() {
     ['other', 'net report  (or nr, .net) - current weather net report, same as holdenportal.com/weather'],
     ['text', me.listen_only ? null : 'sms <callsign | DMR ID | holden> <message> - send a DMR radio text from your callsign (keys their hotspot ~1 s); texts to you appear here'],
     ['text', me.can_page ? "sms preston | kane <message> - a text to Preston's or Kane's listen page (app to app: nothing is transmitted)" : null],
-    ['map', 'map <call>  (or <call> map, or F12 then map) - center that station on the Monitor map'],
+    ['map', 'map <call>  (or <call> map, or F12 then map) - open Last Heard and the map, on that station'],
     ['map', 'track/CALL  (or track/CALL1,CALL2) - follow any APRS station on the map, this computer only, up to 10, until stoptrack/CALL'],
     ['map', 'stoptrack/CALL  |  stoptrack/all  |  tracks/ - stop following one / stop all / list who you follow'],
     ['map', 'map/street | map/sat | map/topo | map/dark - base map    radar/on | radar/off - weather radar on the map'],
@@ -3764,7 +3764,7 @@ function resolvePageTarget(tok) {
                       replayed later. That is why these commands open (or raise) the map.
      dmr_monitor_alive - (added 2026-11-01) String(Date.now()), written every 5 s by the Monitor window
                       (monitor.html without ?maponly) and removed when it closes. Read-only here: under
-                      90 s old, the commands raise the Monitor instead of opening the pop-out. (90, not
+                      90 s old, it is only raised, not opened again. (90, not
                       15: a minimized Monitor's 5 s timer can run only once a minute.)
      The setting itself is ALSO saved where the map reads it when it starts (dmr_basemap, dmr_ovl_wx,
      dmr_aprs_maxage - the same values the map's own handler saves). With the one-shot alone, the
@@ -3833,41 +3833,31 @@ function monitorAlive() {
 function openMonitorTab() {
   try {
     const w = window.open('', 'holdenDmrMonitor');
-    if (!w) return;
+    if (!w) return false;
     let blank = true;
     try { blank = !w.location.href || w.location.href === 'about:blank'; } catch (e) { blank = false; }
     if (blank) w.location.href = new URL('/dmr/desktop/monitor.html', location.href).href;
     try { w.focus(); } catch (e) {}
-  } catch (e) {}
+    return true;
+  } catch (e) { return false; }
 }
 function raiseMonitor() {           // in a plain browser there is no way to focus that tab: the note says where it is
   if (DESK && DESK.openMonitor) DESK.openMonitor();
   return 'monitor';
 }
-/* Open or raise the map so a one-shot command lands within its 10 s window. The Monitor, when it is
-   open (above). Otherwise in the app the same pop-out `map <call>` opens (an older shell without openMap
-   gets the full Monitor, which also polls dmr_map_cmd). It never calls window.open inside the app,
-   because main.js sends https window.open calls to the OS browser. In a plain browser it reuses one
-   named tab rather than piling up new ones. */
+/* Open or raise the map so a one-shot command lands within its 10 s window. 12-26, Christian: always the Monitor (Last Heard
+   and the map together); the map alone is only the Pop out button in there. It never calls window.open inside the app,
+   because main.js sends https window.open calls to the OS browser. In a plain browser it is the one Monitor tab. */
 function openMapWindow() {
   if (monitorAlive()) return raiseMonitor();
-  if (DESK && DESK.openMap) { DESK.openMap(); return 'popout'; }
   if (DESK && DESK.openMonitor) { DESK.openMonitor(); return 'monitor'; }
+  if (DESK && DESK.openMap) { DESK.openMap(); return 'popout'; }
   if (DESK) return '';
-  try {
-    const w = window.open('', 'holdenDmrMap');
-    if (!w) return '';
-    let blank = true;
-    try { blank = !w.location.href || w.location.href === 'about:blank'; } catch (e) { blank = false; }
-    if (blank) w.location.href = new URL('monitor.html?maponly=1', location.href).href;
-    try { w.focus(); } catch (e) {}
-    return 'tab';
-  } catch (e) { return ''; }
+  return openMonitorTab() ? 'monitor' : '';
 }
 function mapOpenNote(how) {
   if (how === 'monitor') return DESK ? ' (on the Monitor map)' : ' (on the Monitor map, in its browser tab)';
   if (how === 'popout') return ' (on the pop-out map)';
-  if (how === 'tab') return ' (the map is in its own browser tab)';
   return DESK ? ' - no map window is open: View > DMR Monitor (Last Heard + map). It is saved and applies when the map opens.'
               : ' - could not open the map (pop-up blocked?): open ' + new URL('/dmr/desktop/monitor.html', location.href).href +
                 ' in this browser. It is saved and applies when the map opens.';
@@ -4068,7 +4058,7 @@ function pcUsage(word, ctx) {
     case 'c': return 'Usage: c [t|b|p|h]<talkgroup>  e.g. c 33611, c h33611';
     case 'cls': case 'clear': return 'Usage: /cls  or  /cls texts';
     case 'help': return 'Usage: help';
-    case 'map': return 'Usage: map <callsign>';
+    case 'map': return 'Usage: map  or  map <callsign>';
     case 'patch': return 'Usage: patch (state) | patch on [minutes] | patch off';
   }
   return null;
@@ -5016,11 +5006,8 @@ function handleChatCommand(raw) {
       /* bare `map` uses the last station heard (what F12 also grabs): F12 -> type ` map` (or just `map`) */
       let mc = p.call || ($('last').textContent.trim() || $('onair').textContent.trim().split(/\s+/)[0]);
       mc = (mc || '').replace(/[^A-Za-z0-9\-]/g, '').toUpperCase();
-      if (!mc || mc === '-') { say('Usage: map <callsign>  (or press F12 to grab the last station heard, then type: map)'); return true; }
+      if (!mc || mc === '-' || !/\d/.test(mc)) { say('Opening Last Heard and the map' + (openMapWindow() ? '.' : ' did not work. Try View > DMR Monitor.') + '  Type map <callsign> to center a station.'); return true; }
       try { localStorage.setItem('dmr_map_locate', JSON.stringify({ call: mc, ts: Date.now() })); } catch (e) {}
-      /* The same route as every other map command (openMapWindow): the open Monitor (dmr_monitor_alive),
-         else the pop-out (an older shell with only openMonitor gets the Monitor), else in a plain browser
-         the named map tab - and the same wording, "in its browser tab" included. */
       const how = openMapWindow();
       say(how ? 'Locating ' + mc + mapOpenNote(how) + '...'
               : 'Locating ' + mc + ' on the map... (no map open? View > DMR Monitor (Last Heard + map))');
