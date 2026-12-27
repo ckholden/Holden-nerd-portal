@@ -48,12 +48,16 @@ if (!OLD) {
 
   /* with the answers of the real hub */
   for (const [k, line, act, head] of [['nothing', 'Not linked by your hub.', 'link'], ['open', 'Linked, until you unlink', 'unlink', 'Linked by your link node'], ['back', 'Corbett is coming back. Next try HH:MM.', 'unlink', 'Coming back'], ['trying', 'Corbett is coming back\u2026', 'unlink', 'Coming back'],
-    ['gone', 'Couldn\u2019t link it again, gave up at HH:MM.', 'link'], ['twelve', 'Linked, 11 h left', 'unlink', 'Linked by your link node'], ['bothback', 'Grizzly and Corbett are coming back. Next try HH:MM.', 'unlink', 'Coming back'], ['alone', 'KK7ION unlinked them at HH:MM.', 'link'],
+    ['gone', 'Couldn\u2019t keep it linked, gave up at HH:MM.', 'link'], ['twelve', 'Linked, 11 h left', 'unlink', 'Linked by your link node'], ['bothback', 'Grizzly and Corbett are coming back. Next try HH:MM.', 'unlink', 'Coming back'], ['alone', 'KK7ION unlinked them at HH:MM.', 'link'],
     ['dropping', 'KK7ION unlinked them at HH:MM.', 'link'], ['unlinked', 'KK7ION unlinked them at HH:MM.', 'link'], ['restarted', 'Grizzly and Corbett are coming back. Next try HH:MM.', 'unlink', 'Coming back'], ['four', 'Linked, 3 h left', 'unlink', 'Linked by your link node'], ['checking', 'Checking for a loop\u2026', 'stop']]) {
     w = await seen(k); o = w.words(); console.log((k + '          ').slice(0, 11), JSON.stringify(o.line + o.rest), '|', w.top() && w.top().head);
     assert.deepEqual([(o.line + o.rest).replace(/\d\d:\d\d/g, 'HH:MM').replace(/ \d+ min left/, ' left'), o.act], [line, act], k); if (head) assert.equal(w.top().head, head, k); assert.ok(!/undefined|NaN|Infinity/.test(said([o, w.top()])));
   }
   w = await seen('alone'); assert.deepEqual([w.hub.view().alone, w.hub.view().open], [true, true]); w = await seen('dropping'); assert.equal(w.hub.view().open, false, 'on its way off');
+  /* the end line: never "Linked until..." while one of them is not linked, in the card and in the hub's box. Another one that is coming back is no matter for the two */
+  for (const [k, pair, box] of [['open', 'Linked until you unlink.', 'Linked until you unlink.'], ['back', null, 'Ends when you unlink.'], ['trying', null, 'Ends when you unlink.'], ['bothback', undefined, undefined], ['alone', undefined, 'Ends after 30 quiet minutes.'], ['nothing', null, null]]) {
+    v = (await seen(k)).hub.view(); const a = Z.until(v, [G, C]), b = Z.until(v); if (pair !== undefined) assert.equal(a && a.t, pair, k); if (box !== undefined) assert.equal(b && b.t, box, k); if (k === 'bothback') assert.ok(/^Ends at/.test(b.t) && !/inked/.test(a.t + b.t)); }
+  v = (await seen('open')).hub.view(); v.links[X] = { up: false, back: true, next: 0, since: v.now }; v.list = v.list.concat(X); assert.deepEqual([Z.until(v, [G, C]).t, Z.until(v).t], ['Linked until you unlink.', 'Ends when you unlink.']);
   for (const x of [{ back: 'x' }, { back: -1 }, { back: null }, { back: NaN }, { state: 'up', back: 5 }]) { const s = JSON.parse(said(REAL.back)); Object.assign(s.links[1], x); assert.deepEqual([Z.clean(s).links[1].back, Z.clean(s).links[1].next], [false, 0], said(x)); }
   for (const x of [undefined, null, 5, 'x', [], [1, 4, 12], ['0']]) assert.equal(Z.clean({ ...REAL.open, hours: x }).keeps, false);
 
@@ -71,7 +75,7 @@ if (!OLD) {
     const ends = rnd(2) ? now + any(-1e5, 6e5, 9e6) : 0, H = { net: any('ok', 'ok', 'ok', 'old', 'lost', 'nosignal', 'signin'), at: now - any(1e3, 4e5), now, touched: now - any(1e3, 1e6), ready: !!rnd(5), why: any('', 'off', 'starting'), links: L, list, own: true, keeps, alone: !rnd(4), ends, open: keeps && !ends && list.some(n => !L[n].going), newest: list.reduce((a, n) => Math.max(a, L[n].since), 0),
       tuned: any(0, G), last: rnd(2) ? { code: any('gone', 'user', 'loop', 'quiet', 'restart', 'time'), nodes: any([G, C], [C], [G]), at: now - any(1e4, 1e6), by: any('', 'KK7ION') } : null, note: null, busy: false, job: null, pend: null };
     const o1 = Z.top(any(null, { s: any('free', 'direct', 'hubs', 'unknown'), why: any('ours', 'silent'), ours: false, hub: !rnd(4), g: [], c: [], more: false, at: now - any(1e3, 1e5) }), H), o2 = Q.words(H, { pair: [G, C], name, limit: 95000, check: null, why: null, maybe: null, un: false, noteAt: 0 });
-    const both = L[G] && L[C], bad = said([o1, o2, H]); assert.ok(!/undefined|NaN|Infinity|Invalid/.test(said([o1, o2])), bad); if (o1) heads[o1.head] = 1;
+    const both = L[G] && L[C], bad = said([o1, o2, H]); assert.ok(!/undefined|NaN|Infinity|Invalid/.test(said([o1, o2])), bad); if (o1) heads[o1.head] = 1; const u = Z.until(H, [G, C]); if (list.some(n => L[n].back)) assert.ok(!/inked/.test((Z.until(H) || {}).t), bad); if (both && u && (L[G].back || L[C].back)) assert.ok(!/inked/.test(u.t), bad);
     if (both && H.net === 'ok') { assert.ok((!H.open || o2.act !== 'link') && (!o1 || (o1.btn !== 'link' && !o1.code)), bad); if ((L[G].back || L[C].back) && o1) assert.ok(o1.cls !== 'ok' && o1.head !== 'Linked by your link node', bad); }
     if (o2.lamp === 'ok') assert.ok(both && L[G].up && L[C].up, bad); if (!keeps) assert.ok(!/until you unlink|oming back/.test(said([o1, o2])), bad);
   }

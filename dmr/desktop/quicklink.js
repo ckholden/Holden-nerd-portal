@@ -18,7 +18,7 @@
   var NO = { joined: 'Already joined another way', toobig: 'Too many nodes there to check', pause: 'Your hub is waiting after the last try', unknown: 'Can\u2019t tell if it would make a loop', badnode: 'That node can\u2019t be linked', blocked: 'That node is on your do-not-link list',
     full: 'Your hub is full', cap: 'Too many links in 10 minutes', off: 'Your hub is switched off', asterisk: 'Your node isn\u2019t running', unregistered: 'AllStar doesn\u2019t see your node', noanswer: 'A repeater didn\u2019t answer', starting: 'Your hub is starting up' };
   var NOTE = { token: 'Your sign-in was old. Click again', busy: 'Your hub is busy with another link', bad: 'Your hub didn\u2019t accept that', nosend: 'That click didn\u2019t go out', notgot: 'Your hub didn\u2019t get that click', unlinkfail: 'Unlinking failed' };
-  var DROP = { quiet: 'Quiet for 30 minutes, unlinked', time: 'Time ran out', off: 'Your hub was switched off', restart: 'Your hub restarted', gone: 'Couldn\u2019t link it again, gave up' };
+  var DROP = { quiet: 'Quiet for 30 minutes, unlinked', time: 'Time ran out', off: 'Your hub was switched off', restart: 'Your hub restarted', gone: 'Couldn\u2019t keep it linked, gave up' };
   function has(a, x) { return a.indexOf(x) >= 0; }
   function join(a) { return a.length < 2 ? a.join('') : a.length > 3 ? a.slice(0, 2).join(', ') + ' and ' + (a.length - 2) + ' more' : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; }
   function usual(H) { return H.keeps ? 0 : 4; }      // 0 = until somebody unlinks
@@ -276,7 +276,7 @@
   function all(v) {
     if (!v) { var w = view(), o = now(); return maybe || (o.act === 'unlink' && !o.on) ? o.line : 'Can\u2019t reach your hub.' + (w.list.length ? ' On it at ' + clock(w.at) + ': ' + w.list.map(name).join(', ') + '.' : ''); }
     if (!v.list.length) return 'Nothing is linked on your hub.';
-    var bk = v.list.filter(function (n) { return v.links[n].back; }), far = v.list.filter(function (n) { return !v.links[n].up && !v.links[n].back; }); return (v.list.length > 1 ? 'Linked: ' : 'Only this is on your hub: ') + v.list.map(name).join(' + ') + (v.open ? ', until you unlink' : v.ends ? ', ' + left(v.ends - v.now) : '') + '.' + (bk.length ? ' Coming back: ' + join(bk.map(name)) + '.' : '') + (far.length ? ' Still reaching ' + join(far.map(name)) + '.' : '');
+    var bk = v.list.filter(function (n) { return v.links[n].back; }), far = v.list.filter(function (n) { return !v.links[n].up && !v.links[n].back; }); return (bk.length ? 'On your hub: ' : v.list.length > 1 ? 'Linked: ' : 'Only this is on your hub: ') + v.list.map(name).join(' + ') + (v.open ? bk.length ? '' : ', until you unlink' : v.ends ? ', ' + left(v.ends - v.now) : '') + '.' + (bk.length ? ' Coming back: ' + join(bk.map(name)) + '.' : '') + (far.length ? ' Still reaching ' + join(far.map(name)) + '.' : '');
   }
 
   function off() { if (!live) return; live = false; who = ''; turn++; check = null; undid = false; clearInterval(watch); why = tell = maybe = flash = null; waits.forEach(function (f) { f.go(null); }); waits = []; seenList = ''; clearInterval(timer); hub.close(); draw(); }

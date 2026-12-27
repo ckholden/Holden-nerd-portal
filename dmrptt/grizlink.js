@@ -318,9 +318,11 @@
     if (m <= 0) return { t: 'Time is up. Your hub is dropping its links.', at: 'Time is up. Your hub is dropping its links.', low: true };
     return { at: 'Ends at ' + clock(ends) + q, t: 'Ends at ' + clock(ends) + ' (' + (h ? h + ' h ' : '') + (h && !(m % 60) ? '' : m % 60 + ' min ') + 'left)' + q, low: m <= 15 };
   }
-  /* when it ends, for the card. open = it stays until somebody unlinks. Quiet minutes: on an older hub they end every link, on this one only one node that is left over */
-  function until(H) {
-    if (H.open) { var t = H.alone ? 'Ends after 30 quiet minutes.' : 'Linked until you unlink.'; return { t: t, at: t, low: false }; }
+  /* when it ends, for the card. open = it stays until somebody unlinks. Quiet minutes: on an older hub they end every link, on this one only one node that is left over.
+     pair = only for the card of these two. While one of them is to come back they are not linked, and nothing says so */
+  function until(H, pair) {
+    var bk = H.open && backs(H, pair || H.list).length; if (bk && pair) return null;
+    if (H.open) { var t = H.alone ? 'Ends after 30 quiet minutes.' : bk ? 'Ends when you unlink.' : 'Linked until you unlink.'; return { t: t, at: t, low: false }; }
     return H.ends ? left(H.ends, H.now, H.own && (!H.keeps || H.alone)) : null;
   }
   function next(H, a) {      // of the links that are to come back: when the hub tries, '' = right now
@@ -478,7 +480,7 @@
   function allowed(call) { return has(WHO, String(call || '').toUpperCase()); }
   function first(call) { return String(call || '').toUpperCase() === WHO[0]; }      // the only one the older hub knows
 
-  root.HoldenGriz = { check: check, look: look, patient: patient, words: words, allowed: allowed, hub: Hub, top: top, clean: clean, canLink: canLink, left: left, gate: Gate, holds: Held, page: null, before: function () { return false; }, button: function () {}, close: function () {} };
+  root.HoldenGriz = { check: check, look: look, patient: patient, words: words, allowed: allowed, hub: Hub, top: top, clean: clean, canLink: canLink, left: left, until: until, gate: Gate, holds: Held, page: null, before: function () { return false; }, button: function () {}, close: function () {} };
   if (!root.document) return;
 
   /* ==== the screen ==== */
@@ -560,7 +562,7 @@
     paintPair(o, h); paintPhone(o, h, ready); paintHub(h, ready); paintAdd(h, ready);
   }
   function paintPair(o, h) {
-    var l = o && (o.end || o.open) ? until(h) : null, c = E.card, key; if (o) { delete o.end; delete o.open; }
+    var l = o && (o.end || o.open) ? until(h, [GRIZ, CORB]) : null, c = E.card, key; if (o) { delete o.end; delete o.open; }
     key = JSON.stringify([o, l && l.at, o && o.v ? S.at : 0, S.busy && !o, online(), S.ask, h.note, S.ask && [h.list, longer(h)]]);
     if (key !== S.key) { S.key = key; drawPair(o, h, l, c); }
     if (E.ends && l) { put(E.ends, l.t); E.ends.className = l.low ? 'w' : ''; }      // the minutes left, in place
@@ -612,7 +614,7 @@
   }
 
   /* ---- "Your link hub" ---- */
-  var LAST = { loop: 'Audio loop, so your hub dropped ', doubt: 'Possible loop, so your hub dropped ', keyed: 'Both sides were on the air at once, so your hub dropped ', quiet: 'Unlinked after 30 quiet minutes', time: 'Time ran out, so your hub dropped ', off: 'Your hub was switched off and dropped ', restart: 'Your hub restarted and dropped ', gone: 'Couldn\u2019t link it again, so your hub gave up on ' };
+  var LAST = { loop: 'Audio loop, so your hub dropped ', doubt: 'Possible loop, so your hub dropped ', keyed: 'Both sides were on the air at once, so your hub dropped ', quiet: 'Unlinked after 30 quiet minutes', time: 'Time ran out, so your hub dropped ', off: 'Your hub was switched off and dropped ', restart: 'Your hub restarted and dropped ', gone: 'Couldn\u2019t keep it linked, so your hub gave up on ' };
   function paintHub(h, ready) {
     var c = E.hub, ok = h.net === 'ok', p = h.pend, j = h.job && h.job.where === 'hub' ? h.job : null, n = h.list.length, up = h.list.filter(function (x) { return h.links[x].up; }).length, t, say = [], cls = '', warn = '', l = n ? until(h) : null, bk = backs(h, h.list);
     if (!ok) { t = AWAY[h.net]; cls = h.net === 'wait' || h.net === 'old' ? '' : 'warn'; say = t[1] ? [h.net === 'lost' && h.keeps ? 'Your hub isn\u2019t answering. What it links stays linked until its time is up, or until you unlink.' : t[1]] : []; t = t[0]; if (n) say.push('Last seen on it at ' + clock(h.at) + ': ' + join(h.list.map(name)) + '.'); }
