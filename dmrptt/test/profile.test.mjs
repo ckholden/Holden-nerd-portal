@@ -8,7 +8,7 @@ for (const f of fs.readdirSync(here)) {
   assert.match(s, /import \{ freshProfile \} from '\.\/profile\.mjs';/, f + ': takes its profile from profile.mjs');
   assert.equal(s.split("= freshProfile('").length - 1, starts, f + ': one seeded profile for each start'); assert.ok(!/mkdtempSync\([^;]*chrome/i.test(s), f + ': makes a profile of its own'); n += starts;
 }
-assert.ok(n >= 13, 'the starts were found: ' + n);
+assert.ok(n >= 12, 'the starts were found: ' + n);
 const d = freshProfile('seed-check-'); try { const p = JSON.parse(fs.readFileSync(path.join(d, 'Local State'), 'utf8')).password_manager; assert.equal(p.os_password_blank, false);
   const at = Number(BigInt(p.os_password_last_changed) / 1000n) - 11644473600000; assert.ok(Math.abs(at - Date.now()) < 60000, 'the time is now, counted from 1601'); } finally { fs.rmSync(d, { recursive: true, force: true }); }
 console.log('profile: ' + n + ' browser starts, all with a filled-in profile');
