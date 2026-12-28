@@ -132,18 +132,19 @@
     if (d) return out('drop', d, 'bad', linked() || (v.ready || o.drop.why === 'off' ? '' : 'Your link hub: ' + (S.DOWN[v.why] || S.DOWN[''])[0] + '.'));
     if (!v.ready) return out('down', 'Your link hub: ' + (S.DOWN[v.why] || S.DOWN[''])[0] + '.', 'warn', linked());
     if (v.list.length && !on.length) return out('unlink', 'Unlinking…', 'work');
+    if (back.length === 1 && v.onair && v.onair.from <= now) return out('back', S.net(v, list(back)), 'plain', up.length > 1 ? linked() : '');      // no fault
     if (back.length) {
       var t = Math.min.apply(null, back.map(function (n) { return v.links[n].next; })), it = back.length > 1 ? 'them' : 'it';
       return out('back', list(back) + ' dropped off. Your hub ' + (t > now ? 'tries again at ' + S.clock(t) + '.' : 'is linking ' + it + ' again now.'), 'warn', up.length > 1 ? linked() : '');
     }
     if (on.length > up.length) return out('link', 'Still reaching ' + list(on.filter(function (n) { return !v.links[n].up; })) + '…', 'work', up.length > 1 ? linked() : '');
-    if (up.length) return out(up.length > 1 ? 'on' : 'one', linked(), up.length > 1 ? 'ok' : 'warn', picked.length ? list(picked) + ': not linked yet.' : [ended(), o.gone].filter(Boolean).join(' '));
+    if (up.length) return out(up.length > 1 ? 'on' : 'one', linked(), up.length > 1 ? 'ok' : 'warn', picked.length ? list(picked) + ': not linked yet.' : [ended(), o.gone, up.length > 1 && S.net(v)].filter(Boolean).join(' '));
     if (picked.length) return out('picked', list(picked) + ': not linked yet.', 'plain', picked.length > 1 ? '' : 'Plug in another to join them.');
     var e = ended(); return out('idle', 'Nothing is linked.' + (e ? ' ' + e : ''), 'plain', o.gone);
   }
 
   /* ---- "What happened lately" ---- */
-  var NOT = { joined: 'already joined another way', loop: 'audio loop there', doubt: 'possible loop', keyed: 'both sides were on the air at once', toobig: 'too many nodes there to check for a loop', pause: 'your hub was waiting after the last try', unknown: 'not every node could be read', tuned: 'your node can’t do both', badnode: 'that number can’t be linked',
+  var NOT = { joined: 'already joined another way', loop: 'audio loop there', doubt: 'possible loop', keyed: 'both sides were on the air at once', toobig: 'too many nodes there to check for a loop', pause: 'your hub was waiting after the last try', unknown: 'not every node could be read', net: 'a net was on', tuned: 'your node can’t do both', badnode: 'that number can’t be linked',
     blocked: 'on your do-not-link list', full: 'your hub was full', cap: 'too many links in 10 minutes', off: 'your hub was switched off', asterisk: 'your node wasn’t running', unregistered: 'AllStar didn’t see your node', noanswer: 'a node didn’t answer', starting: 'your hub was starting up' };
   function eventWords(e, say, list) {
     var n = list(e.nodes) || 'its links', who = e.by === ME ? 'You' : e.by;      // '' = nobody knows who
@@ -394,7 +395,7 @@
       if (fill(E.hub, JSON.stringify([m, !!k, hi, ask2 && hrs, first, longer, canEnd, S.more, gone, can, how, v.ready, j && j.state === 'refused' && [j.code, j.mine]]), function () {
         return [h('h2', { tabindex: '-1' }, m.head), m.sub && h('p', null, m.sub), k && (E.air = h('div.air', null, h('b'), h('span'))),
           drop && h('div.two', null, can.length && act('again', 'Plug ' + (can.length < gone.length ? list(can) : can.length > 1 ? 'them' : 'it') + ' back in' + how), can.length && v.list.length ? act('leave', gone.length > 1 ? 'Leave them out' : 'Leave it out') : act('got', 'Got it')),
-          m.m === 'refused' && h('div.two', null, j && j.state === 'refused' && j.code === 'unknown' && j.mine && !S.why && act('force', 'Link anyway', '.un'), act('no', j && j.state === 'refused' && j.code === 'unknown' && j.mine && !S.why ? 'Don’t link' : 'OK')),
+          m.m === 'refused' && h('div.two', null, j && j.state === 'refused' && has(['unknown', 'net'], j.code) && j.mine && !S.why && act('force', 'Link anyway', '.un'), act('no', j && j.state === 'refused' && has(['unknown', 'net'], j.code) && j.mine && !S.why ? 'Don’t link' : 'OK')),
           ask2 && h('fieldset', null, h('legend', null, 'Keep ' + (v.list.length ? 'all of them' : 'them') + ' linked:'), h('div.hrs' + (hrs.length < 4 ? '.three' : ''), null, hrs.map(function (x) {
             var r = h('input', { type: 'radio', name: 'pbhrs', k: 'h' + x }), l = h('label' + (x === cur ? '.on' : ''), { 'data-u': x ? null : '1' }, r, say.hrs(x)); r.checked = x === cur;
             r.onchange = function () { S.hours = x; [].forEach.call(l.parentNode.children, function (c) { c.className = c === l ? 'on' : ''; }); draw(); }; return l; }))),
