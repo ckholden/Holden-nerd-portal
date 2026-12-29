@@ -276,6 +276,7 @@ function whoAmI(t) {
     render();
   }).catch(function () {});
 }
+function getData(t) { return fetch(API + '/data.json', { headers: { Authorization: 'Bearer ' + t } }); }
 var busy = false;
 function load(user) {
   if (busy) return;
@@ -287,7 +288,10 @@ function load(user) {
     return user.getIdToken();
   }).then(function (t) {
     whoAmI(t);
-    return fetch(API + '/data.json', { headers: { Authorization: 'Bearer ' + t } });
+    return getData(t);
+  }).then(function (r) {
+    // One refusal can be a passing fault. Only a second one, with a fresh sign-in, may drop the saved copy.
+    return r.status === 403 ? user.getIdToken(true).then(getData) : r;
   }).then(function (r) {
     if (r.status === 403) {
       if (window.caches) caches.delete(STORE);
