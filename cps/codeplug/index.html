@@ -1,319 +1,308 @@
 <!DOCTYPE html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Codeplug Search · Holden Portal</title>
+<title>Radio Book · Holden Portal</title>
 <meta name="theme-color" content="#050709">
+<meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://apis.google.com https://securetoken.googleapis.com https://identitytoolkit.googleapis.com https://kj7dts-server.tail34c6a5.ts.net; frame-src https://accounts.google.com;">
-<meta http-equiv="X-Content-Type-Options" content="nosniff">
-<meta http-equiv="X-Frame-Options" content="SAMEORIGIN">
 <meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="manifest" href="/cps/codeplug/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Radio Book">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="/cps/portal-auth-cps.js"></script>
 <style>
 :root{
-  --bg:#050709;--bg2:#0a0d12;--panel:#080b10;--panel2:#0a0d12;
-  --bd:#1e2b3e;--bd2:#2a3a52;--bdim:#161e2a;
-  --tx:#e8f0fa;--mut:#95a5b5;--dim:#6e7f92;
-  --cyan:#5090ff;--green:#30d080;--red:#f05050;--amber:#f0c040;
-  --mono:Consolas,Menlo,Monaco,"Courier New",monospace;
+  --bg:#050709;--panel:#0a0d12;--panel2:#10151d;--bd:#26364c;--bdim:#161e2a;
+  --tx:#eef4fb;--mut:#a9b8c8;--dim:#8595a7;--cyan:#6aa3ff;--green:#30d080;--amber:#f0c040;
+  --mono:Consolas,Menlo,Monaco,"Courier New",monospace;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:rgba(80,144,255,.15)}
-body{font-family:var(--mono);background:var(--bg);color:var(--tx);margin:0;letter-spacing:.3px}
-a{color:var(--cyan);text-decoration:none}
-.top{padding:11px 14px 8px;background:var(--bg2);border-bottom:1px solid var(--bd);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px}
-.top h1{margin:0;font-size:14px;letter-spacing:2px;color:var(--cyan);font-weight:900;text-transform:uppercase}
-.top .nav{font-size:11px;color:var(--mut);letter-spacing:.5px}
-.top .nav a{margin-left:10px}
-.wrap{max-width:1200px;margin:0 auto;padding:12px 10px 40px}
-.sub{font-size:11px;color:var(--mut);letter-spacing:.4px;margin-bottom:10px;padding:0 4px}
-#q{width:100%;font-family:var(--mono);font-size:16px;padding:12px 12px;border-radius:0;border:1px solid var(--bd);background:var(--panel2);color:var(--tx)}
-#q:focus{outline:none;border-color:var(--cyan)}
-.result-count{font-size:11px;color:var(--dim);letter-spacing:.5px;margin:10px 4px 6px;text-transform:uppercase}
-.section-label{font-size:10px;color:var(--dim);letter-spacing:.8px;text-transform:uppercase;margin:14px 4px 6px;padding-top:8px;border-top:1px solid var(--bdim)}
-.section-label:first-child{border-top:none;padding-top:0}
-.empty{padding:2rem 1rem;text-align:center;color:var(--dim);font-size:12px}
-.badge{display:inline-block;font-size:9px;font-weight:900;padding:2px 6px;letter-spacing:.5px;text-transform:uppercase;border:1px solid;flex-shrink:0}
-.badge.d{color:var(--amber);border-color:var(--amber);background:rgba(240,192,64,.1)}
-.badge.a{color:var(--cyan);border-color:var(--cyan);background:rgba(80,144,255,.1)}
-
-/* -------- zone/channel browser -------- */
-.browser{display:block}
-.pane{border:1px solid var(--bd);background:var(--panel)}
-.pane-list{padding:10px}
-.pane-detail{display:none;margin-top:12px;padding:0}
-.pane-detail.active{display:block}
-.pane-list.hidden-mobile{display:none}
-
-.back-btn{display:block;width:100%;text-align:left;background:var(--panel2);color:var(--cyan);border:none;border-bottom:1px solid var(--bd);padding:13px 14px;font-family:var(--mono);font-size:13px;font-weight:700;cursor:pointer;letter-spacing:.3px}
-.back-btn:active{background:rgba(80,144,255,.1)}
-.detail-head{padding:12px 14px 10px;border-bottom:1px solid var(--bd);background:var(--panel2)}
-.detail-head h2{margin:0 0 3px;font-size:14px;color:var(--tx);letter-spacing:.4px}
-.detail-head .cnt{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.5px}
-.detail-note{padding:9px 14px;font-size:11px;color:var(--amber);background:rgba(240,192,64,.08);border-bottom:1px solid var(--bdim)}
-.detail-note a{color:var(--amber);text-decoration:underline}
-
-.zone-row{min-height:44px;padding:11px 12px;border-bottom:1px solid var(--bdim);cursor:pointer}
-.zone-row:last-child{border-bottom:none}
-.zone-row:active,.zone-row:hover{background:rgba(80,144,255,.06)}
-.zone-row .hd{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
-.zone-row .hd b{color:var(--cyan);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.zone-row .cnt{color:var(--dim);font-size:11px;flex-shrink:0}
-.zone-row .prev{color:var(--mut);font-size:11px;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.zn{color:var(--dim);font-weight:400}
-
-.chan-card{padding:10px 12px;border-bottom:1px solid var(--bdim);cursor:default}
-.chan-card:last-child{border-bottom:none}
-.chan-card:hover{background:rgba(80,144,255,.04)}
-.chan-row .l1{display:flex;align-items:center;gap:7px;font-size:13px}
-.chan-row .l1 .pos{color:var(--dim);font-size:11px;min-width:1.6em}
-.chan-row .l1 b{color:var(--tx);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.chan-row .l2{color:var(--mut);font-size:11px;margin-top:3px;padding-left:0}
-.zone-chips{margin-top:5px;display:flex;flex-wrap:wrap;gap:5px}
-.zone-chip{display:inline-block;font-size:10px;padding:2px 7px;border:1px solid var(--bd2);color:var(--mut);cursor:pointer;background:var(--panel2)}
-.zone-chip:hover{color:var(--cyan);border-color:var(--cyan)}
-.zone-row:focus-visible,.zone-chip:focus-visible,.show-all:focus-visible,.back-btn:focus-visible{outline:2px solid var(--cyan);outline-offset:-2px}
-.show-all{display:inline-block;margin-top:2px;font-size:11px;color:var(--cyan);text-decoration:underline;cursor:pointer;background:none;border:none;padding:0;font-family:var(--mono)}
-
-@media(min-width:860px){
-  .back-btn{display:none}
-  .browser{display:grid;grid-template-columns:360px 1fr;gap:14px;align-items:start}
-  .pane-list{display:block!important;max-height:calc(100vh - 160px);overflow-y:auto;position:sticky;top:12px}
-  .pane-detail{display:block!important;margin-top:0;max-height:calc(100vh - 160px);overflow-y:auto;position:sticky;top:12px}
-  .pane-detail:not(.active){display:flex!important;align-items:center;justify-content:center;color:var(--dim);font-size:12px}
-  .pane-detail:not(.active)::after{content:'Select a zone to see its channels'}
-  .chan-row{display:grid;grid-template-columns:2.6em 1fr auto 1fr;gap:10px;align-items:center}
-  .chan-row .l1{display:contents}
-  .chan-row .l1 .pos{grid-column:1}
-  .chan-row .l1 b{grid-column:2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .chan-row .l1 .badge{grid-column:3}
-  .chan-row .l2{grid-column:4;margin-top:0;text-align:right}
-  .zone-chips{grid-column:1/-1}
-}
+body{font:16px/1.45 var(--sans);background:var(--bg);color:var(--tx);margin:0;padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+a{color:var(--cyan)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:-2px}
+.top{padding:calc(10px + env(safe-area-inset-top)) 14px 6px;display:flex;justify-content:space-between;align-items:baseline;gap:10px;max-width:900px;margin:0 auto}
+.top h1{margin:0;font-size:19px;font-weight:700}
+.top a{font-size:14px;text-decoration:none;padding:6px 0 6px 12px}
+#sub{max-width:900px;margin:0 auto;padding:0 14px 8px;font-size:13px;color:var(--mut)}
+#sub.off{color:var(--amber)}
+.bar{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--bd)}
+.bar>div{max-width:900px;margin:0 auto;padding:0 10px}
+#pick,#tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-top:6px;padding-bottom:6px}
+#pick button{flex:0 0 auto;min-height:44px;padding:5px 12px;border:1px solid var(--bd);border-radius:8px;background:var(--panel);font-size:15px;line-height:1.2;white-space:nowrap}
+#pick small{display:block;font-size:12px;color:var(--mut)}
+#pick button[aria-pressed=true]{background:var(--cyan);border-color:var(--cyan);color:#04101f}
+#pick button[aria-pressed=true] small{color:#04101f}
+#q{width:100%;font:17px var(--sans);padding:12px;border-radius:8px;border:1px solid var(--bd);background:var(--panel2);color:var(--tx)}
+#q::placeholder{color:var(--dim)}
+#tabs button[aria-selected=true]{color:var(--tx);border-color:var(--cyan);font-weight:600}
+main{max-width:900px;margin:0 auto;padding:4px 10px 60px}
+h2{font-size:14px;color:var(--mut);font-weight:600;margin:20px 4px 6px}
+.list{border:1px solid var(--bd);border-radius:8px;background:var(--panel);overflow:hidden}
+.list>*{border-bottom:1px solid var(--bdim)}.list>*:last-child{border-bottom:0}
+.row{display:flex;width:100%;gap:12px;align-items:center;min-height:50px;padding:8px 12px}
+button.row:hover,summary:hover{background:var(--panel2)}
+.n{flex:0 0 2.6em;text-align:right;font:700 17px var(--mono);color:var(--cyan)}
+.b{flex:1;min-width:0}.b b{display:block;font-weight:600;overflow-wrap:anywhere}
+.b span{display:block;font-size:14px;color:var(--mut);overflow-wrap:anywhere}
+.c{flex:0 0 auto;font-size:13px;color:var(--dim)}
+details summary{list-style:none;cursor:pointer;padding:12px;min-height:48px;font-weight:600}
+summary::-webkit-details-marker{display:none}
+details ol{margin:0;padding:0 14px 10px 36px}details li{margin:5px 0}
+.note{margin:0;padding:0 14px 12px;font-size:14px;color:var(--mut)}
+.kv{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;padding:10px 12px}
+.kv span:first-child{color:var(--mut);flex:1 1 45%}.kv span:nth-child(2){flex:0 1 50%}.kv small,.key small{display:block;width:100%;font-size:13px;color:var(--dim);margin-top:2px}.kv span:nth-child(2){text-align:right;font-weight:600;overflow-wrap:anywhere}
+.key{padding:10px 12px}.key b{color:var(--cyan)}.key span{display:block;color:var(--tx)}.key i{font-style:normal;color:var(--mut)}
+.back{display:block;width:100%;min-height:48px;padding:10px 4px;color:var(--cyan);font-weight:600}
+.zhead{font-size:20px;font-weight:700;margin:2px 4px 8px}
+.empty,.info{padding:14px 6px;color:var(--mut)}
+.more{display:block;width:100%;min-height:48px;text-align:center;color:var(--cyan)}
+footer{max-width:900px;margin:0 auto;padding:0 14px 30px;font-size:13px;color:var(--dim)}
+[hidden]{display:none!important}
 </style></head><body>
-<div class="top">
-  <div><h1>&#128225; Codeplug Search</h1></div>
-  <div class="nav"><a href="/">Portal</a><a href="/cps/">Codeplugs</a></div>
+<div class="top"><h1>Radio Book</h1><a href="/cps/">Downloads</a></div>
+<div id="sub" role="status">Signing in…</div>
+<div class="bar">
+  <div id="pick" role="group" aria-label="Radio"></div>
+  <div><input id="q" type="search" aria-label="Search this radio" placeholder="Search zones, channels, how-to" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+  <div id="tabs" role="tablist"></div>
 </div>
-<div class="wrap">
-  <div class="sub" id="sub">signing in&hellip;</div>
-  <div class="browser" id="browser">
-    <div class="pane pane-list" id="paneList">
-      <input id="q" placeholder="&#128269; search channel, frequency, talkgroup, or zone&hellip;" oninput="onQuery()" autocomplete="off">
-      <div id="listBody"><div class="empty">loading&hellip;</div></div>
-    </div>
-    <div class="pane pane-detail" id="paneDetail">
-      <button class="back-btn" onclick="setZone(null)">&lsaquo; Back to zones</button>
-      <div id="detailBody"></div>
-    </div>
-  </div>
-</div>
+<main id="main"><p class="empty">Loading…</p></main>
+<footer>
+  <p id="tip"></p>
+  Repeater data courtesy of <a href="https://www.repeaterbook.com/" target="_blank" rel="noopener">RepeaterBook.com</a>.
+</footer>
 <script>
 var API = 'https://kj7dts-server.tail34c6a5.ts.net/cps';
-var DATA = [];   // flat channel list, as returned by data.json
-var ZONES = [];  // [{name, channels: [{ch, p}, ...]}, ...] derived client-side from each channel's z[]
-var ZONE_BY_NAME = {};
-var query = '';
-var activeZone = null;
-var zoneShowAll = false;
+var STORE = 'radio-book-data', STORE_KEY = '/cps/codeplug/saved-data';   // portal-auth-cps.js clears it on sign-out
+var TABS = [['zones', 'Zones'], ['howto', 'How to'], ['keys', 'Keys'], ['settings', 'Settings']];
+var MINE = { 'christiankholden@gmail.com': 'KJ7DTS', 'holden3361@gmail.com': 'KK7ION', 'pck40@aol.com': 'KK7RBQ' };
+var book = null, saved = '', radio = null, tab = 'zones', zone = null, limit = 60;
+var $ = function (id) { return document.getElementById(id); };
 
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
     return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
   });
 }
+function remember(k, v) { try { localStorage.setItem('radiobook.' + k, v); } catch (e) {} }
+function recall(k) { try { return localStorage.getItem('radiobook.' + k); } catch (e) { return null; } }
+function day(iso) {
+  var d = new Date(iso && iso.length === 10 ? iso + 'T12:00:00' : iso);
+  return isNaN(d) ? '' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+function freq(f) { return String(f || '').replace(/(\.\d{3}\d*?)0+$/, '$1'); }
 
-function buildZoneIndex() {
-  var byName = Object.create(null); // never a real Object -- a zone literally named "__proto__"/"constructor" can't collide with prototype properties
-  DATA.forEach(function (c) {
-    (c.z || []).forEach(function (zref) {
-      if (!byName[zref.n]) byName[zref.n] = { name: zref.n, zn: zref.zn, channels: [] };
-      byName[zref.n].channels.push({ ch: c, p: zref.p });
+/* A channel row: [name, rx, tx, type, contact, talkgroup, tone sent, tone needed, slot, color code, power, listen only] */
+function chanLine(c) {
+  if (!c[1]) return '';
+  var p = [freq(c[1]) + (c[2] !== c[1] && !c[11] ? ', sends on ' + freq(c[2]) : '')];
+  if (c[3] === 'D') {
+    if (c[4]) p.push(c[4] + (c[5] ? ' (' + c[5] + ')' : ''));
+    p.push('DMR slot ' + (c[8] || '?') + ', color ' + (c[9] == null ? '?' : c[9]));
+  } else if (c[6] || c[7]) {
+    p.push(c[6] === c[7] ? 'tone ' + c[6] : (c[6] ? 'tone ' + c[6] : 'no tone sent') + (c[7] ? ', needs ' + c[7] + ' to hear' : ''));
+  } else p.push('no tone');
+  p.push(c[11] ? 'listen only' : c[10] ? c[10] + ' power' : '');
+  return p.filter(Boolean).join(' · ');
+}
+function chanRow(ci, pos, zoneText) {
+  var c = book.ch[ci], hid = c[0] === '-';
+  return '<div class="row"><div class="n">' + pos + '</div><div class="b"><b>' + (hid ? 'Private channel' : esc(c[0])) + '</b>' +
+    (zoneText ? '<span>' + zoneText + '</span>' : '') + '<span>' + esc(chanLine(c)) + '</span></div></div>';
+}
+function zoneRow(z) {
+  var first = z[2].slice(0, 3).map(function (i) { return book.ch[i][0]; }).filter(function (n) { return n !== '-'; }).join(', ');
+  return '<button class="row" data-zone="' + z[0] + '"><div class="n">' + z[0] + '</div><div class="b"><b>' + esc(z[1]) + '</b><span>' +
+    esc(first) + '</span></div><div class="c">' + z[2].length + ' ch</div></button>';
+}
+function howtoHtml(h, open) {
+  return '<details' + (open ? ' open' : '') + '><summary>' + esc(h.title) + '</summary><ol>' +
+    h.steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>' +
+    (h.note ? '<p class="note">' + esc(h.note) + '</p>' : '') +
+    (h.checked === 'used' ? '' : '<p class="note">From the manual, not tried on this radio yet.</p>') + '</details>';
+}
+function keyHtml(k) {
+  return '<div class="key"><b>' + esc(k.key) + '</b>' + (k.tap ? '<span><i>Tap:</i> ' + esc(k.tap) + '</span>' : '') +
+    (k.hold ? '<span><i>Hold:</i> ' + esc(k.hold) + '</span>' : '') + (k.note ? '<small>' + esc(k.note) + '</small>' : '') + '</div>';
+}
+function kvHtml(i) { return '<div class="kv"><span>' + esc(i[0]) + '</span><span>' + esc(i[1]) + '</span>' + (i[2] ? '<small>' + esc(i[2]) + '</small>' : '') + '</div>'; }
+function section(title, rows) { return rows.length ? '<h2>' + title + '</h2><div class="list">' + rows.join('') + '</div>' : ''; }
+
+function norm(s) { return String(s == null ? '' : s).toLowerCase(); }
+function has(text, words) { text = norm(text); return words.every(function (w) { return text.indexOf(w) >= 0; }); }
+
+function searchHtml(q) {
+  var words = q.split(/\s+/), out = '', num = /^\d{1,3}$/.test(q) ? +q : 0;
+  var hows = book.howto[radio.model].items;
+  var filler = { how: 1, to: 1, 'do': 1, i: 1, the: 1, a: 1, an: 1, my: 1, on: 0, off: 0, what: 1, is: 1, 'for': 1, turn: 1, set: 1 };
+  var hw = words.filter(function (w) { return !filler[w]; });
+  if (hw.length && !num) {
+    var h = hows.filter(function (x) { return has(x.title + ' ' + (x.words || ''), hw); });
+    out += section('How to', h.slice(0, 8).map(function (x) { return howtoHtml(x, h.length === 1); }));
+    out += section('Keys', radio.keys.filter(function (k) { return has([k.key, k.tap, k.hold].join(' '), hw); }).slice(0, 8).map(keyHtml));
+  }
+  var zs = radio.zones.filter(function (z) { return num ? z[0] === num : has(z[1], words); });
+  var wordNum = new RegExp('(^|[^0-9.])' + (num || 0) + '([^0-9]|$)');
+  out += section('Zones', zs.map(zoneRow));
+  var hits = [], total = 0;
+  radio.zones.forEach(function (z) {
+    z[2].forEach(function (ci, p) {
+      var c = book.ch[ci];
+      if (num) {      // a bare number: that talkgroup, a name with that number in it, or the start of a frequency (146, 443)
+        if (c[0] === '-') return;
+        var nr = c[5] === num ? 0 : wordNum.test(c[0]) ? 1 : q.length === 3 && (c[1].indexOf(q) === 0 || c[2].indexOf(q) === 0) ? 2 : -1;
+        if (nr >= 0) { total++; hits.push([nr, z, p + 1, ci]); }
+        return;
+      }
+      if (c[0] === '-' || !has([c[0], c[1], c[2], c[4], c[5], c[6], z[1]].join(' '), words)) return;
+      var rank = has(c[0], words) ? 0 : has([c[1], c[2], c[4], c[5]].join(' '), words) ? 1 : 2;
+      if (rank === 2 && zs.indexOf(z) >= 0) return;    // the zone itself is already listed above
+      total++; hits.push([rank, z, p + 1, ci]);
     });
   });
-  var names = Object.keys(byName);
-  // sort by the zone's actual CPS "No." (its order in Zone.CSV / on the physical radio),
-  // not alphabetically -- that's what matches what Christian/Chris/Pete actually see on
-  // their radios. Fall back to name if zn is ever missing (older cached data.json).
-  names.sort(function (a, b) {
-    var za = byName[a], zb = byName[b];
-    if (za.zn != null && zb.zn != null && za.zn !== zb.zn) return za.zn - zb.zn;
-    return a.localeCompare(b);
-  });
-  ZONES = names.map(function (n) {
-    var z = byName[n];
-    z.channels.sort(function (a, b) { return a.p - b.p; });
-    return z;
-  });
-  ZONE_BY_NAME = byName;
+  hits.sort(function (a, b) { return a[0] - b[0] || a[1][0] - b[1][0] || a[2] - b[2]; });
+  out += section(total + (total === 1 ? ' channel' : ' channels'), hits.slice(0, limit).map(function (h) {
+    return chanRow(h[3], h[2], 'Zone ' + h[1][0] + ', ' + esc(h[1][1]));
+  }));
+  if (total > limit) out += '<button class="more" data-more="1">Show more</button>';
+  var st = [];
+  radio.groups.forEach(function (g) { g.items.forEach(function (i) { if (!num && has(i[0] + ' ' + g.title, words)) st.push(kvHtml(i)); }); });
+  out += section('Settings', st);
+  return out || '<p class="empty">Nothing on this radio matches “' + esc(q) + '”. Try fewer words, or pick another radio above.</p>';
 }
 
-function channelMatch(c, q) {
-  var zoneNames = (c.z || []).map(function (z) { return z.n; }).join(' ');
-  var key = (c.n + ' ' + c.rx + ' ' + c.tx + ' ' + (c.ct || '') + ' ' + (c.tg || '') + ' ' + (c.te || '') + ' ' + zoneNames).toLowerCase();
-  return key.indexOf(q) >= 0;
-}
-
-function zoneMatch(z, q) {
-  return z.name.toLowerCase().indexOf(q) >= 0;
-}
-
-function chanBadge(c) {
-  return '<span class="badge ' + (c.ty === 'D' ? 'd' : 'a') + '">' + (c.ty === 'D' ? 'DMR' : 'FM') + '</span>';
-}
-
-function chanL2(c) {
-  /* Analog: show the transmit (encode) tone, plus the receive (decode) tone when it differs. */
-  var tone = c.te ? 'tone ' + esc(c.te) + (c.td && c.td !== c.te ? ' / rx ' + esc(c.td) : '')
-           : (c.td ? 'rx tone ' + esc(c.td) : 'no tone');
-  var tg = c.ty === 'D' ? (esc(c.ct || '') + (c.tg ? ' #' + esc(c.tg) : '')) : tone;
-  var freq = esc(c.rx) + (c.tx !== c.rx ? ' &rarr; ' + esc(c.tx) : '');
-  return freq + '  &middot;  ' + tg;
-}
-
-function zoneRowHtml(z) {
-  var preview = z.channels.slice(0, 3).map(function (m) { return esc(m.ch.n); }).join(' &middot; ');
-  var num = z.zn != null ? '<span class="zn">#' + z.zn + '</span> ' : '';
-  return '<div class="zone-row" data-zone="' + esc(z.name) + '" tabindex="0" role="button">' +
-    '<div class="hd"><b>' + num + esc(z.name) + '</b><span class="cnt">' + z.channels.length + ' ch</span></div>' +
-    '<div class="prev">' + preview + '</div>' +
-    '</div>';
-}
-
-function chanCardHtml(c) {
-  var zones = (c.z || []);
-  var chips = zones.length
-    ? '<div class="zone-chips">' + zones.map(function (z) {
-        return '<span class="zone-chip" data-zone="' + esc(z.n) + '" tabindex="0" role="button">' + esc(z.n) + ' #' + z.p + '</span>';
-      }).join('') + '</div>'
-    : '<div class="zone-chips"><span class="zone-chip" style="cursor:default">unzoned</span></div>';
-  return '<div class="chan-card">' +
-    '<div class="chan-row"><div class="l1"><span class="pos">&nbsp;</span><b>' + esc(c.n) + '</b>' + chanBadge(c) + '</div>' +
-    '<div class="l2">' + chanL2(c) + '</div></div>' +
-    chips +
-    '</div>';
-}
-
-function detailChanCardHtml(m) {
-  var c = m.ch;
-  return '<div class="chan-card">' +
-    '<div class="chan-row"><div class="l1"><span class="pos">#' + m.p + '</span><b>' + esc(c.n) + '</b>' + chanBadge(c) + '</div>' +
-    '<div class="l2">' + chanL2(c) + '</div></div>' +
-    '</div>';
-}
-
-function onQuery() {
-  query = (document.getElementById('q').value || '').trim().toLowerCase();
-  zoneShowAll = false;
-  render();
-}
-
-function setZone(name) {
-  activeZone = name;
-  zoneShowAll = false;
-  var isMobile = window.innerWidth < 860;
-  if (isMobile) {
-    document.getElementById('paneList').classList.toggle('hidden-mobile', !!name);
+function tabHtml() {
+  if (zone) {
+    var z = radio.zones[zone - 1];
+    return '<button class="back" data-back="1">‹ All zones</button><div class="zhead">Zone ' + z[0] + ', ' + esc(z[1]) + '</div><div class="list">' +
+      z[2].map(function (ci, i) { return chanRow(ci, i + 1); }).join('') + '</div>';
   }
-  document.getElementById('paneDetail').classList.toggle('active', !!name);
-  renderDetail();
-}
-
-function showAllInZone() {
-  zoneShowAll = true;
-  renderDetail();
-}
-
-function renderList() {
-  var body = document.getElementById('listBody');
-  var zRows = query ? ZONES.filter(function (z) { return zoneMatch(z, query); }) : ZONES;
-  var cRows = query ? DATA.filter(function (c) { return channelMatch(c, query); }) : [];
-
-  var html = '';
-  html += '<div class="result-count">' + zRows.length + ' zone' + (zRows.length === 1 ? '' : 's') +
-    (query ? ' matching' : ' total') + '</div>';
-  if (zRows.length) {
-    html += zRows.map(zoneRowHtml).join('');
-  } else if (query) {
-    html += '<div class="empty">No zones match&hellip;</div>';
+  if (tab === 'zones') return '<div class="list" style="margin-top:12px">' + radio.zones.map(zoneRow).join('') + '</div>';
+  if (tab === 'howto') {
+    var h = book.howto[radio.model].items;
+    return h.length ? '<div class="list" style="margin-top:12px">' + h.map(function (x) { return howtoHtml(x); }).join('') + '</div>'
+      : '<p class="empty">No steps written for this radio yet.</p>';
   }
-
-  if (query) {
-    var shown = cRows.slice(0, 60);
-    html += '<div class="section-label">' + cRows.length + ' matching channel' + (cRows.length === 1 ? '' : 's') +
-      (cRows.length > shown.length ? ' (showing first ' + shown.length + ')' : '') + '</div>';
-    html += shown.length ? shown.map(chanCardHtml).join('') : '<div class="empty">No channels match&hellip;</div>';
-  }
-
-  body.innerHTML = html;
-}
-
-function renderDetail() {
-  var el = document.getElementById('detailBody');
-  if (!activeZone) { el.innerHTML = ''; return; }
-  var zone = ZONE_BY_NAME[activeZone];
-  if (!zone) { el.innerHTML = '<div class="empty">Zone not found.</div>'; return; }
-
-  var members = zone.channels;
-  var filtered = (query && !zoneShowAll) ? members.filter(function (m) { return channelMatch(m.ch, query); }) : members;
-
-  var num = zone.zn != null ? '<span class="zn">#' + zone.zn + '</span> ' : '';
-  var html = '<div class="detail-head"><h2>' + num + esc(zone.name) + '</h2><div class="cnt">' + members.length + ' channels, in order</div></div>';
-  if (query && !zoneShowAll && filtered.length < members.length) {
-    html += '<div class="detail-note">' + filtered.length + ' of ' + members.length + ' match &ldquo;' + esc(query) + '&rdquo; &mdash; ' +
-      '<button class="show-all" onclick="showAllInZone()">show all ' + members.length + '</button></div>';
-  }
-  html += filtered.length
-    ? filtered.map(detailChanCardHtml).join('')
-    : '<div class="empty">No channels in this zone match your search.</div>';
-  el.innerHTML = html;
+  if (tab === 'keys') return radio.keys.length ? '<p class="info">What each key does, from the settings file of ' + esc(day(radio.asof)) + '.</p><div class="list" style="margin-top:12px">' + radio.keys.map(keyHtml).join('') + '</div>'
+    : '<p class="empty">The keys on this radio have not been read yet.</p>';
+  if (!radio.groups.length) return '<p class="empty">The settings on this radio have not been read yet. They can be added after it is next read on the PC.</p>';
+  return '<p class="info">' + esc(radio.how || 'Read ' + day(radio.asof) + '.') + '</p>' +
+    radio.groups.map(function (g) { return section(esc(g.title), g.items.map(kvHtml)); }).join('');
 }
 
 function render() {
-  renderList();
-  renderDetail();
+  if (!book) return;
+  $('pick').innerHTML = book.radios.map(function (r) {
+    return '<button data-radio="' + r.id + '" aria-pressed="' + (r === radio) + '">' + esc(r.label) + '<small>' + esc(r.who) + '</small></button>';
+  }).join('');
+  $('tabs').innerHTML = TABS.map(function (t) {
+    return '<button role="tab" data-tab="' + t[0] + '" aria-selected="' + (t[0] === tab) + '">' + t[1] + '</button>';
+  }).join('');
+  var q = norm($('q').value).trim();
+  $('tabs').hidden = !!q;
+  $('main').innerHTML = q ? searchHtml(q) : tabHtml();
 }
 
-// event delegation: zone rows (in the list) and zone chips (in flat channel results) -- click and keyboard
-document.getElementById('listBody').addEventListener('click', function (e) {
-  var row = e.target.closest('[data-zone]');
-  if (row) setZone(row.getAttribute('data-zone'));
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('button'); if (!b || !book) return;
+  var d = b.dataset;
+  if (d.radio) { radio = book.radios.filter(function (r) { return r.id === d.radio; })[0]; zone = null; limit = 60; remember('radio', d.radio); render(); scrollTo(0, 0); }
+  else if (d.tab) { tab = d.tab; zone = null; render(); scrollTo(0, 0); }
+  else if (d.zone) { zone = +d.zone; tab = 'zones'; $('q').value = ''; render(); scrollTo(0, 0); history.pushState({ zone: zone, radio: radio.id }, ''); }
+  else if (d.back) history.back();
+  else if (d.more) { limit += 200; render(); }
 });
-document.getElementById('listBody').addEventListener('keydown', function (e) {
-  if (e.key !== 'Enter' && e.key !== ' ') return;
-  var row = e.target.closest('[data-zone]');
-  if (!row) return;
-  e.preventDefault(); // stop Space from scrolling the page
-  setZone(row.getAttribute('data-zone'));
+history.replaceState(null, '');
+addEventListener('popstate', function (e) {
+  if (!book) return;
+  var s = e.state || {}, was = book.radios.filter(function (r) { return r.id === s.radio; })[0];
+  if (was) radio = was;
+  zone = was && s.zone <= was.zones.length ? s.zone : null;
+  if (zone) { tab = 'zones'; $('q').value = ''; }
+  render();
 });
+$('q').addEventListener('input', function () { zone = null; limit = 60; render(); });
 
-window.addEventListener('resize', function () {
-  // crossing the mobile/desktop breakpoint in EITHER direction must keep pane visibility consistent
-  // with activeZone -- e.g. shrinking the window while a zone is open must re-hide the list pane,
-  // not just widening it back out re-show it.
-  var isMobile = window.innerWidth < 860;
-  document.getElementById('paneList').classList.toggle('hidden-mobile', isMobile && !!activeZone);
-});
+function show(data) {
+  if (!data || !data.book || data.book.v !== 1) return false;
+  var want = radio ? radio.id : recall('radio'), call = MINE[norm((firebase.auth().currentUser || {}).email)], rs = data.book.radios;
+  book = data.book; saved = data.generated;
+  radio = rs.filter(function (r) { return r.id === want; })[0] || rs.filter(function (r) { return r.call === call; })[0] || rs[0];
+  if (zone && zone > radio.zones.length) zone = null;
+  render();
+  return true;
+}
+function status(t, off) { $('sub').textContent = t; $('sub').className = off ? 'off' : ''; }
+function blank(t) { book = null; $('pick').innerHTML = $('tabs').innerHTML = ''; $('main').innerHTML = '<p class="empty">' + t + '</p>'; }
 
-firebase.auth().onAuthStateChanged(function (user) {
-  if (!user) return; // portal-auth-cps.js handles the redirect
-  document.getElementById('sub').textContent = 'loading&hellip;';
-  user.getIdToken().then(function (token) {
-    fetch(API + '/data.json', { headers: { Authorization: 'Bearer ' + token } })
-      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then(function (d) {
-        DATA = d.channels || [];
-        buildZoneIndex();
-        var dt = d.generated ? new Date(d.generated).toLocaleString() : 'unknown';
-        document.getElementById('sub').textContent = DATA.length + ' channels · ' + ZONES.length + ' zones · updated ' + dt;
-        render();
-      })
-      .catch(function (e) {
-        document.getElementById('sub').textContent = 'Failed to load codeplug data (' + e.message + ').';
-        document.getElementById('listBody').innerHTML = '<div class="empty">Error loading data</div>';
-      });
+function savedCopy() {
+  return window.caches ? caches.open(STORE).then(function (c) { return c.match(STORE_KEY); }).then(function (r) { return r && r.json(); }).catch(function () { return null; }) : Promise.resolve(null);
+}
+/* Saves the data, then asks the worker whether every page file is saved too. Only then may the page say "Saved". */
+function keep(text) {
+  if (!window.caches || !('serviceWorker' in navigator)) return Promise.resolve(false);
+  var ready = caches.open(STORE).then(function (c) {
+    return c.put(STORE_KEY, new Response(text, { headers: { 'Content-Type': 'application/json' } }));
+  }).then(function () { return navigator.serviceWorker.ready; }).then(function (reg) {
+    return new Promise(function (ok) {
+      var ch = new MessageChannel();
+      ch.port1.onmessage = function (e) { ok(e.data === true); };
+      reg.active.postMessage('check', [ch.port2]);
+    });
   });
-});
+  return Promise.race([ready, new Promise(function (ok) { setTimeout(function () { ok(false); }, 20000); })]).catch(function () { return false; });
+}
+var busy = false;
+function load(user) {
+  if (busy) return;
+  busy = true;
+  var trouble = 'No connection';
+  (book ? Promise.resolve() : savedCopy().then(function (d) {
+    try { if (show(d)) status('Saved copy from ' + day(saved) + '. Checking for a newer one…'); } catch (e) { book = null; }
+  })).then(function () {
+    return user.getIdToken();
+  }).then(function (t) {
+    return fetch(API + '/data.json', { headers: { Authorization: 'Bearer ' + t } });
+  }).then(function (r) {
+    if (r.status === 403) {
+      if (window.caches) caches.delete(STORE);
+      blank('This account is not allowed to open the radio book.');
+      trouble = '';
+      throw new Error('403');
+    }
+    if (!r.ok) { trouble = 'The radio server has a problem (' + r.status + ')'; throw new Error('server'); }
+    return r.text();
+  }).then(function (text) {
+    trouble = 'The radio server sent something this page can\'t read';
+    var d = JSON.parse(text);
+    if ((!book || d.generated !== saved) && !show(d)) throw new Error('old data');
+    status('Up to date, ' + day(saved) + '. Saving on this device…');
+    return keep(text).then(function (ok) {
+      status('Up to date, ' + day(saved) + (ok ? '. Saved on this device.' : '. Not saved for offline yet.'));
+    });
+  }).catch(function () {
+    if (!trouble) status('No access', true);
+    else if (book) status(trouble + '. Using the copy saved ' + day(saved) + '. Tap here to try again.', true);
+    else {
+      blank('Nothing is saved on this device yet. Open this page once with a signal and it will work without one after that.');
+      status(trouble + '. Tap here to try again.', true);
+    }
+  }).then(function () { busy = false; });
+}
+function again() { var u = firebase.auth().currentUser; if (u) load(u); }
+firebase.auth().onAuthStateChanged(function (user) { if (user) load(user); });   // portal-auth-cps.js sends everyone else to sign-in
+addEventListener('online', again);
+$('sub').addEventListener('click', function () { if ($('sub').className === 'off') again(); });
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/cps/codeplug/sw.js', { scope: '/cps/codeplug/' }).catch(function () {});
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
+if (!(navigator.standalone || matchMedia('(display-mode: standalone)').matches))
+  $('tip').textContent = 'To keep this on your phone for no-signal use: Share, then Add to Home Screen. Open it there once and sign in.';
 </script>
-<p style="margin:14px;font-size:11px;color:var(--dim)">Repeater data courtesy of <a href="https://www.repeaterbook.com/" target="_blank" rel="noopener">RepeaterBook.com</a>.</p>
 </body></html>

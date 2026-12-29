@@ -19,11 +19,38 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
+from book_gen import build_book
 from claude_md_gen import generate_claude_md
 from guide_gen import generate_guide
 
 MASTER = Path(r"C:\Users\Christian\OneDrive\radio\878\Christian KJ7DTS")
 HERE = Path(__file__).resolve().parent
+
+# Names / TG IDs that must never reach data.json (the search index Dad and Pete can open), though
+# Christian's own download zips keep them. The list lives OUTSIDE this public repo on purpose, so the
+# repo never names them. One token per line (channel or contact name, or TG ID), '#' comments.
+# Missing file = stop: the index is not built without it.
+PRIVATE_HIDE_FILE = Path(r"C:\Users\Christian\OneDrive\radio\_private\search_index_hide.txt")
+
+
+def load_private_hide():
+    if not PRIVATE_HIDE_FILE.is_file():
+        raise SystemExit(f"STOP: {PRIVATE_HIDE_FILE} is missing -- data.json is not built without it")
+    toks = set()
+    for line in PRIVATE_HIDE_FILE.read_text(encoding="utf-8-sig").splitlines():
+        t = line.split("#", 1)[0].strip()
+        if t:
+            toks.add(t)
+    if not toks:
+        raise SystemExit(f"STOP: {PRIVATE_HIDE_FILE} has no entries")
+    return toks
+
+
+def assert_private_hidden(text, toks):
+    """Fails the export if any private token appears anywhere in the data.json text."""
+    hits = sorted(t for t in toks if t in text)
+    if hits:
+        raise SystemExit(f"STOP: {len(hits)} private token(s) found in data.json -- not deploying")
 DOWNLOADS_DIR = HERE / "downloads"
 
 SSH_KEY = Path.home() / ".ssh" / "dsr_voip_ed25519"  # key changed 2026-08-03 (server migration)
@@ -262,18 +289,24 @@ def build_channel_index(channels, zone_membership):
 
 
 def export_data_json():
-    channels = read_anytone_csv(MASTER / "Channel.CSV")
+    hide = load_private_hide()
+    channels = [r for r in read_anytone_csv(MASTER / "Channel.CSV")
+                if not ({r["Channel Name"], r.get("Contact", ""), r.get("Contact TG/DMR ID", "")} & hide)]
     zones = read_anytone_csv(MASTER / "Zone.CSV")
     index = build_channel_index(channels, build_zone_membership(zones))
     data = {
         "generated": datetime.now().astimezone().isoformat(timespec="seconds"),
         "source": "878-KJ7DTS",
         "counts": {"channels": len(index), "zones": len(zones)},
-        "channels": index,
+        "channels": index,   # Christian's 878 only: Radio's codeplug_lookup on .151 reads this list, keep it as it is
     }
+    # Every radio's zones, settings, keys and how-to steps, for the search page (2026-12-29). See book_gen.py.
+    data["book"] = build_book(USER_SOURCES, find_latest_csv_folder, hide)
     HERE.mkdir(parents=True, exist_ok=True)
-    (HERE / "data.json").write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
-    print(f"data.json: {len(index)} channels, {len(zones)} zones")
+    text = json.dumps(data, separators=(",", ":"))
+    assert_private_hidden(text, hide)
+    (HERE / "data.json").write_text(text, encoding="utf-8")
+    print(f"data.json: {len(index)} channels, {len(zones)} zones (private list: {len(hide)} entries, none present)")
 
 
 def find_latest_csv_folder(person_dir, pattern="878 CSV *"):

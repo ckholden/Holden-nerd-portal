@@ -30,6 +30,7 @@ firebase.auth().onAuthStateChanged(function (user) {
         document.documentElement.style.visibility = 'visible';
     } else {
         if (user) firebase.auth().signOut();
+        if (window.caches) caches.delete('radio-book-data').catch(function () {});   // signed out: drop the copy saved for offline use
         window.location.replace('/portal-login?next=' + encodeURIComponent(window.location.pathname));
     }
 });
