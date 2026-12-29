@@ -81,7 +81,7 @@ footer{max-width:900px;margin:0 auto;padding:0 14px 30px;font-size:13px;color:va
 var API = 'https://kj7dts-server.tail34c6a5.ts.net/cps';
 var STORE = 'radio-book-data', STORE_KEY = '/cps/codeplug/saved-data';   // portal-auth-cps.js clears it on sign-out
 var TABS = [['zones', 'Zones'], ['howto', 'How to'], ['keys', 'Keys'], ['settings', 'Settings']];
-var MINE = { 'christiankholden@gmail.com': 'KJ7DTS', 'holden3361@gmail.com': 'KK7ION', 'pck40@aol.com': 'KK7RBQ' };
+var CALLS = { admin: 'KJ7DTS', kk7ion: 'KK7ION', kk7rbq: 'KK7RBQ' };   // the server's name for each person
 var book = null, saved = '', radio = null, tab = 'zones', zone = null, limit = 60;
 var $ = function (id) { return document.getElementById(id); };
 
@@ -91,6 +91,7 @@ function esc(s) {
   });
 }
 function remember(k, v) { try { localStorage.setItem('radiobook.' + k, v); } catch (e) {} }
+function forget(k) { try { localStorage.removeItem('radiobook.' + k); } catch (e) {} }
 function recall(k) { try { return localStorage.getItem('radiobook.' + k); } catch (e) { return null; } }
 function day(iso) {
   var d = new Date(iso && iso.length === 10 ? iso + 'T12:00:00' : iso);
@@ -231,7 +232,7 @@ $('q').addEventListener('input', function () { zone = null; limit = 60; render()
 
 function show(data) {
   if (!data || !data.book || data.book.v !== 1) return false;
-  var want = radio ? radio.id : recall('radio'), call = MINE[norm((firebase.auth().currentUser || {}).email)], rs = data.book.radios;
+  var want = radio ? radio.id : recall('radio'), call = recall('me'), rs = data.book.radios;
   book = data.book; saved = data.generated;
   radio = rs.filter(function (r) { return r.id === want; })[0] || rs.filter(function (r) { return r.call === call; })[0] || rs[0];
   if (zone && zone > radio.zones.length) zone = null;
@@ -258,6 +259,23 @@ function keep(text) {
   });
   return Promise.race([ready, new Promise(function (ok) { setTimeout(function () { ok(false); }, 20000); })]).catch(function () { return false; });
 }
+/* Asks the server whose radio to open first. Only the callsign is kept on the device. The page never waits for this,
+   and it never moves someone who has already picked a radio or started reading. */
+function whoAmI(t) {
+  var stop = window.AbortController ? new AbortController() : null;
+  if (stop) setTimeout(function () { stop.abort(); }, 10000);
+  fetch(API + '/whoami', { cache: 'no-store', headers: { Authorization: 'Bearer ' + t }, signal: stop ? stop.signal : undefined }).then(function (r) {
+    return r.ok ? r.json() : null;
+  }).then(function (w) {
+    var call = w && CALLS[w.key], before = recall('me');
+    if (!call || call === before) return;
+    if (before) forget('radio');   // someone else signed in on this device
+    remember('me', call);
+    if (!book || recall('radio') || zone || tab !== 'zones' || $('q').value) return;
+    radio = book.radios.filter(function (r) { return r.call === call; })[0] || radio;
+    render();
+  }).catch(function () {});
+}
 var busy = false;
 function load(user) {
   if (busy) return;
@@ -268,10 +286,14 @@ function load(user) {
   })).then(function () {
     return user.getIdToken();
   }).then(function (t) {
+    whoAmI(t);
     return fetch(API + '/data.json', { headers: { Authorization: 'Bearer ' + t } });
   }).then(function (r) {
     if (r.status === 403) {
       if (window.caches) caches.delete(STORE);
+      forget('me');
+      forget('radio');
+      try { localStorage.setItem('cps.ok', 'no'); } catch (e) {}   // portal-auth-cps.js: refused, so don't open without asking
       blank('This account is not allowed to open the radio book.');
       trouble = '';
       throw new Error('403');
