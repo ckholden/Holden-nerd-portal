@@ -966,7 +966,7 @@ function iosShort(screenH,innerW,innerH,insetTop){ var gap=screenH-innerH; retur
     <p class="note">Leave it on to monitor all day; stop it to go quiet at night.</p>
     <button class="b" type="button" style="width:100%" onclick="signOutNow()">Sign out</button>
   </div>
-  <p class="build">HoldenRadio &middot; build hd2.40 &middot; 2026-12-28</p>
+  <p class="build">HoldenRadio &middot; build hd2.42 &middot; 2026-12-29</p>
 </section>
 
 <section id="tab-help" class="pane" aria-labelledby="h-help" hidden>
@@ -1051,7 +1051,7 @@ function iosShort(screenH,innerW,innerH,insetTop){ var gap=screenH-innerH; retur
     <a class="rowbtn" href="update.html"><span>How to update the app</span><span class="mut" aria-hidden="true">&rarr;</span></a></div>
   <button type="button" class="b" style="width:100%;margin-bottom:12px" onclick="openTour()">Show me the tour again</button>
   <a class="rowbtn" href="/dmr/guide/"><span>Full user guide</span><span class="mut" aria-hidden="true">&rarr;</span></a>
-  <p class="build">HoldenRadio &middot; build hd2.40 &middot; 2026-12-28</p>
+  <p class="build">HoldenRadio &middot; build hd2.42 &middot; 2026-12-29</p>
 </section>
 <div id="log" style="display:none"></div>
 </div>
@@ -1425,6 +1425,18 @@ function permitTone(){ if(!$('tonechk').checked||!ctx)return; try{
   segs.forEach(s=>{ g.gain.setValueAtTime(0,t+s[0]); g.gain.linearRampToValueAtTime(v,t+s[0]+r); g.gain.setValueAtTime(v,t+s[1]-r); g.gain.linearRampToValueAtTime(0,t+s[1]); });
   o.connect(g); g.connect(limiter||ctx.destination); o.start(t); o.stop(t+.19);   // hd2.9.1 (Christian 11-14: "reduce the current volume by 50%"): skip the AGC so the level above is what plays
   }catch(e){ beep(620,1050,.14,.32); } }
+/* hd2.42 (Christian 12-29): the PC app's busy sound, on the phone too. Same notes and timing as busyTone() in dmr/desktop/index.html (test: press.test.mjs);
+   the level has the same ratio to the talk-permit tone as there. A press that isn't sent always sounds, whatever the tone boxes say: it is a "no", not a courtesy. */
+let busyOsc=null;
+function busyTone(){ if(!ctx)return; busyStop(); try{
+  let t=ctx.currentTime,o=ctx.createOscillator(),g=ctx.createGain();
+  o.type='square'; o.frequency.value=340;
+  let segs=[[0,.11],[.15,.26]],v=.35,r=.006;
+  g.gain.setValueAtTime(0,t);
+  segs.forEach(s=>{ g.gain.setValueAtTime(0,t+s[0]); g.gain.linearRampToValueAtTime(v,t+s[0]+r); g.gain.setValueAtTime(v,t+s[1]-r); g.gain.linearRampToValueAtTime(0,t+s[1]); });
+  o.connect(g); g.connect(limiter||ctx.destination); o.start(t); o.stop(t+.28); busyOsc=o;
+  }catch(e){} }
+function busyStop(){ if(busyOsc)try{ busyOsc.stop(); }catch(e){} busyOsc=null; }   // the second press of a quick double press: never into the opening mic
 function rogerBeep(){ if($('rogerchk').checked) beep(880,520,.10,.22); }
 (function(){ if(localStorage.getItem('dmrptt_tone')==='0')$('tonechk').checked=false; if(localStorage.getItem('dmrptt_roger')==='0')$('rogerchk').checked=false; })();   // restore saved tone/roger prefs (default stays ON for anyone who never unchecked)
 /* RX window: live while audio/talker events arrive, ends 1.4 s after the last one (unchanged timing; it is also T4's
@@ -1582,7 +1594,7 @@ async function connect(){
       else if(m.ev==='patch'){ setPatches(m.patches,true); renderPatch(); }
       else if(m.ev==='holden_tgs'){ setHoldenCatalog(m.holden_tgs); if(curNet==='holden')refreshTGUI(); }
       else if(m.ev==='neterror'){ netAnswer(m.net); if(chanGoS&&(!m.net||m.net===chanGoS.net)){ chanGoS=null; clearTimeout(chanGoTO); } if(!m.net||m.net==='bm')showBmLocked(); else toast(m.reason||netLabel(m.net)+" isn't set up for your account.",5000); updateNetToggle(); renderPtt(); if(pendingListen){pendingListen.blocked=true;renderListenBanner();} }
-      else if(m.ev==='tgdenied'){ var _on=ptt||micWait; log('TG '+m.tg+' denied: '+(m.reason||'')); if(_on)txOff(); refreshTGUI();   // the gateway threw the over away: never leave TALKING up
+      else if(m.ev==='tgdenied'){ var _on=ptt||micWait; log('TG '+m.tg+' denied: '+(m.reason||'')); if(_on){ txOff(); busyTone(); } refreshTGUI();   // the gateway threw the over away: never leave TALKING up
         if(_on||Date.now()-startTuneAt>5000)toast((_on?'Not sent. ':'')+(m.reason||'The radio refused channel '+m.tg+'.'),6000); }
       else if(m.ev==='tot'){ if(ptt)txOff(); $('onair').textContent='● TIMED OUT'; setTimeout(()=>{if(!ptt)$('onair').textContent='';},2500); }
       else if(m.ev==='selfcare'){ if(m.nets)myNets=m.nets; updateNetToggle(); var sm=$('scmsg'); if(sm){sm.textContent=m.msg||(m.ok?'Done.':'Failed');sm.style.color=m.ok?'var(--green)':'var(--red)';} var sb=$('scbtn'); if(sb)sb.disabled=false; if(m.ok&&$('scpw'))$('scpw').value=''; updateSelfcare(); if(pendingListen&&pendingListen.blocked&&myNets.indexOf(pendingListen.net)>=0){pendingListen.blocked=false;pendingListen.netSent=false;pendingListen.tuneSent=false;renderListenBanner();runPendingListen();} }
@@ -2604,13 +2616,13 @@ async function startPress(){
   if(!ctx)return;
   var why=pttBlockReason();
   if(myListen)return;
-  if(tuneGate||(netWait()&&netPend.net)){ toast(tuneGate==='ask'?'Answer the question on the screen first.':'Switching channel. Wait a moment, then talk.',2500); renderPtt(); return; }
-  if(why&&!pcMode&&wantConnect&&ws&&ws.readyState===1&&!netUp&&LINKNET[curNet]){ toast(curTG?linkHeld()||(linkStale?linkName()+" isn't answering. Tap Find to pick another.":'Still linking to '+linkName()+'. Wait a moment.'):'Pick a '+linkWord()+' first'); renderPtt(); return; }   // hd2.24: it said "Talking is paused" here
-  if(why){ toast(why==='Network still connecting'?'Network still connecting - wait a moment and try again':(why==='Reconnecting…'?"Reconnecting… you can't talk until this clears":'Talking is paused — tap Resume monitoring first')); renderPtt(); return; }
+  if(tuneGate||(netWait()&&netPend.net)){ busyTone(); toast(tuneGate==='ask'?'Answer the question on the screen first.':'Switching channel. Wait a moment, then talk.',2500); renderPtt(); return; }
+  if(why&&!pcMode&&wantConnect&&ws&&ws.readyState===1&&!netUp&&LINKNET[curNet]){ busyTone(); toast(curTG?linkHeld()||(linkStale?linkName()+" isn't answering. Tap Find to pick another.":'Still linking to '+linkName()+'. Wait a moment.'):'Pick a '+linkWord()+' first'); renderPtt(); return; }   // hd2.24: it said "Talking is paused" here
+  if(why){ busyTone(); toast(why==='Network still connecting'?'Network still connecting - wait a moment and try again':(why==='Reconnecting…'?"Reconnecting… you can't talk until this clears":'Talking is paused — tap Resume monitoring first')); renderPtt(); return; }
   /* T4: someone is on the air (the RX window is live) -> don't key; a second press within 5 s talks over them. Fail-open:
      never blocks when RX isn't live, and never blocks a release. */
-  if(rxLive&&!(busyArmAt&&Date.now()-busyArmAt<BUSY_OVERRIDE_MS)){ busyArmAt=Date.now(); renderPtt(); setTimeout(renderPtt,BUSY_OVERRIDE_MS+50); return; }
-  busyArmAt=0;
+  if(rxLive&&!(busyArmAt&&Date.now()-busyArmAt<BUSY_OVERRIDE_MS)){ busyArmAt=Date.now(); busyTone(); renderPtt(); setTimeout(renderPtt,BUSY_OVERRIDE_MS+50); return; }
+  busyArmAt=0; busyStop();
   /* T1: open the mic FIRST (<= ~4 s), key only after it is live. Released / cancelled / superseded meanwhile -> send nothing. */
   var id=++pressId; micWait=true; renderPtt();
   /* hd2.8.3 (2026-11-14, Christian: "PTT permit tone still not working ?" after hd2.8.2's 350 ms delay). On Android the
@@ -3166,7 +3178,7 @@ function pedalConnect(){ pedalRetryT=0; if(!pedalOn||pedalWs)return; var w;
   try{ w=new WebSocket(PEDAL_URL); }catch(e){ pedalRetry(); return; }
   pedalWs=w; pedalSeq=-1;
   w.onopen=function(){ pedalUp=true; pedalBackoff=2000; pedalStatus('Pedal: connected. Right pedal talks.'); log('foot pedal relay connected');
-    try{ w.send(JSON.stringify({v:1,hello:'holdendmr',ver:'hd2.40'})); }catch(e){} };
+    try{ w.send(JSON.stringify({v:1,hello:'holdendmr',ver:'hd2.42'})); }catch(e){} };
   w.onmessage=function(ev){ var m; try{ m=JSON.parse(ev.data); }catch(e){ return; } if(!m||m.v!==1)return;
     if(typeof m.seq==='number'){ if(m.seq<=pedalSeq)return; pedalSeq=m.seq; }
     if(m.pedal!=='radio')return;
