@@ -180,7 +180,7 @@
   function read(k) { try { return JSON.parse(root.localStorage.getItem(k)); } catch (e) { return null; } }
   function keep(k, v) { try { root.localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* full, or a private window */ } }
   function mark() { var m = read(SEEN); return m && m.at > 0 ? { id: +m.id || 0, at: +m.at } : null; }
-  function stars() { var s = read(STARS); return (Array.isArray(s) ? s : [GRIZ, CORB, 559390, 27953, 27587]).filter(whole).slice(0, 30); }
+  function stars() { var s = read(STARS); return (Array.isArray(s) ? s : [GRIZ, CORB, 27587]).filter(whole).slice(0, 30); }
 
   function h(t, a) {      // h('button.b', {on: click, k: 'the key that keeps the focus', ...attributes}, children). Text only, never HTML
     var c = t.split('.'), e = doc.createElement(c.shift()), k; if (c.length) e.className = c.join(' '); if (e.tagName === 'BUTTON') e.type = 'button';
@@ -438,7 +438,7 @@
     }
     function drawQuick(v) {
       var show = v.net === 'ok' && v.ready && !v.list.length && !working(v) && !S.drop; E.quick.hidden = !show; if (!show) return;
-      fill(E.quick, 'q' + !!all, function () { return [h('p', null, 'Quick patches'), h('div.chips', null, [[GRIZ, CORB], [GRIZ, 559390], [CORB, 27953]].map(function (a, i) { return h('button.k', { k: 'q' + i, on: function () { quick(a); } }, name(a[0]) + ' + ' + name(a[1])); }))]; });
+      fill(E.quick, 'q' + !!all, function () { return [h('p', null, 'Quick patch'), h('div.chips', null, [[GRIZ, CORB]].map(function (a, i) { return h('button.k', { k: 'q' + i, on: function () { quick(a); } }, name(a[0]) + ' + ' + name(a[1])); }))]; });
     }
     function drawSide() {
       var d = B.d; E.side.hidden = !d; box.dataset.side = d ? 'yes' : 'no'; if (!d) return; var ev = events(), now = Date.now(), today = new Date(now).toDateString(), rows = ev.map(function (e) { return { t: eventWords(e, say, function (a) { return join(order(a).map(function (n) { return name(n, a); })); }), at: (new Date(e.t).toDateString() === today ? '' : new Date(e.t).toLocaleDateString('en-US', { weekday: 'short' }) + ' ') + say.clock(e.t), bad: e.kind === 'dropped' && has(RED, e.why) }; }).filter(function (x) { return x.t; }), cut = S.all ? 40 : 6;
